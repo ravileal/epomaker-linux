@@ -1,8 +1,9 @@
 //! The Settings screen: profile, debounce, sleep, auto-OS and KB option.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
-use crate::model_limits::ModelLimits;
 use crate::profile_presets;
 use crate::qualitative;
 
@@ -23,6 +24,26 @@ pub const UPDATE_CHECK_DISABLED: &str = "indisponível: este app não tem canal 
 /// Por que `Atualizar firmware` está desabilitado.
 pub const FIRMWARE_UPGRADE_REFUSED: &str = "desabilitado por risco: um erro na gravação deixa a \
      placa sem firmware (brick); nenhuma atualização foi provada";
+
+/// Localized form of [`FIRMWARE_NOT_PUBLISHED`] for the screen.
+pub fn firmware_not_published() -> String {
+    t!("settings.firmware.not_published").into_owned()
+}
+
+/// Localized form of [`FIRMWARE_ABSENT_REASON`] for the screen.
+pub fn firmware_absent_reason() -> String {
+    t!("settings.firmware.absent_reason").into_owned()
+}
+
+/// Localized form of [`UPDATE_CHECK_DISABLED`] for the screen.
+pub fn update_check_disabled() -> String {
+    t!("settings.firmware.update_check_disabled").into_owned()
+}
+
+/// Localized form of [`FIRMWARE_UPGRADE_REFUSED`] for the screen.
+pub fn firmware_upgrade_refused() -> String {
+    t!("settings.firmware.upgrade_refused").into_owned()
+}
 
 /// Layout measurements the module's own tests read back from the last painted
 /// frame: the two opening cards, the table's right edge, the action cell and
@@ -349,17 +370,61 @@ pub(crate) const SETTING_FIELDS: [SettingFieldSpec; 6] = [
     },
 ];
 
+/// Localized (field, range, note) for one canonical spec, for the screen.
+pub(crate) fn setting_field_localized(spec: &SettingFieldSpec) -> (String, String, String) {
+    use settings::SettingKind;
+    match spec.kind {
+        SettingKind::Profile => (
+            t!("settings.field.profile_active").into_owned(),
+            t!("settings.fields.profile_range").into_owned(),
+            t!("settings.fields.profile_note").into_owned(),
+        ),
+        SettingKind::Debounce => (
+            t!("mouse.field.debounce").into_owned(),
+            t!("settings.fields.debounce_range").into_owned(),
+            t!("settings.fields.debounce_note").into_owned(),
+        ),
+        SettingKind::Sleep => (
+            t!("settings.field.sleeptime").into_owned(),
+            t!("settings.fields.sleep_range").into_owned(),
+            t!("settings.fields.sleep_note").into_owned(),
+        ),
+        SettingKind::AutoOs => (
+            t!("settings.field.auto_os").into_owned(),
+            t!("settings.fields.auto_os_range").into_owned(),
+            t!("settings.fields.auto_os_note").into_owned(),
+        ),
+        SettingKind::KbOption => (
+            t!("settings.field.kb_option").into_owned(),
+            t!("settings.fields.kb_range").into_owned(),
+            t!("settings.fields.kb_note").into_owned(),
+        ),
+        SettingKind::ReportRate => (
+            t!("settings.field.report_rate").into_owned(),
+            t!("settings.fields.rate_range").into_owned(),
+            t!("settings.fields.rate_note").into_owned(),
+        ),
+    }
+}
+
 /// The fields whose name, range or note contain `filter`, case-insensitively.
-/// An empty filter returns every field, never none.
+/// An empty filter returns every field, never none. The filter also matches
+/// the localized texts, so an English search finds the same rows.
 pub(crate) fn setting_fields(filter: &str) -> Vec<&'static SettingFieldSpec> {
     let needle = filter.trim().to_lowercase();
     SETTING_FIELDS
         .iter()
         .filter(|spec| {
-            needle.is_empty()
-                || spec.field.to_lowercase().contains(&needle)
+            if needle.is_empty() {
+                return true;
+            }
+            let (field, range, note) = setting_field_localized(spec);
+            spec.field.to_lowercase().contains(&needle)
                 || spec.range.to_lowercase().contains(&needle)
                 || spec.note.to_lowercase().contains(&needle)
+                || field.to_lowercase().contains(&needle)
+                || range.to_lowercase().contains(&needle)
+                || note.to_lowercase().contains(&needle)
         })
         .collect()
 }
@@ -446,9 +511,20 @@ pub(crate) fn settings_row_widths(available: f32, debug: bool) -> SettingsRowWid
 pub(crate) fn setting_row_label(title: &str, before: &str, tag: &str, short: bool) -> String {
     if short {
         let short_title = title.split(" (").next().unwrap_or(title).trim();
-        format!("{short_title} · antes: {before}")
+        t!(
+            "settings.row_label.short",
+            short = short_title,
+            before = before
+        )
+        .into_owned()
     } else {
-        format!("{title}  ·  antes: {before}  ·  {tag}")
+        t!(
+            "settings.row_label.full",
+            title = title,
+            before = before,
+            tag = tag
+        )
+        .into_owned()
     }
 }
 
@@ -487,14 +563,14 @@ impl SettingsRowWidths {
     ) {
         let before = setting_before_text(view, knob);
         let tag = if view.source == Source::Capture {
-            "exemplo local"
+            t!("magnetic.pill.fixture").into_owned()
         } else if view.before(knob).is_some() {
-            "lido da placa"
+            t!("common.read_from_board").into_owned()
         } else {
-            "não lido"
+            t!("common.not_read").into_owned()
         };
         let text = if self.debug {
-            setting_row_label(title, &before, tag, self.short_label)
+            setting_row_label(title, &before, &tag, self.short_label)
         } else {
             // Clean product row: the control's own name, without the read
             // state and the local-example tag.
@@ -531,13 +607,17 @@ impl SettingsRowWidths {
         action: &mut Option<SettingKnob>,
     ) {
         let enabled = setting_write_allowed(view, &knob, enabled);
-        let label = if dry { "Simular" } else { "Escrever" };
-        let hover = if view.before(&knob).is_none() {
-            "este bloco ainda não foi lido; use \"Ler ajustes\" antes"
-        } else if dry {
-            "abre o diálogo com o frame e não envia nada"
+        let label = if dry {
+            t!("mouse.write_simulate").into_owned()
         } else {
-            "leia os ajustes antes; a escrita mostra o frame e espera confirmação"
+            t!("mouse.write_write").into_owned()
+        };
+        let hover = if view.before(&knob).is_none() {
+            t!("settings.write_cell.unread_hover").into_owned()
+        } else if dry {
+            t!("mouse.write_hover_dry").into_owned()
+        } else {
+            t!("settings.write_cell.write_hover").into_owned()
         };
         let mut clicked = false;
         let _cell = self.cell(ui, self.action, Align::Max, |ui| {
@@ -576,10 +656,13 @@ pub(crate) fn setting_outcome_ui(
     ui.add_space(8.0);
     ui.separator();
     ui.label(
-        RichText::new(format!(
-            "última escrita de ajuste · {}",
-            plan.knob.field_name()
-        ))
+        RichText::new(
+            t!(
+                "settings.outcome.last_write_line",
+                field = plan.knob.field_name()
+            )
+            .into_owned(),
+        )
         .small()
         .color(p.text_muted),
     );
@@ -587,42 +670,58 @@ pub(crate) fn setting_outcome_ui(
     match &outcome.verdict {
         Verdict::Simulated => {
             ui.label(
-                RichText::new("dry-run: nada foi enviado; este é o frame que sairia")
+                RichText::new(t!("keyboard.write.simulated").into_owned())
                     .color(p.accent_text),
             );
             ui.label(RichText::new(plan.header_hex()).monospace().small());
         }
         Verdict::Landed => {
             ui.label(
-                RichText::new(format!(
-                    "read-back confere: {}",
-                    outcome
-                        .read_back
-                        .as_ref()
-                        .map(SettingValue::label)
-                        .unwrap_or_default()
-                ))
+                RichText::new(
+                    t!(
+                        "settings.outcome.read_back_line",
+                        value = outcome
+                            .read_back
+                            .as_ref()
+                            .map(SettingValue::label)
+                            .unwrap_or_default()
+                    )
+                    .into_owned(),
+                )
                 .color(p.ok),
             );
         }
         Verdict::Mismatch(mismatch) => {
             let (expected, got) = (&mismatch.expected, &mismatch.got);
             ui.label(
-                RichText::new("A leitura de volta não confere")
+                RichText::new(t!("keyboard.write.mismatch_title").into_owned())
                     .strong()
                     .color(p.danger),
             );
             ui.label(
-                RichText::new(format!("esperado {expected} · lido {got}"))
+                RichText::new(
+                    t!(
+                        "settings.outcome.mismatch_line",
+                        expected = expected,
+                        got = got
+                    )
+                    .into_owned(),
+                )
                     .monospace()
                     .small(),
             );
         }
         Verdict::Canceled => {
-            ui.label(RichText::new("cancelado; nada foi confirmado").color(p.warn));
+            ui.label(
+                RichText::new(t!("common.canceled_nothing_confirmed").into_owned())
+                    .color(p.warn),
+            );
         }
         Verdict::Failed(error) => {
-            ui.label(RichText::new(format!("falhou: {error}")).color(p.danger));
+            ui.label(
+                RichText::new(t!("common.failed", error = error).into_owned())
+                    .color(p.danger),
+            );
         }
     }
 }
@@ -758,22 +857,19 @@ impl GuiApp {
     }
     pub(crate) fn read_settings_board(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = self.effective_royuan_family(&board) else {
             self.note(
                 false,
-                "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo); ajustes indisponíveis",
+                t!("settings.read.family_unavailable").into_owned(),
             );
             return;
         };
         self.ensure_settings_view();
         if self.is_demo() {
-            self.note(
-                true,
-                "demonstração de ajustes: valores de exemplo locais (fixture); nenhum HID foi aberto",
-            );
+            self.note(true, t!("settings.read.demo_note").into_owned());
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
@@ -785,54 +881,58 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Settings(session::read_settings(vid, pid, family)));
         });
-        if let Err(error) = self.start("lendo perfil, debounce, sleep, auto-OS e KB option", rx) {
+        if let Err(error) =
+            self.start(t!("settings.read.status").into_owned(), rx)
+        {
             self.note(false, error);
         }
     }
     pub(crate) fn open_confirm_for_setting(&mut self, knob: SettingKnob) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = self.effective_royuan_family(&board) else {
             self.note(
                 false,
-                "esta placa não fala gen2/yc500 (ou o catálogo é ambíguo)",
+                t!("settings.read.family_unavailable_short").into_owned(),
             );
             return;
         };
         let Some(view) = self.pages.settings.settings_view.as_ref() else {
-            self.note(false, "abra a aba Ajustes antes de escrever");
+            self.note(false, t!("settings.open.open_tab_first_note").into_owned());
             return;
         };
         let Some(before) = view.before(&knob) else {
             self.note(
                 false,
-                format!(
-                    "{}: este bloco ainda não foi lido; use \"Ler ajustes\" antes de escrever",
-                    knob.field_name()
-                ),
+                t!(
+                    "settings.open.unread_block_note",
+                    field = knob.field_name()
+                )
+                .into_owned(),
             );
             return;
         };
         if view.refused.contains(&knob.kind()) {
             self.note(
                 false,
-                format!(
-                    "{}: a placa devolveu eco neste bloco; sem o antes lido a escrita fica \
-                     travada",
-                    knob.field_name()
-                ),
+                t!(
+                    "settings.open.echo_block_note",
+                    field = knob.field_name()
+                )
+                .into_owned(),
             );
             return;
         }
         if before == settings::expected_value(&knob) {
             self.note(
                 true,
-                format!(
-                    "{}: já está nesse valor; nada a escrever",
-                    knob.field_name()
-                ),
+                t!(
+                    "settings.open.already_value_note",
+                    field = knob.field_name()
+                )
+                .into_owned(),
             );
             return;
         }
@@ -866,7 +966,10 @@ impl GuiApp {
                     confirm_view_setting(&plan),
                 ));
             }
-            Err(error) => self.note(false, format!("não dá para escrever: {error}")),
+            Err(error) => self.note(
+                false,
+                t!("wireless.plan.cannot_write", error = error).into_owned(),
+            ),
         }
     }
     pub(crate) fn execute_setting_write(&mut self, plan: SettingPlan) {
@@ -889,7 +992,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Settings,
                 0,
-                format!("plano de {field} montado"),
+                t!("settings.write.plan_built_notice", field = field).into_owned(),
             ));
             return;
         }
@@ -899,7 +1002,9 @@ impl GuiApp {
             let result = session::write_setting(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::SettingWritten(result));
         });
-        if let Err(error) = self.start("enviando um frame de ajuste", rx) {
+        if let Err(error) =
+            self.start(t!("settings.write.sending_status").into_owned(), rx)
+        {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Settings,
                 error,
@@ -913,7 +1018,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Settings,
                 0,
-                "preset já é o estado atual; nada a escrever",
+                t!("settings.preset.already_current").into_owned(),
             ));
             return;
         }
@@ -943,7 +1048,11 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Settings,
                 frames,
-                format!("preset de {frames} ajuste(s) montado"),
+                t!(
+                    "settings.preset.mounted_notice",
+                    frames = frames
+                )
+                .into_owned(),
             ));
             return;
         }
@@ -961,7 +1070,9 @@ impl GuiApp {
             }
             let _ = tx.send(Msg::SettingBatchWritten(Ok(results)));
         });
-        if let Err(error) = self.start("enviando um preset (um frame por campo)", rx) {
+        if let Err(error) =
+            self.start(t!("settings.preset.sending_status").into_owned(), rx)
+        {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Settings,
                 error,
@@ -982,10 +1093,7 @@ impl GuiApp {
         schema: &crate::localschemas::SchemaDraft,
     ) {
         let Some(board) = self.board() else {
-            self.note(
-                false,
-                "nenhuma placa selecionada: o esquema fica só no disco",
-            );
+            self.note(false, t!("settings.schema.no_board_note").into_owned());
             return;
         };
         let (vendor_id, product_id) = (board.vendor_id, board.product_id);
@@ -994,7 +1102,7 @@ impl GuiApp {
         let Some(family) = family else {
             self.note(
                 false,
-                "a família desta placa não está publicada no registro: nada foi montado",
+                t!("settings.schema.family_unpublished_note").into_owned(),
             );
             return;
         };
@@ -1002,7 +1110,7 @@ impl GuiApp {
         let Some(view) = self.pages.settings.settings_view.as_ref() else {
             self.note(
                 false,
-                "leia os ajustes na aba Ajustes antes de gravar um esquema (o plano precisa do antes)",
+                t!("settings.schema.read_first_note").into_owned(),
             );
             return;
         };
@@ -1033,7 +1141,11 @@ impl GuiApp {
         if knobs.is_empty() {
             self.note(
                 true,
-                format!("o esquema \"{name}\" já é o estado lido da placa; nenhum frame a montar"),
+                t!(
+                    "settings.schema.already_read_note",
+                    name = name
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1056,10 +1168,11 @@ impl GuiApp {
         if plans.is_empty() {
             self.note(
                 false,
-                format!(
-                    "o esquema \"{name}\" pede campos que esta placa não aceita escrever agora; \
-                     leia os ajustes e confira a família"
-                ),
+                t!(
+                    "settings.schema.refused_fields_note",
+                    name = name
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1070,11 +1183,13 @@ impl GuiApp {
         if dry {
             self.note(
                 true,
-                format!(
-                    "esquema \"{name}\": {} frame(s) simulados ({})",
-                    plans.len(),
-                    fields.join(", ")
-                ),
+                t!(
+                    "settings.schema.simulated_note",
+                    name = name,
+                    frames = plans.len(),
+                    fields = fields.join(", ")
+                )
+                .into_owned(),
             );
             self.execute_setting_batch(plans);
         } else {
@@ -1092,18 +1207,15 @@ impl GuiApp {
     /// Read both sleep timers on a worker.
     pub(crate) fn read_mouse_sleep_board(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é o mouse CH585");
+            self.note(false, t!("settings.mouse_sleep.not_a_mouse_note").into_owned());
             return;
         }
         if self.is_demo() {
-            self.note(
-                true,
-                "demo: sem HID, então os sleeps do mouse continuam no exemplo local",
-            );
+            self.note(true, t!("settings.mouse_sleep.demo_note").into_owned());
             return;
         }
         if let Err(refusal) = gate_idle(self.job.as_ref()) {
@@ -1115,7 +1227,9 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::MouseSleep(session::read_mouse_sleep(vid, pid)));
         });
-        if let Err(error) = self.start("lendo sleep 2.4G e sleep Bluetooth", rx) {
+        if let Err(error) =
+            self.start(t!("settings.mouse_sleep.read_status").into_owned(), rx)
+        {
             self.note(false, error);
         }
     }
@@ -1127,18 +1241,25 @@ impl GuiApp {
         seconds: u16,
     ) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_mouse() {
-            self.note(false, "esta placa não é o mouse CH585");
+            self.note(
+                false,
+                t!("settings.mouse_sleep.not_a_mouse_note").into_owned(),
+            );
             return;
         }
         let page = &self.pages.settings;
         let Some(values) = page.sleep_values.as_ref() else {
             self.note(
                 false,
-                format!("{}: leia os sleeps antes de escrever", channel.label_pt()),
+                t!(
+                    "settings.mouse_sleep.read_first_note",
+                    channel = channel.label_pt()
+                )
+                .into_owned(),
             );
             return;
         };
@@ -1146,11 +1267,12 @@ impl GuiApp {
         if before == seconds {
             self.note(
                 true,
-                format!(
-                    "{}: já está em {}",
-                    channel.label_pt(),
-                    crate::mouse_sleep::label_seconds(seconds)
-                ),
+                t!(
+                    "settings.mouse_sleep.already_note",
+                    channel = channel.label_pt(),
+                    value = crate::mouse_sleep::label_seconds(seconds)
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1194,7 +1316,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Settings,
                 0,
-                "plano de suspensão do mouse montado",
+                t!("settings.mouse_sleep.plan_built_notice").into_owned(),
             ));
             return;
         }
@@ -1204,7 +1326,9 @@ impl GuiApp {
                 &accepted,
             )));
         });
-        if let Err(error) = self.start("enviando um frame de sleep do mouse", rx) {
+        if let Err(error) =
+            self.start(t!("settings.mouse_sleep.sending_status").into_owned(), rx)
+        {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Settings,
                 error,
@@ -1218,19 +1342,30 @@ impl GuiApp {
         let p = theme.palette;
         ui.horizontal(|ui| {
             widgets::pill(ui, &theme, "CH585", PillTone::Info);
-            widgets::pill(ui, &theme, "implementado não testado", PillTone::Warn);
+            widgets::pill(
+                ui,
+                &theme,
+                &t!("settings.mouse_sleep.unproven_pill").into_owned(),
+                PillTone::Warn,
+            );
             if self.dry_run {
-                widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("localsettings.pill_dry_run_default").into_owned(),
+                    PillTone::Info,
+                );
             }
         });
         ui.add_space(theme.spacing.sm);
         ui.label(
-            RichText::new(format!(
-                "{} — sleep/standby: os dois temporizadores que o app do fornecedor oferece \
-                 (2.4G e Bluetooth). O fio leva segundos; a tela edita minutos. Faixa do \
-                 registro do fornecedor: 0..=65535 s, com 0 = nunca dormir.",
-                board.model
-            ))
+            RichText::new(
+                t!(
+                    "settings.mouse_sleep.intro_line",
+                    model = board.model.clone()
+                )
+                .into_owned(),
+            )
             .small()
             .color(p.text_muted),
         );
@@ -1238,10 +1373,7 @@ impl GuiApp {
 
         if !self.advanced {
             ui.label(
-                RichText::new(
-                    "Esta escrita fica atrás do switch \"avançado\": nenhum frame 0x06/0x07 \
-                     foi provado em hardware.",
-                )
+                RichText::new(t!("settings.mouse_sleep.gated_note").into_owned())
                 .small()
                 .color(p.warn),
             );
@@ -1262,28 +1394,48 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Temporizadores de sleep",
+                &t!("settings.mouse_sleep.card_title").into_owned(),
                 Some("0x06/0x07 SET · 0x86/0x87 GET"),
                 |ui| {
                     ui.horizontal(|ui| {
                         read_clicked = ui
-                            .add_enabled(!job_busy && !demo, egui::Button::new("Ler sleeps"))
-                            .on_disabled_hover_text("um GET por canal; não envia nada")
+                            .add_enabled(
+                                !job_busy && !demo,
+                                egui::Button::new(
+                                    t!("settings.mouse_sleep.read_button").into_owned(),
+                                ),
+                            )
+                            .on_disabled_hover_text(
+                                t!("settings.mouse_sleep.read_hover").into_owned(),
+                            )
                             .clicked();
                         match &page.sleep_values {
                             Some(values) => {
                                 ui.label(
-                                    RichText::new(format!(
-                                        "lido: 2.4G {} · BT {}",
-                                        values.label(crate::mouse_sleep::SleepChannel::Wireless),
-                                        values.label(crate::mouse_sleep::SleepChannel::Bluetooth)
-                                    ))
+                                    RichText::new(
+                                        t!(
+                                            "settings.mouse_sleep.read_line",
+                                            wireless = values.label(
+                                                crate::mouse_sleep::SleepChannel::Wireless
+                                            ),
+                                            bt = values.label(
+                                                crate::mouse_sleep::SleepChannel::Bluetooth
+                                            )
+                                        )
+                                        .into_owned(),
+                                    )
                                     .small()
                                     .color(p.text_muted),
                                 );
                             }
                             None => {
-                                ui.label(RichText::new("nada lido ainda").small().color(p.warn));
+                                ui.label(
+                                    RichText::new(
+                                        t!("settings.mouse_sleep.nothing_read_yet").into_owned(),
+                                    )
+                                    .small()
+                                    .color(p.warn),
+                                );
                             }
                         }
                     });
@@ -1331,10 +1483,16 @@ impl GuiApp {
                                     .color(p.text_faint),
                             );
                             let ready = page.sleep_values.is_some() && !job_busy;
-                            let label = if dry_run { "Simular" } else { "Escrever" };
+                            let label = if dry_run {
+                                t!("mouse.write_simulate").into_owned()
+                            } else {
+                                t!("mouse.write_write").into_owned()
+                            };
                             if ui
                                 .add_enabled(ready, egui::Button::new(label))
-                                .on_disabled_hover_text("leia os sleeps antes")
+                                .on_disabled_hover_text(
+                                    t!("settings.mouse_sleep.read_first_hover").into_owned(),
+                                )
                                 .clicked()
                             {
                                 write = Some((channel, editor.clamp(*seconds)));
@@ -1348,10 +1506,7 @@ impl GuiApp {
                     }
                     ui.add_space(theme.spacing.xs);
                     ui.label(
-                        RichText::new(
-                            "O frame leva segundos, sem conversão de minutos; 0 s = desligado. \
-                             O outro canal não é tocado.",
-                        )
+                        RichText::new(t!("settings.mouse_sleep.frame_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -1367,21 +1522,34 @@ impl GuiApp {
         if let Some((outcome, plan)) = &self.pages.settings.last_sleep {
             ui.add_space(theme.spacing.sm);
             ui.label(
-                RichText::new(format!(
-                    "último sleep · {} → {} · {}",
-                    plan.channel.label_pt(),
-                    plan.seconds,
-                    match &outcome.verdict {
-                        Verdict::Simulated => "simulado (nada enviado)".to_string(),
-                        Verdict::Landed => "releitura confere".to_string(),
-                        Verdict::Mismatch(mismatch) => format!(
-                            "divergiu: esperado {}, lido {}",
-                            mismatch.expected, mismatch.got
-                        ),
-                        Verdict::Canceled => "cancelado".to_string(),
-                        Verdict::Failed(error) => format!("falhou: {error}"),
-                    }
-                ))
+                RichText::new(
+                    t!(
+                        "settings.mouse_sleep.last_line",
+                        channel = plan.channel.label_pt(),
+                        seconds = plan.seconds,
+                        verdict = match &outcome.verdict {
+                            Verdict::Simulated => {
+                                t!("settings.mouse_sleep.verdict_simulated").into_owned()
+                            }
+                            Verdict::Landed => {
+                                t!("settings.mouse_sleep.verdict_landed").into_owned()
+                            }
+                            Verdict::Mismatch(mismatch) => t!(
+                                "settings.mouse_sleep.verdict_mismatch",
+                                expected = mismatch.expected.clone(),
+                                got = mismatch.got.clone()
+                            )
+                            .into_owned(),
+                            Verdict::Canceled => {
+                                t!("settings.mouse_sleep.verdict_canceled").into_owned()
+                            }
+                            Verdict::Failed(error) => {
+                                t!("common.failed", error = error).into_owned()
+                            }
+                        }
+                    )
+                    .into_owned(),
+                )
                 .small()
                 .color(p.text_muted),
             );
@@ -1402,8 +1570,8 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Upgrade",
-            Some("as versões que esta janela conhece e o que ela recusa atualizar"),
+            &t!("settings.upgrade.title").into_owned(),
+            Some(&t!("settings.upgrade.subtitle").into_owned()),
             |ui| {
                 // Two label/value rows, each pinned to the card's inner
                 // width: the note under the firmware line wraps inside its
@@ -1451,34 +1619,37 @@ impl GuiApp {
                 };
                 detail_row(
                     ui,
-                    "Versão do app",
+                    &t!("about.row.app_version").into_owned(),
                     RichText::new(env!("CARGO_PKG_VERSION"))
                         .family(FontFamily::Monospace)
                         .size(theme.type_scale.mono)
                         .color(p.text),
                     Some((
-                        "somente leitura: versão compilada neste build".to_string(),
+                        t!("settings.upgrade.app_note").into_owned(),
                         p.text_faint,
                     )),
                 );
                 ui.add_space(theme.spacing.xs);
                 detail_row(
                     ui,
-                    "Versão de firmware",
-                    RichText::new(FIRMWARE_NOT_PUBLISHED)
+                    &t!("about.row.firmware_version").into_owned(),
+                    RichText::new(firmware_not_published())
                         .size(theme.type_scale.small)
                         .color(p.warn),
-                    Some((FIRMWARE_ABSENT_REASON.to_string(), p.text_faint)),
+                    Some((firmware_absent_reason(), p.text_faint)),
                 );
                 ui.add_space(theme.spacing.xs);
                 // O motivo fica ao lado do botão, na mesma linha: um botão
                 // cinza sem explicação é o que a auditoria apontou.
                 ui.horizontal_wrapped(|ui| {
-                    ui.add_enabled(false, egui::Button::new("Verificar atualizações"))
-                        .on_disabled_hover_text(UPDATE_CHECK_DISABLED);
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(t!("settings.upgrade.check_button").into_owned()),
+                    )
+                    .on_disabled_hover_text(update_check_disabled());
                     ui.add(
                         egui::Label::new(
-                            RichText::new(UPDATE_CHECK_DISABLED)
+                            RichText::new(update_check_disabled())
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         )
@@ -1486,11 +1657,14 @@ impl GuiApp {
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.add_enabled(false, egui::Button::new("Atualizar firmware"))
-                        .on_disabled_hover_text(FIRMWARE_UPGRADE_REFUSED);
+                    ui.add_enabled(
+                        false,
+                        egui::Button::new(t!("settings.upgrade.firmware_button").into_owned()),
+                    )
+                    .on_disabled_hover_text(firmware_upgrade_refused());
                     ui.add(
                         egui::Label::new(
-                            RichText::new(FIRMWARE_UPGRADE_REFUSED)
+                            RichText::new(firmware_upgrade_refused())
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         )
@@ -1500,13 +1674,25 @@ impl GuiApp {
                 if self.debug {
                     ui.add_space(theme.spacing.xs);
                     ui.label(
-                        RichText::new(format!(
-                            "modelo: {} · {} · perfis {} · debounce até {} ms",
-                            board.model,
-                            limits.map(|limits| limits.source).unwrap_or("bloco do modelo não tabelado"),
-                            self.profile_count().count,
-                            limits.map(|limits| limits.key_debounce_max).unwrap_or(255)
-                        ))
+                        RichText::new(
+                            t!(
+                                "settings.upgrade.debug_line",
+                                model = board.model.clone(),
+                                source = limits
+                                    .map(|limits| limits.source.to_string())
+                                    .unwrap_or_else(|| {
+                                        t!(
+                                            "settings.upgrade.model_unlisted_block"
+                                        )
+                                        .into_owned()
+                                    }),
+                                profiles = self.profile_count().count,
+                                debounce_max = limits
+                                    .map(|limits| limits.key_debounce_max)
+                                    .unwrap_or(255)
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -1524,19 +1710,20 @@ impl GuiApp {
         let mut autostart = system.autostart;
         let mut minimize = system.minimize_on_close;
         let auto_tip = match &system.autostart_path {
-            Some(path) => format!(
-                "escreve/remove {} — um .desktop do usuário, nada mais",
-                path.display()
-            ),
-            None => "sem XDG_CONFIG_HOME nem HOME: não há onde escrever".to_string(),
+            Some(path) => t!(
+                "settings.startup.autostart_path_tip",
+                path = path.display().to_string()
+            )
+            .into_owned(),
+            None => t!("settings.startup.no_config_dir_tip").into_owned(),
         };
         let mut autostart_changed = false;
         let mut minimize_changed = false;
         widgets::card(
             ui,
             &theme,
-            "Opções de inicialização",
-            Some("valem para esta instalação; nada aqui grava no teclado"),
+            &t!("settings.startup.title").into_owned(),
+            Some(&t!("settings.startup.subtitle").into_owned()),
             |ui| {
                 // Duas linhas de largura total: rótulo à esquerda (com wrap) e
                 // o trilho do switch encostado à direita, para as duas bordas
@@ -1584,7 +1771,13 @@ impl GuiApp {
                 };
                 autostart_changed = ui
                     .push_id("startup-autostart", |ui| {
-                        switch_row(ui, &mut autostart, "Iniciar com o sistema", &auto_tip, 0)
+                        switch_row(
+                            ui,
+                            &mut autostart,
+                            &t!("settings.startup.autostart_label").into_owned(),
+                            &auto_tip,
+                            0,
+                        )
                     })
                     .inner;
                 ui.add_space(theme.spacing.sm);
@@ -1593,8 +1786,8 @@ impl GuiApp {
                         switch_row(
                             ui,
                             &mut minimize,
-                            "Minimizar ao fechar, sem sair do programa",
-                            crate::sysmenu::TRAY_ABSENT,
+                            &t!("settings.startup.minimize_label").into_owned(),
+                            &crate::sysmenu::tray_absent(),
                             1,
                         )
                     })
@@ -1612,7 +1805,9 @@ impl GuiApp {
         }
         if let Some(error) = &self.system.save_error {
             ui.label(
-                RichText::new(format!("o switch não foi salvo: {error}"))
+                RichText::new(
+                    t!("about.system.switch_not_saved", error = error).into_owned(),
+                )
                     .size(theme.type_scale.micro)
                     .color(p.danger),
             );
@@ -1643,11 +1838,7 @@ impl GuiApp {
             });
             ui.add_space(theme.spacing.sm);
             ui.label(
-                RichText::new(
-                    "Perfil ativo, debounce, os quatro temporizadores de sleep, auto-OS e o bloco \
-                     KB option (OS, Fn, anti-mistouch, RT e WASD). Leitura antes, um frame por \
-                     escrita, 10/100 ms, releitura e comparação.",
-                )
+                RichText::new(t!("settings.tab.debug_intro").into_owned())
                 .small()
                 .color(p.text_muted),
             );
@@ -1655,7 +1846,10 @@ impl GuiApp {
         }
 
         let Some(board) = self.board() else {
-            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
+            ui.label(
+                RichText::new(t!("common.no_board_selected").into_owned())
+                    .color(p.text_muted),
+            );
             return;
         };
         // O cartão Upgrade e os dois switches da sessão abrem a aba, como no
@@ -1707,10 +1901,13 @@ impl GuiApp {
             .or_else(|| detected.royuan());
         let Some(family) = family else {
             ui.label(
-                RichText::new(format!(
-                    "A aba Ajustes cobre gen2/yc500; esta placa não resolve para nenhuma delas. {}",
-                    detected.reason
-                ))
+                RichText::new(
+                    t!(
+                        "settings.tab.unsupported_family_line",
+                        reason = detected.reason.clone()
+                    )
+                    .into_owned(),
+                )
                 .color(p.warn),
             );
             return;
@@ -1719,11 +1916,13 @@ impl GuiApp {
             // A tabela lê e edita o rascunho sem o switch; o que fica atrás dele
             // é a escrita, como no original, que abre a tela pronta.
             ui.horizontal(|ui| {
-                widgets::pill(ui, &theme, "leitura apenas", PillTone::Muted)
-                    .on_hover_text(
-                        "a escrita de ajuste fica atrás do switch \"avançado\": nenhum frame \
-                         foi provado em hardware",
-                    );
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("mouse.read_only_pill").into_owned(),
+                    PillTone::Muted,
+                )
+                .on_hover_text(t!("settings.tab.read_only_hover").into_owned());
             });
             ui.add_space(6.0);
         }
@@ -1742,30 +1941,36 @@ impl GuiApp {
             read_clicked = ui
                 .add_enabled(
                     self.job.is_none() && !self.is_demo(),
-                    egui::Button::new("Ler ajustes"),
+                    egui::Button::new(t!("settings.tab.read_button").into_owned()),
                 )
                 .on_disabled_hover_text(if !debug {
-                    "indisponível sem uma placa conectada"
+                    t!("settings.tab.read_disabled_clean").into_owned()
                 } else if self.is_demo() {
-                    "modo demo: valores de fixture, sem HID"
+                    t!("settings.tab.read_disabled_demo_debug").into_owned()
                 } else {
-                    "um GET por bloco: perfil, debounce, sleep, auto-OS, KB option"
+                    t!("settings.tab.read_disabled_debug").into_owned()
                 })
                 .clicked();
             let (source, loaded) = match (&view.source, view.read_any()) {
-                (Source::Device, true) => ("placa (HID)", true),
-                (Source::Device, false) => ("—", false),
-                (Source::Capture, _) => ("fixture local (exemplo, não lido da placa)", true),
+                (Source::Device, true) => {
+                    (t!("settings.tab.source_board").into_owned(), true)
+                }
+                (Source::Device, false) => ("—".to_string(), false),
+                (Source::Capture, _) => {
+                    (t!("settings.tab.source_fixture").into_owned(), true)
+                }
             };
             if debug {
                 ui.label(
-                    RichText::new(format!("fonte: {source}"))
+                    RichText::new(
+                        t!("settings.tab.source_line", source = source).into_owned(),
+                    )
                         .small()
                         .color(if loaded { p.text_muted } else { p.warn }),
                 );
                 if self.is_demo() {
                     ui.label(
-                        RichText::new("demo: escrever abre o diálogo e simula; nada é enviado")
+                        RichText::new(t!("settings.tab.demo_note").into_owned())
                             .small()
                             .color(p.warn),
                     );
@@ -1800,7 +2005,12 @@ impl GuiApp {
             .spacing([16.0, 8.0])
             .show(ui, |ui| {
                 // --- profile
-                widths.label_cell(ui, "perfil ativo", &view, &SettingKnob::Profile(0));
+                widths.label_cell(
+                    ui,
+                    &t!("settings.field.profile_active").into_owned(),
+                    &view,
+                    &SettingKnob::Profile(0),
+                );
                 widths.controls_cell(ui, |ui| {
                     let mut shown = i32::from(view.draft.profile) + 1;
                     if ui
@@ -1808,7 +2018,7 @@ impl GuiApp {
                             egui::DragValue::new(&mut shown)
                                 .range(1..=i32::from(profile_total))
                                 .speed(1)
-                                .prefix("perfil "),
+                                .prefix(t!("mouse.profile_prefix").into_owned()),
                         )
                         .changed()
                     {
@@ -1839,7 +2049,7 @@ impl GuiApp {
                 // --- Key Response Time (debounce)
                 widths.label_cell(
                     ui,
-                    "Key Response Time (debounce)",
+                    &t!("settings.row.debounce_title").into_owned(),
                     &view,
                     &SettingKnob::Debounce(0),
                 );
@@ -1859,7 +2069,13 @@ impl GuiApp {
                     }
                     if debounce_max < 255 {
                         ui.label(
-                            RichText::new(format!("teto do modelo: {debounce_max} ms"))
+                            RichText::new(
+                                t!(
+                                    "settings.row.debounce_ceiling_line",
+                                    max = debounce_max
+                                )
+                                .into_owned(),
+                            )
                                 .size(theme.type_scale.micro)
                                 .color(p.text_faint),
                         );
@@ -1876,10 +2092,10 @@ impl GuiApp {
                 );
                 ui.end_row();
 
-                // --- sleep timers
+                // --- tempo de suspensão (sleeptime)
                 widths.label_cell(
                     ui,
-                    "tempo de suspensão (sleeptime)",
+                    &t!("settings.row.sleep_title").into_owned(),
                     &view,
                     &SettingKnob::SleepTime(SleepTime::vendor_default()),
                 );
@@ -1905,12 +2121,28 @@ impl GuiApp {
                             );
                         });
                     };
-                    pair(ui, "BT (normal)", &mut sleep.time_bt);
-                    pair(ui, "2.4G (normal)", &mut sleep.time_24);
-                    pair(ui, "BT (repouso)", &mut sleep.deep_bt);
-                    pair(ui, "2.4G (repouso)", &mut sleep.deep_24);
+                    pair(
+                        ui,
+                        &t!("settings.sleep_pair.bt_normal").into_owned(),
+                        &mut sleep.time_bt,
+                    );
+                    pair(
+                        ui,
+                        &t!("settings.sleep_pair.wireless_normal").into_owned(),
+                        &mut sleep.time_24,
+                    );
+                    pair(
+                        ui,
+                        &t!("settings.sleep_pair.bt_rest").into_owned(),
+                        &mut sleep.deep_bt,
+                    );
+                    pair(
+                        ui,
+                        &t!("settings.sleep_pair.wireless_rest").into_owned(),
+                        &mut sleep.deep_24,
+                    );
                     ui.label(
-                        RichText::new("0 = nunca dormir · faixa 0..=1092 min (65.535 s no fio)")
+                        RichText::new(t!("settings.row.sleep_note").into_owned())
                             .size(theme.type_scale.micro)
                             .color(p.text_faint),
                     );
@@ -1927,10 +2159,22 @@ impl GuiApp {
                 ui.end_row();
 
                 // --- auto OS
-                widths.label_cell(ui, "auto-OS", &view, &SettingKnob::AutoOs(false));
+                widths.label_cell(
+                    ui,
+                    &t!("settings.field.auto_os").into_owned(),
+                    &view,
+                    &SettingKnob::AutoOs(false),
+                );
                 widths.controls_cell(ui, |ui| {
                     let mut auto_os = view.draft.auto_os;
-                    if widgets::switch(ui, &theme, &mut auto_os, "ligado").changed() {
+                    if widgets::switch(
+                        ui,
+                        &theme,
+                        &mut auto_os,
+                        &t!("common.on").into_owned(),
+                    )
+                    .changed()
+                    {
                         view.draft.auto_os = auto_os;
                     }
                 });
@@ -1948,7 +2192,7 @@ impl GuiApp {
                 // --- KB option
                 widths.label_cell(
                     ui,
-                    "Opções do teclado (KB option)",
+                    &t!("settings.row.kb_title").into_owned(),
                     &view,
                     &SettingKnob::KbOption(settings::default_kboption()),
                 );
@@ -1957,7 +2201,11 @@ impl GuiApp {
                     // parênteses. A troca por software só existe se o bloco do
                     // modelo a declarar — o HE65 V2 troca pelo atalho Fn.
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("System (SO)").small().color(p.text_muted));
+                        ui.label(
+                            RichText::new(t!("settings.row.system_label").into_owned())
+                                .small()
+                                .color(p.text_muted),
+                        );
                         ui.add_enabled_ui(system_switch, |ui| {
                             for (os, text) in [
                                 (Os::Win, "Win"),
@@ -1971,7 +2219,9 @@ impl GuiApp {
                     });
                     if !system_switch {
                         ui.label(
-                            RichText::new(ModelLimits::SYSTEM_SWITCH_PHYSICAL_HINT)
+                            RichText::new(
+                                t!("settings.system_switch_physical_hint").into_owned(),
+                            )
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
                         );
@@ -2015,7 +2265,7 @@ impl GuiApp {
                     let candidate = view.draft.rate.or_else(|| allowed_rates.first().copied());
                     widths.label_cell(
                         ui,
-                        "Polling Rate (report rate do teclado)",
+                        &t!("settings.row.polling_title").into_owned(),
                         &view,
                         &SettingKnob::ReportRate(
                             candidate.unwrap_or(royuan_codec::read::ReportRate::Hz1000),
@@ -2025,8 +2275,7 @@ impl GuiApp {
                         widths.controls_cell(ui, |ui| {
                             ui.label(
                                 RichText::new(
-                                    "o registro não publica polling_hz para este par: nenhuma \
-                                     faixa para oferecer",
+                                    t!("settings.row.no_polling_range").into_owned(),
                                 )
                                 .small()
                                 .color(p.warn),
@@ -2073,16 +2322,13 @@ impl GuiApp {
                     // row says so instead of hiding the field.
                     widths.label_cell(
                         ui,
-                        "Polling Rate (report rate do teclado)",
+                        &t!("settings.row.polling_title").into_owned(),
                         &view,
                         &SettingKnob::ReportRate(royuan_codec::read::ReportRate::Hz1000),
                     );
                     widths.controls_cell(ui, |ui| {
                         ui.label(
-                            RichText::new(
-                                "yc500 não tem comando de report rate (0x03/0x83 só existe no gen2): \
-                                 nada a ler nem a escrever",
-                            )
+                            RichText::new(t!("settings.row.yc500_no_report").into_owned())
                             .small()
                             .color(p.warn),
                         );
@@ -2096,16 +2342,19 @@ impl GuiApp {
         if debug {
             ui.add_space(theme.spacing.md);
             ui.label(
-                RichText::new(format!(
-                    "família em uso: {} · {} · {}",
-                    family.name(),
-                    if board.family_key.is_some() {
-                        "varredura do dispositivo"
-                    } else {
-                        "auto-detectada no catálogo"
-                    },
-                    detected.reason
-                ))
+                RichText::new(
+                    t!(
+                        "settings.debug.family_line",
+                        family = family.name(),
+                        origin = if board.family_key.is_some() {
+                            t!("settings.debug.family_from_scan").into_owned()
+                        } else {
+                            t!("settings.debug.family_from_catalogue").into_owned()
+                        },
+                        reason = detected.reason.clone()
+                    )
+                    .into_owned(),
+                )
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
             );
@@ -2115,8 +2364,8 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Detecção do modelo",
-                Some("família, tipo de switch, curso e SO — só o que o catálogo publica"),
+                &t!("settings.detect.title").into_owned(),
+                Some(&t!("settings.detect.subtitle").into_owned()),
                 |ui| {
                     egui::Grid::new("settings-detectados")
                         .num_columns(2)
@@ -2137,32 +2386,33 @@ impl GuiApp {
                             };
                             row(
                                 ui,
-                                "família",
+                                &t!("light.row.family").into_owned(),
                                 &detected_profile.family.reason,
                                 detected_profile.family.slug.is_some(),
                             );
                             let switches = detected_profile.switches.describe();
                             row(
                                 ui,
-                                "tipo de switch",
+                                &t!("settings.detect.switch_type_label").into_owned(),
                                 &switches,
                                 detected_profile.switches.is_declared(),
                             );
                             let travel = detected_profile.travel.describe();
                             row(
                                 ui,
-                                "curso (travel)",
+                                &t!("settings.detect.travel_label").into_owned(),
                                 &travel,
                                 detected_profile.travel.is_declared(),
                             );
-                            row(ui, "SO", &detected_profile.os.reason, true);
+                            row(
+                                ui,
+                                &t!("settings.detect.os_label").into_owned(),
+                                &detected_profile.os.reason,
+                                true,
+                            );
                         });
                     ui.label(
-                    RichText::new(
-                        "Sem dado no catálogo, a linha diz o motivo: tipo de switch e curso nunca \
-                         são inferidos de outro modelo, e o SO é só a sugestão do host — o valor \
-                         gravado continua vindo do GET KBOPTION.",
-                    )
+                    RichText::new(t!("settings.detect.note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -2179,15 +2429,15 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Presets de perfil",
-            Some("preenchem o rascunho; nada sai sem confirmação"),
+            &t!("settings.presets.title").into_owned(),
+            Some(&t!("settings.presets.subtitle").into_owned()),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for preset in profile_presets::PRESETS.iter() {
                         let selected = chosen_preset == Some(preset.name);
                         if ui
-                            .selectable_label(selected, preset.name)
-                            .on_hover_text(preset.description)
+                            .selectable_label(selected, preset.name_localized())
+                            .on_hover_text(preset.description_localized())
                             .clicked()
                         {
                             load_preset = Some(preset);
@@ -2196,7 +2446,7 @@ impl GuiApp {
                 });
                 let Some(preset) = chosen_preset.and_then(profile_presets::preset) else {
                     ui.label(
-                        RichText::new("escolha um preset para ver o plano campo a campo")
+                        RichText::new(t!("settings.presets.choose_note").into_owned())
                             .size(theme.type_scale.micro)
                             .color(p.text_faint),
                     );
@@ -2204,14 +2454,14 @@ impl GuiApp {
                 };
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(preset.description)
+                    RichText::new(preset.description_localized())
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                 );
                 let knobs = profile_presets::preset_knobs(preset, &view.draft, &allowed_rates);
                 if knobs.is_empty() {
                     ui.label(
-                        RichText::new("o rascunho já está neste preset: nenhum frame a montar")
+                        RichText::new(t!("settings.presets.draft_already_note").into_owned())
                             .small()
                             .color(p.text_muted),
                     );
@@ -2243,22 +2493,22 @@ impl GuiApp {
                 ui.add_space(theme.spacing.xs);
                 ui.horizontal(|ui| {
                     if ui
-                        .button("Simular plano (dry-run)")
-                        .on_hover_text("monta os frames e não envia nada")
+                        .button(t!("settings.presets.simulate_button").into_owned())
+                        .on_hover_text(t!("settings.presets.simulate_hover").into_owned())
                         .clicked()
                     {
                         simulate_preset = true;
                     }
                     let ready = self.job.is_none() && view.read_any();
                     let label = if dry {
-                        "Simular na confirmação"
+                        t!("settings.presets.prepare_simulate_label").into_owned()
                     } else {
-                        "Preparar escrita do preset"
+                        t!("settings.presets.prepare_label").into_owned()
                     };
                     if ui
                         .add_enabled(ready, egui::Button::new(label))
                         .on_disabled_hover_text(
-                            "leia os ajustes antes; o plano só usa valores lidos",
+                            t!("settings.presets.prepare_disabled_hover").into_owned(),
                         )
                         .clicked()
                     {
@@ -2275,10 +2525,11 @@ impl GuiApp {
             self.pages.settings.preset_preview = None;
             self.note(
                 true,
-                format!(
-                    "preset \"{}\" selecionado; o plano compara com o que foi lido",
-                    preset.name
-                ),
+                t!(
+                    "settings.presets.selected_note",
+                    name = preset.name_localized()
+                )
+                .into_owned(),
             );
         }
         if simulate_preset || prepare_preset {
@@ -2307,7 +2558,10 @@ impl GuiApp {
                 if simulate_preset {
                     self.execute_setting_batch(plans);
                 } else if plans.is_empty() {
-                    self.note(true, "preset já é o estado atual; nada a escrever");
+                    self.note(
+                        true,
+                        t!("settings.preset.already_current").into_owned(),
+                    );
                 } else {
                     self.confirm = Some(Confirmed::new(
                         ConfirmAction::SettingBatch(plans.clone()),
@@ -2322,29 +2576,44 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Plano do preset (simulado)",
-                Some("nenhum frame enviado"),
+                &t!("settings.preset_preview.title").into_owned(),
+                Some(&t!("settings.preset_preview.subtitle").into_owned()),
                 |ui| {
                     for (plan, outcome) in preview {
                         let verdict = match &outcome.verdict {
-                            Verdict::Simulated => "simulado".to_string(),
-                            Verdict::Landed => "conferido".to_string(),
-                            Verdict::Mismatch(mismatch) => {
-                                format!("divergiu: {}", mismatch.expected)
+                            Verdict::Simulated => {
+                                t!("settings.preset_preview.verdict_simulated").into_owned()
                             }
-                            Verdict::Canceled => "cancelado".to_string(),
-                            Verdict::Failed(error) => format!("falhou: {error}"),
+                            Verdict::Landed => {
+                                t!("settings.preset_preview.verdict_landed").into_owned()
+                            }
+                            Verdict::Mismatch(mismatch) => t!(
+                                "settings.preset_preview.verdict_mismatch",
+                                expected = mismatch.expected.clone()
+                            )
+                            .into_owned(),
+                            Verdict::Canceled => {
+                                t!("settings.mouse_sleep.verdict_canceled").into_owned()
+                            }
+                            Verdict::Failed(error) => {
+                                t!("common.failed", error = error).into_owned()
+                            }
                         };
                         ui.label(
-                            RichText::new(format!(
-                                "{} · {} → {} · {verdict}",
-                                plan.knob.field_name(),
-                                plan.before
-                                    .as_ref()
-                                    .map(SettingValue::label)
-                                    .unwrap_or_else(|| "—".to_string()),
-                                settings::expected_value(&plan.knob).label()
-                            ))
+                            RichText::new(
+                                t!(
+                                    "settings.preset_preview.line",
+                                    field = plan.knob.field_name(),
+                                    before = plan
+                                        .before
+                                        .as_ref()
+                                        .map(SettingValue::label)
+                                        .unwrap_or_else(|| "—".to_string()),
+                                    expected = settings::expected_value(&plan.knob).label(),
+                                    verdict = verdict
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
                         );
@@ -2358,17 +2627,14 @@ impl GuiApp {
 
         if debug && view.source == Source::Capture {
             ui.label(
-                RichText::new(
-                    "os valores acima são um exemplo local (fixture), não uma leitura desta \
-                     placa; a escrita em demo só simula.",
-                )
+                RichText::new(t!("settings.tab.fixture_note").into_owned())
                 .small()
                 .color(p.warn),
             );
         }
         if !view.read_any() {
             ui.label(
-                RichText::new("nada lido ainda: use \"Ler ajustes\" antes de escrever.")
+                RichText::new(t!("settings.tab.unread_note").into_owned())
                     .small()
                     .color(p.warn),
             );
@@ -2378,9 +2644,9 @@ impl GuiApp {
             // the row says the same thing without the wire name.
             ui.label(
                 RichText::new(if debug {
-                    format!("recusado · {reason}")
+                    t!("settings.tab.refused_debug_line", reason = reason).into_owned()
                 } else {
-                    "recusado · este modelo não expõe este ajuste".to_string()
+                    t!("settings.tab.refused_clean_line").into_owned()
                 })
                 .small()
                 .color(p.warn),
@@ -2393,26 +2659,29 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Parâmetros genéricos",
-            Some("campos que o modelo lê e escreve · filtro por nome, faixa ou nota"),
+            &t!("settings.params.title").into_owned(),
+            Some(&t!("settings.params.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("filtrar")
+                        RichText::new(t!("settings.params.filter_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut view.field_filter)
-                            .hint_text("ex.: debounce, ms, perfil")
+                            .hint_text(t!("settings.params.filter_hint").into_owned())
                             .desired_width(220.0),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "{} de {} campo(s)",
-                            setting_fields(&view.field_filter).len(),
-                            SETTING_FIELDS.len()
-                        ))
+                        RichText::new(
+                            t!(
+                                "settings.params.count_line",
+                                shown = setting_fields(&view.field_filter).len(),
+                                total = SETTING_FIELDS.len()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -2421,10 +2690,7 @@ impl GuiApp {
                 let rows = setting_fields(&view.field_filter);
                 if rows.is_empty() {
                     ui.label(
-                        RichText::new(
-                            "nenhum campo corresponde ao filtro; a tabela só mostra os campos \
-                             que o modelo já lê e escreve — nenhum é inventado",
-                        )
+                        RichText::new(t!("settings.params.empty_filter_note").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
@@ -2432,18 +2698,28 @@ impl GuiApp {
                 }
                 // GET/SET are the wire columns: with the gate off the table
                 // lists the field, its range and whether it was read.
-                let columns: &[&str] = if debug {
-                    &["campo", "faixa/unidade", "GET", "SET", "estado"]
+                let columns: Vec<String> = if debug {
+                    vec![
+                        t!("settings.params.col_field").into_owned(),
+                        t!("settings.params.col_range").into_owned(),
+                        "GET".to_string(),
+                        "SET".to_string(),
+                        t!("settings.params.col_state").into_owned(),
+                    ]
                 } else {
-                    &["campo", "faixa/unidade", "estado"]
+                    vec![
+                        t!("settings.params.col_field").into_owned(),
+                        t!("settings.params.col_range").into_owned(),
+                        t!("settings.params.col_state").into_owned(),
+                    ]
                 };
                 egui::Grid::new("settings-parametros")
                     .num_columns(columns.len())
                     .striped(true)
                     .spacing([14.0, 6.0])
                     .show(ui, |ui| {
-                        for header in columns {
-                            ui.label(RichText::new(*header).small().strong());
+                        for header in &columns {
+                            ui.label(RichText::new(header).small().strong());
                         }
                         ui.end_row();
                         for spec in rows {
@@ -2453,9 +2729,13 @@ impl GuiApp {
                                     .map(|op| format!("0x{op:02X}"))
                                     .unwrap_or_else(|| "—".to_string())
                             };
-                            ui.label(RichText::new(spec.field).size(theme.type_scale.small));
+                            let (field_name, field_range, _) =
+                                setting_field_localized(spec);
                             ui.label(
-                                RichText::new(spec.range)
+                                RichText::new(field_name).size(theme.type_scale.small),
+                            );
+                            ui.label(
+                                RichText::new(field_range)
                                     .size(theme.type_scale.micro)
                                     .color(p.text_muted),
                             );
@@ -2475,7 +2755,11 @@ impl GuiApp {
                             }
                             let read = setting_snapshot_value(&view.loaded, spec.kind).is_some();
                             ui.label(
-                                RichText::new(if read { "lido" } else { "não lido" })
+                                RichText::new(if read {
+                                    t!("magnetic.table.read").into_owned()
+                                } else {
+                                    t!("common.not_read").into_owned()
+                                })
                                     .size(theme.type_scale.micro)
                                     .color(if read { p.text } else { p.warn }),
                             );
@@ -2484,13 +2768,9 @@ impl GuiApp {
                     });
                 ui.label(
                     RichText::new(if debug {
-                        "os seis campos são exatamente os do modelo (perfil, debounce, sleep, \
-                         auto-OS, KB option e report rate); um GET/SET ausente na família aparece \
-                         como —, nunca como um opcode inventado"
+                        t!("settings.params.footer_debug").into_owned()
                     } else {
-                        "os seis campos são exatamente os do modelo (perfil, debounce, sleep, \
-                         auto-OS, opção de teclado e taxa de reporte); um campo ausente no \
-                         modelo aparece como —"
+                        t!("settings.params.footer_clean").into_owned()
                     })
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
@@ -2508,7 +2788,7 @@ impl GuiApp {
         }
         if let Some(knob) = action {
             if self.job.is_some() {
-                self.note(false, "espere a leitura atual terminar");
+                self.note(false, t!("mouse.note_wait_reading").into_owned());
             } else {
                 self.open_confirm_for_setting(knob);
             }
@@ -2592,6 +2872,7 @@ mod row_width_tests {
 
     #[test]
     fn the_short_label_keeps_the_value_and_drops_the_noise() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let title = "report rate do teclado (Keyboard report rate)";
         let full = setting_row_label(title, "1000 Hz", "exemplo local", false);
         assert!(full.contains("Keyboard report rate") && full.contains("exemplo local"));
@@ -2749,6 +3030,7 @@ mod layout_tests {
 
     #[test]
     fn the_cards_do_not_overlap_the_note_is_inside_and_the_table_reaches_the_edge() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;
         let content_width = 1136.0;
@@ -2841,8 +3123,850 @@ mod copy_tests {
     /// linha própria de firmware). A frase antiga não pode voltar.
     #[test]
     fn a_versao_do_app_e_a_compilada_neste_build() {
+        use rust_i18n::t;
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("settings_page.rs");
-        assert!(!source.contains("\"somente leitura: é a versão deste build\""));
-        assert!(source.contains("\"somente leitura: versão compilada neste build\""));
+        assert!(!source.contains(&format!("somente leitura: é a {}", "versão deste build")));
+        assert!(source.contains("settings.upgrade.app_note"));
+        let resolved = t!("settings.upgrade.app_note");
+        assert!(
+            resolved.contains("somente leitura: versão compilada neste build"),
+            "{resolved}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod pages_i18n_parity_tests {
+    use rust_i18n::t;
+
+    /// Every key this batch adds in `locales/pages.*.yml`: parity is pinned
+    /// here because the batch's main file is the Settings page.
+    const PAGES_KEYS: &[&str] = &[
+        "about.card.intro",
+        "about.card.title",
+        "about.card.version_subtitle",
+        "about.device.absent",
+        "about.device.collection_label",
+        "about.device.grid_origin_hid",
+        "about.device.grid_origin_label",
+        "about.device.interfaces_label",
+        "about.device.model_label",
+        "about.device.no_pair",
+        "about.device.present",
+        "about.device.records_ambiguous",
+        "about.device.records_label",
+        "about.device.state_label",
+        "about.device.vid_pid_label",
+        "about.device_card.subtitle",
+        "about.device_card.title",
+        "about.proven.bench_title",
+        "about.proven.clean_1",
+        "about.proven.clean_2",
+        "about.proven.clean_3",
+        "about.proven.clean_4",
+        "about.proven.debug_1",
+        "about.proven.debug_2",
+        "about.proven.debug_3",
+        "about.proven.debug_4",
+        "about.proven.elsewhere_subtitle",
+        "about.proven.elsewhere_title",
+        "about.proven.pill_bench",
+        "about.proven.this_board_subtitle",
+        "about.proven.this_board_subtitle_debug",
+        "about.proven.this_board_title",
+        "about.row.app_version",
+        "about.row.firmware_version",
+        "about.row.interface",
+        "about.row.palette",
+        "about.row.palette_value_debug",
+        "about.row.ui_font",
+        "about.row.verified_path",
+        "about.row.verified_path_value",
+        "about.scope.account_name",
+        "about.scope.account_reason",
+        "about.scope.appearance_name",
+        "about.scope.appearance_reason",
+        "about.scope.recovery_name",
+        "about.scope.recovery_reason_clean",
+        "about.scope.recovery_reason_debug",
+        "about.scope_card.subtitle",
+        "about.scope_card.title",
+        "about.scope_pill",
+        "about.system.countdown_line",
+        "about.system.factory_reset_button",
+        "about.system.notifications_label",
+        "about.system.notify_send_hover",
+        "about.system.startup_note",
+        "about.system.switch_not_saved",
+        "about.system_card.subtitle",
+        "about.system_card.title",
+        "about.tagline",
+        "about.unproven_card.subtitle",
+        "about.unproven_card.title",
+        "backup.block.demo",
+        "backup.card.subtitle",
+        "backup.card.title",
+        "backup.empty_state",
+        "backup.file_hint",
+        "backup.file_label",
+        "backup.first_frame_line",
+        "backup.intro_clean",
+        "backup.intro_debug",
+        "backup.local_note",
+        "backup.make_button",
+        "backup.make_hover",
+        "backup.open_local_button",
+        "backup.preview_block.no_path",
+        "backup.preview_file_line",
+        "backup.preview_line",
+        "backup.read_plan_button",
+        "backup.refused.demo_clean",
+        "backup.refused.demo_debug",
+        "backup.refused.no_backend",
+        "backup.refused.no_backend_board",
+        "backup.restore_block.advanced",
+        "backup.restore_block.demo",
+        "backup.restore_block.no_writable",
+        "backup.restore_button",
+        "backup.restore_card.subtitle",
+        "backup.restore_card.title",
+        "backup.restore_hover",
+        "backup.restore_result_heading",
+        "backup.status.capturing",
+        "backup.status.reading_file",
+        "backup.status.restoring",
+        "backup.summary_line",
+        "backup.warning.advanced",
+        "backup.warning.clean",
+        "backup.written_line",
+        "calibration.action.bad_values_hover",
+        "calibration.action.button",
+        "calibration.action.demo_clean_hover",
+        "calibration.action.demo_debug_hover",
+        "calibration.action.fixture_locked_note",
+        "calibration.action.heading",
+        "calibration.action.last_line",
+        "calibration.action.last_sent",
+        "calibration.action.last_simulated",
+        "calibration.action.note_clean",
+        "calibration.action.note_debug",
+        "calibration.assistant_card.debug_note",
+        "calibration.assistant_card.done_note",
+        "calibration.assistant_card.fixture_locked_hover",
+        "calibration.assistant_card.mark_fixture_hover",
+        "calibration.assistant_card.mark_max_button",
+        "calibration.assistant_card.mark_min_button",
+        "calibration.assistant_card.max_sweep_button",
+        "calibration.assistant_card.max_sweep_clean",
+        "calibration.assistant_card.max_sweep_debug",
+        "calibration.assistant_card.min_sweep_button",
+        "calibration.assistant_card.pressed_button",
+        "calibration.assistant_card.pressing_line",
+        "calibration.assistant_card.release_clean",
+        "calibration.assistant_card.release_debug",
+        "calibration.assistant_card.restart_button",
+        "calibration.assistant_card.subtitle_debug",
+        "calibration.assistant_card.title",
+        "calibration.confirm.command_label",
+        "calibration.confirm.command_value",
+        "calibration.confirm.cycle_label",
+        "calibration.confirm.cycle_value",
+        "calibration.confirm.fixture_note",
+        "calibration.confirm.frame_caption",
+        "calibration.confirm.frame_line",
+        "calibration.confirm.frame_off",
+        "calibration.confirm.frame_on",
+        "calibration.confirm.hint",
+        "calibration.confirm.send_frames",
+        "calibration.confirm.title",
+        "calibration.confirm.warning",
+        "calibration.custom.family_clean",
+        "calibration.custom.family_debug",
+        "calibration.custom.non_yc500_error",
+        "calibration.error.codec",
+        "calibration.error.codec_opcode",
+        "calibration.error.family_without_sweep",
+        "calibration.error.no_mode_get",
+        "calibration.kboption_read.demo_note",
+        "calibration.kboption_read.family_clean",
+        "calibration.kboption_read.family_debug",
+        "calibration.kboption_read.status",
+        "calibration.kind.max",
+        "calibration.kind.min",
+        "calibration.magnet.mode_label",
+        "calibration.magnet.sending_status",
+        "calibration.magnet.simulated_note",
+        "calibration.magnet.stream_off_label",
+        "calibration.magnet.stream_on_label",
+        "calibration.magnet_confirm.gen2_note",
+        "calibration.magnet_confirm.hint_readback",
+        "calibration.magnet_confirm.hint_stream",
+        "calibration.magnet_confirm.title",
+        "calibration.magnet_confirm.warning",
+        "calibration.outcome.sent_note",
+        "calibration.outcome.simulated_note",
+        "calibration.phase.done",
+        "calibration.phase.idle",
+        "calibration.phase.max_sweep",
+        "calibration.phase.pressing",
+        "calibration.phase.release",
+        "calibration.plan.no_fields_error",
+        "calibration.plan.not_started_note",
+        "calibration.plan.out_of_range_error",
+        "calibration.plan.read_first_note",
+        "calibration.plan.sending_status",
+        "calibration.preset.action_refused",
+        "calibration.preset.family_clean",
+        "calibration.preset.family_debug",
+        "calibration.preset.hint_comfort",
+        "calibration.preset.hint_gaming",
+        "calibration.preset.hint_ultimate",
+        "calibration.preset.rt_off",
+        "calibration.preset.rt_on_unpublished",
+        "calibration.preset.rt_value",
+        "calibration.preset.scope_all",
+        "calibration.preset.scope_wasd",
+        "calibration.preset.summary_line",
+        "calibration.presets_card.apply_button",
+        "calibration.presets_card.custom_button",
+        "calibration.presets_card.kb_block_line",
+        "calibration.presets_card.mode_custom_line",
+        "calibration.presets_card.no_kb_clean",
+        "calibration.presets_card.no_kb_debug",
+        "calibration.presets_card.origin_debug_note",
+        "calibration.presets_card.read_rt_button",
+        "calibration.presets_card.read_rt_hover",
+        "calibration.presets_card.subtitle_debug",
+        "calibration.presets_card.title",
+        "calibration.progress.header_line",
+        "calibration.progress.note",
+        "calibration.progress.sending",
+        "calibration.read.demo_note",
+        "calibration.read.not_keyboard_clean",
+        "calibration.read.not_keyboard_debug",
+        "calibration.read.status",
+        "calibration.read_course_button",
+        "calibration.rt.family_clean",
+        "calibration.rt.family_debug",
+        "calibration.rt.flag_save_failed",
+        "calibration.rt.invalid_error",
+        "calibration.rt.non_gen2_clean",
+        "calibration.rt.non_gen2_debug",
+        "calibration.rt.read_first_error",
+        "calibration.rt_card.anti_touch_hover",
+        "calibration.rt_card.anti_touch_label",
+        "calibration.rt_card.debug_note",
+        "calibration.rt_card.rt_stab_label",
+        "calibration.rt_card.send_button",
+        "calibration.rt_card.send_hover",
+        "calibration.rt_card.stream_debug_note",
+        "calibration.rt_card.stream_label",
+        "calibration.rt_card.stream_off_button",
+        "calibration.rt_card.stream_off_hover_clean",
+        "calibration.rt_card.stream_off_hover_debug",
+        "calibration.rt_card.stream_on_button",
+        "calibration.rt_card.stream_on_hover_clean",
+        "calibration.rt_card.stream_on_hover_debug",
+        "calibration.rt_card.subtitle_debug",
+        "calibration.rt_card.title",
+        "calibration.stage.done",
+        "calibration.stage.idle",
+        "calibration.stage.lit",
+        "calibration.stage.settling",
+        "calibration.tab.fixture_base_clean",
+        "calibration.tab.fixture_debug_label",
+        "calibration.tab.intro_clean",
+        "calibration.tab.intro_debug",
+        "calibration.tab.no_reading",
+        "calibration.tab.no_values",
+        "calibration.tab.not_keyboard",
+        "calibration.tab.out_of_range_banner",
+        "calibration.tab.read_demo_hover",
+        "calibration.tab.reading_clean_line",
+        "calibration.tab.reading_debug_line",
+        "calibration.table.debug_ranges_line",
+        "calibration.table.lift_header",
+        "calibration.table.out_of_range_pill",
+        "calibration.table.range_header",
+        "calibration.table.travel_header",
+        "calibration.trigger_lock_notice",
+        "click_assist.bind.click",
+        "click_assist.error.bind_refused",
+        "click_assist.error.button_out_of_range",
+        "click_assist.error.macro_id_out_of_range",
+        "click_assist.error.macro_mode_out_of_range",
+        "click_assist.error.macro_refused",
+        "click_assist.recoil_pointer_clean",
+        "click_assist.recoil_pointer_debug",
+        "click_assist.side.left",
+        "click_assist.side.right",
+        "fn.empty.bench_note",
+        "fn.empty.clean",
+        "fn.empty.demo_measured_reason",
+        "fn.empty.none_clean",
+        "fn.empty.none_debug",
+        "fn.empty.why_no_grid",
+        "fn.error.hex_invalid",
+        "fn.error.hex_odd_digits",
+        "fn.error.image_size",
+        "fn.error.missing_image",
+        "fn.error.missing_name",
+        "fn.error.missing_profile",
+        "fn.error.name_refused",
+        "fn.error.os_out_of_table",
+        "fn.fixture_note",
+        "fn.fixture_pill",
+        "fn.gate.explanation_clean",
+        "fn.gate.explanation_debug",
+        "fn.gate.title",
+        "fn.grid.header",
+        "fn.grid.not_read_purpose_note",
+        "fn.grid.position_header",
+        "fn.grid.stats_line",
+        "fn.intro_clean",
+        "fn.intro_debug",
+        "fn.measured_line",
+        "fn.open_wakeup_button",
+        "fn.read.demo_note_clean",
+        "fn.read.demo_note_debug",
+        "fn.read.demo_reason_clean",
+        "fn.read.demo_reason_debug",
+        "fn.read.no_board_note",
+        "fn.read.no_family_reason",
+        "fn.read.status",
+        "fn.read.unsupported_note",
+        "fn.read.unsupported_reason",
+        "fn.read_button_clean",
+        "fn.read_button_debug",
+        "fn.read_disabled.demo_clean",
+        "fn.read_disabled.demo_debug",
+        "fn.read_disabled.needs_clean",
+        "fn.read_disabled.needs_debug",
+        "fn.read_only",
+        "fn.save.fixture_refused",
+        "fn.scheme.line",
+        "fn.scheme.no_read_error",
+        "fn.scheme.save_button",
+        "fn.scheme.saved_notice",
+        "fn.schemes_heading",
+        "fn.store.create_failed",
+        "fn.store.not_json",
+        "fn.store.open_failed",
+        "fn.store.rename_failed",
+        "fn.store.root_not_list",
+        "fn.store.serialize_failed",
+        "fn.store.write_failed",
+        "fn.wakeup_note",
+        "fnpage.error.image_size",
+        "fnpage.key.outside_block",
+        "inputstats.button.unknown_label",
+        "inputstats.jitter.needs_two_events",
+        "inputstats.jitter.per_event",
+        "keytest.card.subtitle",
+        "keytest.card.title",
+        "keytest.counters.apm_note",
+        "keytest.counters.mode_line",
+        "keytest.counters.subtitle",
+        "keytest.counters.tested_keys",
+        "keytest.counters.tested_line",
+        "keytest.counters.title",
+        "keytest.counters.total_actions",
+        "keytest.intro",
+        "keytest.listen_button",
+        "keytest.lit_line",
+        "keytest.pill_lit_now",
+        "keytest.pill_tested",
+        "keytest.reset_button",
+        "keytest.reset_disabled_hover",
+        "localsave.apply_mode.confirm",
+        "localsave.apply_mode.immediate",
+        "localsave.decision.busy",
+        "localsave.decision.gated",
+        "localsave.decision.needs_confirm",
+        "localsave.decision.send_after_validation",
+        "localsave.decision.simulated",
+        "localsave.default_scheme_name",
+        "localsave.save_failed_line",
+        "localsave.save_method.auto",
+        "localsave.save_method.manual",
+        "localsave.saved_line",
+        "localsave.unsaved_prompt",
+        "localschemas.draft.field_missing",
+        "localschemas.draft.kboption_needs_five",
+        "localschemas.draft.os_invalid",
+        "localschemas.draft.os_out_of_table",
+        "localschemas.draft.profile_out_of_range",
+        "localschemas.draft.sleep_needs_four",
+        "localschemas.draft.sleep_out_of_u16",
+        "localschemas.name.empty",
+        "localschemas.name.too_long",
+        "localschemas.store.invalid_json",
+        "localschemas.store.missing_list",
+        "localschemas.store.missing_schema",
+        "localschemas.store.rename_failed",
+        "localschemas.store.write_failed",
+        "localsettings.debug_line",
+        "localsettings.debug_line.advanced_off",
+        "localsettings.debug_line.advanced_on",
+        "localsettings.delete.failed_detail",
+        "localsettings.delete.left_library",
+        "localsettings.directory.note_clean",
+        "localsettings.directory.note_debug",
+        "localsettings.directory.title",
+        "localsettings.draft_line",
+        "localsettings.edit.description_hint",
+        "localsettings.edit.description_label",
+        "localsettings.edit.draft_note",
+        "localsettings.edit.subtitle",
+        "localsettings.edit.title",
+        "localsettings.edit.write_button",
+        "localsettings.edit.write_debug_note",
+        "localsettings.edit.write_hover",
+        "localsettings.export.no_destination",
+        "localsettings.export.no_file",
+        "localsettings.export_card.create_button",
+        "localsettings.export_card.destination_exists",
+        "localsettings.export_card.destination_free",
+        "localsettings.export_card.destination_label",
+        "localsettings.export_card.hover",
+        "localsettings.export_card.overwrite_button",
+        "localsettings.export_card.overwrite_label",
+        "localsettings.export_card.subtitle",
+        "localsettings.export_card.title",
+        "localsettings.exported_line",
+        "localsettings.files.col_file",
+        "localsettings.files.col_format",
+        "localsettings.files.col_modified",
+        "localsettings.files.col_size",
+        "localsettings.files.count_subtitle",
+        "localsettings.files.empty",
+        "localsettings.files.title",
+        "localsettings.focus_note",
+        "localsettings.focus_pill",
+        "localsettings.global_save.armed_status",
+        "localsettings.global_save.confirm_button",
+        "localsettings.global_save.done_changed",
+        "localsettings.global_save.done_unchanged",
+        "localsettings.global_save.hover",
+        "localsettings.global_save.no_draft",
+        "localsettings.global_save.no_schema_selected",
+        "localsettings.global_save.not_read",
+        "localsettings.global_save.other_draft",
+        "localsettings.global_save.replace_button",
+        "localsettings.global_save.same_draft",
+        "localsettings.global_save.save_button",
+        "localsettings.global_save.schema_missing",
+        "localsettings.global_save.subtitle",
+        "localsettings.global_save.title",
+        "localsettings.import.dry_run_note",
+        "localsettings.import.no_file",
+        "localsettings.import.prepared_note",
+        "localsettings.import.read_failed",
+        "localsettings.import_card.button",
+        "localsettings.import_card.preview_line",
+        "localsettings.import_card.region_note",
+        "localsettings.import_card.sealed_note",
+        "localsettings.import_card.subtitle_debug",
+        "localsettings.import_card.title",
+        "localsettings.import_card.unknown_note",
+        "localsettings.inspect.load_failed",
+        "localsettings.inspect.open_failed",
+        "localsettings.inspect.region_clean",
+        "localsettings.inspect.region_debug",
+        "localsettings.inspect.sealed_ok",
+        "localsettings.inspect.unknown_format",
+        "localsettings.intro",
+        "localsettings.library_name",
+        "localsettings.notice_scheme_noun",
+        "localsettings.notice_see_local",
+        "localsettings.pill_dry_run_default",
+        "localsettings.pill_export_new_copy",
+        "localsettings.pill_local_no_cloud",
+        "localsettings.refresh_button",
+        "localsettings.schemas.apply_hover",
+        "localsettings.schemas.confirm_delete_button",
+        "localsettings.schemas.count_line",
+        "localsettings.schemas.default_name_numbered",
+        "localsettings.schemas.deletion_canceled",
+        "localsettings.schemas.empty",
+        "localsettings.schemas.fallback_name",
+        "localsettings.schemas.pending_pill",
+        "localsettings.schemas.remove_button",
+        "localsettings.schemas.remove_prompt",
+        "localsettings.schemas.save_method_hover",
+        "localsettings.schemas.save_method_label",
+        "localsettings.schemas.save_now_button",
+        "localsettings.schemas.subtitle",
+        "localsettings.schemas.sync_button",
+        "localsettings.schemas.title",
+        "localsettings.schemas.unsaved_pill",
+        "localstore.error.already_exists",
+        "localstore.error.appeared",
+        "localstore.error.create_failed",
+        "localstore.error.list_failed",
+        "localstore.error.not_a_container",
+        "localstore.error.open_failed",
+        "localstore.error.read_failed",
+        "localstore.error.same_file",
+        "localstore.error.write_failed",
+        "localstore.format.region",
+        "localstore.format.sealed",
+        "localstore.format.unknown",
+        "localstore.format_short.region",
+        "localstore.format_short.sealed",
+        "localstore.import.demo_clean",
+        "localstore.import.demo_debug",
+        "localstore.import.pick_board",
+        "localstore.import.sealed_not_executed",
+        "localstore.import.unknown",
+        "mousetest.anomalies.empty",
+        "mousetest.anomalies.heading",
+        "mousetest.anomalies.line",
+        "mousetest.card.subtitle",
+        "mousetest.card.title",
+        "mousetest.clicks.col_anomalies",
+        "mousetest.clicks.col_button",
+        "mousetest.clicks.col_min_gap",
+        "mousetest.clicks.col_presses",
+        "mousetest.clicks.col_releases",
+        "mousetest.clicks.heading",
+        "mousetest.clicks.none_pressed",
+        "mousetest.coords.heading",
+        "mousetest.coords.line",
+        "mousetest.header.configured_mouse",
+        "mousetest.header.dpi_line",
+        "mousetest.header.dpi_none",
+        "mousetest.header.draft_note",
+        "mousetest.header.polling_line",
+        "mousetest.intro",
+        "mousetest.listen_button",
+        "mousetest.note",
+        "mousetest.perf.apm_label",
+        "mousetest.perf.jitter_label",
+        "mousetest.perf.note",
+        "mousetest.perf.wheel_label",
+        "mousetest.perf.wheel_value",
+        "mousetest.rate.measured_line",
+        "mousetest.rate.no_configured",
+        "mousetest.rate.note",
+        "mousetest.rate.progress_line",
+        "mousetest.rate.restart_button",
+        "mousetest.rate.stop_button",
+        "mousetest.rate.test_button",
+        "mousetest.rate.test_hover",
+        "mousetest.verdict.below",
+        "mousetest.verdict.insufficient",
+        "mousetest.verdict.within",
+        "mousetest.window.hint",
+        "mousetest.window.label",
+        "presets.detect.host_os_reason",
+        "presets.detect.switches_declaring_reason",
+        "presets.detect.switches_none_reason",
+        "presets.family.ambiguous_reason",
+        "presets.family.none_reason",
+        "presets.family.single_reason",
+        "presets.game.description",
+        "presets.game.name",
+        "presets.mac.description",
+        "presets.mac.name",
+        "presets.manual.description",
+        "presets.manual.name",
+        "presets.office.description",
+        "presets.office.name",
+        "presets.profile_count.ambiguous_reason",
+        "presets.profile_count.fallback_reason",
+        "presets.profile_count.single_reason",
+        "presets.travel.lift_suffix",
+        "presets.travel.multiple_reason",
+        "presets.travel.none_reason",
+        "presets.travel.range",
+        "presets.travel.single_reason",
+        "presets.travel.step_suffix",
+        "rawtest.badge.click_sound",
+        "rawtest.badge.no_write_route",
+        "rawtest.badge.simulation",
+        "rawtest.controls.evdev_node",
+        "rawtest.controls.inject_button",
+        "rawtest.controls.no_board_node",
+        "rawtest.controls.no_node_selected",
+        "rawtest.controls.scan_button",
+        "rawtest.controls.scan_hover",
+        "rawtest.controls.simulation_switch",
+        "rawtest.controls.title",
+        "rawtest.empty_card.note",
+        "rawtest.empty_card.title",
+        "rawtest.footer_clean",
+        "rawtest.footer_debug",
+        "rawtest.simulation_card.note",
+        "rawtest.simulation_card.title",
+        "rawtest.table.col_action",
+        "rawtest.table.col_code",
+        "rawtest.table.col_instant",
+        "rawtest.table.col_key_axis",
+        "rawtest.table.col_layer",
+        "rawtest.table.col_origin",
+        "rawtest.table.footer_line",
+        "rawtest.table.origin_synthetic",
+        "rawtest.table.subtitle",
+        "rawtest.table.title",
+        "settings.debug.family_from_catalogue",
+        "settings.debug.family_from_scan",
+        "settings.debug.family_line",
+        "settings.detect.note",
+        "settings.detect.os_label",
+        "settings.detect.subtitle",
+        "settings.detect.switch_type_label",
+        "settings.detect.title",
+        "settings.detect.travel_label",
+        "settings.error.echo_reply",
+        "settings.error.fn_index_out_of_range",
+        "settings.error.no_report_rate_command",
+        "settings.error.rate_index_not_in_table",
+        "settings.field.auto_os",
+        "settings.field.kb_option",
+        "settings.field.profile_active",
+        "settings.field.report_rate",
+        "settings.field.sleeptime",
+        "settings.fields.auto_os_note",
+        "settings.fields.auto_os_range",
+        "settings.fields.debounce_note",
+        "settings.fields.debounce_range",
+        "settings.fields.kb_note",
+        "settings.fields.kb_range",
+        "settings.fields.profile_note",
+        "settings.fields.profile_range",
+        "settings.fields.rate_note",
+        "settings.fields.rate_range",
+        "settings.fields.sleep_note",
+        "settings.fields.sleep_range",
+        "settings.firmware.absent_reason",
+        "settings.firmware.not_published",
+        "settings.firmware.update_check_disabled",
+        "settings.firmware.upgrade_refused",
+        "settings.knob_label.auto_os",
+        "settings.knob_label.debounce",
+        "settings.knob_label.kboption",
+        "settings.knob_label.profile",
+        "settings.knob_label.report_rate",
+        "settings.knob_label.sleeptime",
+        "settings.mouse_sleep.already_note",
+        "settings.mouse_sleep.card_title",
+        "settings.mouse_sleep.demo_note",
+        "settings.mouse_sleep.frame_note",
+        "settings.mouse_sleep.gated_note",
+        "settings.mouse_sleep.intro_line",
+        "settings.mouse_sleep.last_line",
+        "settings.mouse_sleep.not_a_mouse_note",
+        "settings.mouse_sleep.nothing_read_yet",
+        "settings.mouse_sleep.plan_built_notice",
+        "settings.mouse_sleep.read_button",
+        "settings.mouse_sleep.read_first_hover",
+        "settings.mouse_sleep.read_first_note",
+        "settings.mouse_sleep.read_hover",
+        "settings.mouse_sleep.read_line",
+        "settings.mouse_sleep.read_status",
+        "settings.mouse_sleep.sending_status",
+        "settings.mouse_sleep.unproven_pill",
+        "settings.mouse_sleep.verdict_canceled",
+        "settings.mouse_sleep.verdict_landed",
+        "settings.mouse_sleep.verdict_mismatch",
+        "settings.mouse_sleep.verdict_simulated",
+        "settings.open.already_value_note",
+        "settings.open.echo_block_note",
+        "settings.open.open_tab_first_note",
+        "settings.open.unread_block_note",
+        "settings.outcome.last_write_line",
+        "settings.outcome.mismatch_line",
+        "settings.outcome.read_back_line",
+        "settings.params.col_field",
+        "settings.params.col_range",
+        "settings.params.col_state",
+        "settings.params.count_line",
+        "settings.params.empty_filter_note",
+        "settings.params.filter_hint",
+        "settings.params.filter_label",
+        "settings.params.footer_clean",
+        "settings.params.footer_debug",
+        "settings.params.subtitle",
+        "settings.params.title",
+        "settings.preset.already_current",
+        "settings.preset.mounted_notice",
+        "settings.preset.sending_status",
+        "settings.preset_preview.line",
+        "settings.preset_preview.subtitle",
+        "settings.preset_preview.title",
+        "settings.preset_preview.verdict_landed",
+        "settings.preset_preview.verdict_mismatch",
+        "settings.preset_preview.verdict_simulated",
+        "settings.presets.choose_note",
+        "settings.presets.draft_already_note",
+        "settings.presets.prepare_disabled_hover",
+        "settings.presets.prepare_label",
+        "settings.presets.prepare_simulate_label",
+        "settings.presets.selected_note",
+        "settings.presets.simulate_button",
+        "settings.presets.simulate_hover",
+        "settings.presets.subtitle",
+        "settings.presets.title",
+        "settings.read.demo_note",
+        "settings.read.family_unavailable",
+        "settings.read.family_unavailable_short",
+        "settings.read.status",
+        "settings.row.debounce_ceiling_line",
+        "settings.row.debounce_title",
+        "settings.row.kb_title",
+        "settings.row.no_polling_range",
+        "settings.row.polling_title",
+        "settings.row.sleep_note",
+        "settings.row.sleep_title",
+        "settings.row.system_label",
+        "settings.row.yc500_no_report",
+        "settings.row_label.full",
+        "settings.row_label.short",
+        "settings.schema.already_read_note",
+        "settings.schema.family_unpublished_note",
+        "settings.schema.no_board_note",
+        "settings.schema.read_first_note",
+        "settings.schema.refused_fields_note",
+        "settings.schema.simulated_note",
+        "settings.sleep_pair.bt_normal",
+        "settings.sleep_pair.bt_rest",
+        "settings.sleep_pair.wireless_normal",
+        "settings.sleep_pair.wireless_rest",
+        "settings.startup.autostart_label",
+        "settings.startup.autostart_path_tip",
+        "settings.startup.minimize_label",
+        "settings.startup.no_config_dir_tip",
+        "settings.startup.subtitle",
+        "settings.startup.title",
+        "settings.system_switch_physical_hint",
+        "settings.tab.debug_intro",
+        "settings.tab.demo_note",
+        "settings.tab.fixture_note",
+        "settings.tab.read_button",
+        "settings.tab.read_disabled_clean",
+        "settings.tab.read_disabled_debug",
+        "settings.tab.read_disabled_demo_debug",
+        "settings.tab.read_only_hover",
+        "settings.tab.refused_clean_line",
+        "settings.tab.refused_debug_line",
+        "settings.tab.source_board",
+        "settings.tab.source_fixture",
+        "settings.tab.source_line",
+        "settings.tab.unread_note",
+        "settings.tab.unsupported_family_line",
+        "settings.upgrade.app_note",
+        "settings.upgrade.check_button",
+        "settings.upgrade.debug_line",
+        "settings.upgrade.firmware_button",
+        "settings.upgrade.model_unlisted_block",
+        "settings.upgrade.subtitle",
+        "settings.upgrade.title",
+        "settings.value.kboption",
+        "settings.value.profile",
+        "settings.value.sleep",
+        "settings.write.plan_built_notice",
+        "settings.write.sending_status",
+        "settings.write_cell.unread_hover",
+        "settings.write_cell.write_hover",
+        "wakeup.board_line",
+        "wakeup.heading",
+        "wakeup.how_to_wake_heading",
+        "wakeup.instruction",
+        "wakeup.label.rest_24g",
+        "wakeup.label.rest_bt",
+        "wakeup.quiet.none_line",
+        "wakeup.quiet.since_line",
+        "wakeup.sleep_timers_heading",
+        "wakeup.timers.never_line",
+        "wakeup.timers.value_line",
+        "wakeup.window_title",
+        "wireless.card.before_bytes",
+        "wireless.card.before_unread",
+        "wireless.card.byte_unnamed",
+        "wireless.card.bytes_line",
+        "wireless.card.channel_clean_note",
+        "wireless.card.current_connection_line",
+        "wireless.card.debug_intro",
+        "wireless.card.demo_disabled_hover",
+        "wireless.card.device_status_line",
+        "wireless.card.init_failure_line",
+        "wireless.card.last_change_line",
+        "wireless.card.prepare_disabled_clean",
+        "wireless.card.prepare_disabled_debug",
+        "wireless.card.prepare_simulate",
+        "wireless.card.prepare_write",
+        "wireless.card.read_slot_button",
+        "wireless.card.read_status_clean",
+        "wireless.card.read_status_debug",
+        "wireless.card.refused_line",
+        "wireless.card.status_failed_clean",
+        "wireless.card.status_unread",
+        "wireless.card.subtitle_debug",
+        "wireless.card.title",
+        "wireless.card.true_8k_clean_note",
+        "wireless.card.true_8k_label",
+        "wireless.card.verdict_canceled",
+        "wireless.card.verdict_landed",
+        "wireless.card.verdict_mismatch",
+        "wireless.card.verdict_simulated",
+        "wireless.confirm.dry_run_note",
+        "wireless.confirm.frame_caption",
+        "wireless.confirm.function_label",
+        "wireless.confirm.hint",
+        "wireless.confirm.send_one_slot",
+        "wireless.confirm.slot_line",
+        "wireless.confirm.title",
+        "wireless.confirm.warning",
+        "wireless.error.channel_switch_built",
+        "wireless.error.profile_out_of_range",
+        "wireless.error.slot_out_of_layer",
+        "wireless.error.true_8k_built",
+        "wireless.pairing.24g_headline",
+        "wireless.pairing.24g_what",
+        "wireless.pairing.bt_headline",
+        "wireless.pairing.bt_what",
+        "wireless.pairing.held_as",
+        "wireless.pairing.held_other",
+        "wireless.pairing.in_slot_detail",
+        "wireless.pairing.in_slot_headline",
+        "wireless.pairing.missing_detail",
+        "wireless.pairing.unverified_detail",
+        "wireless.pairing.unverified_headline",
+        "wireless.plan.cannot_write",
+        "wireless.plan.noop_note",
+        "wireless.plan.other_function",
+        "wireless.plan.read_before_note",
+        "wireless.plan.sending_status",
+        "wireless.plan.simulated_notice",
+        "wireless.read.demo_note",
+        "wireless.read.slot_status",
+        "wireless.status.byte_line",
+        "wireless.status.demo_note",
+        "wireless.status.error_line",
+        "wireless.status.read_status",
+        "wireless.status.unread_line",
+    ];
+
+    #[test]
+    fn every_pages_batch_key_resolves_in_all_three_locales() {
+        use rust_i18n::Backend as _;
+        let mut missing: Vec<String> = Vec::new();
+        for locale in ["en", "pt-BR", "es-ES"] {
+            for key in PAGES_KEYS {
+                let value = t!(key.to_string(), locale = locale);
+                // The compile-time fallback (pt-BR) would mask a key missing
+                // from en/es-ES, so parity also asks the backend directly.
+                let direct = crate::_RUST_I18N_BACKEND.translate(locale, key);
+                if value.is_empty() || value.as_ref() == *key || direct.map_or(true, str::is_empty) {
+                    missing.push(format!("{locale}:{key}"));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "chaves do lote pages sem tradução nos 3 locales: {missing:?}"
+        );
     }
 }

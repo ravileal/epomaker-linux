@@ -9,6 +9,8 @@
 //! them.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 use crate::inputstats;
 use crate::perkey_layer;
@@ -138,9 +140,7 @@ impl Default for KeyTestPage {
 
 impl KeyTestPage {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui, ctx: &RawTestContext) {
-        let intro = "Pressione uma tecla na placa: o desenho acende a posição física e o evento \
-                     cru aparece abaixo. Esta página não envia nada para a placa e não tem botão \
-                     de enviar.";
+        let intro = t!("keytest.intro").into_owned();
         // Abrir a página é o pedido para testar: escolhe o nó da placa e começa
         // a escutar sem exigir dois cliques antes do primeiro evento.
         self.auto_listen(ctx);
@@ -151,7 +151,8 @@ impl KeyTestPage {
         // As três métricas do fornecedor vêm logo abaixo do teclado: são o que
         // a tela responde, e ficam visíveis sem rolar.
         self.counters(ui, ctx);
-        self.page.ui(ui, ctx, intro, "Escutar teclado");
+        self.page
+            .ui(ui, ctx, &intro, &t!("keytest.listen_button").into_owned());
     }
 
     /// Escolhe o primeiro nó da placa e começa a escutar, uma vez por página.
@@ -213,8 +214,8 @@ impl KeyTestPage {
         widgets::card(
             ui,
             &theme,
-            "Teclado",
-            Some("acende pela posição física do evento cru · nada é enviado"),
+            &t!("keytest.card.title").into_owned(),
+            Some(&t!("keytest.card.subtitle").into_owned()),
             |ui| {
                 // O desenho fica centrado no cartão, na largura máxima do
                 // teclado; antes ele era alinhado à esquerda num cartão de
@@ -261,15 +262,27 @@ impl KeyTestPage {
                         }
                         ui.add_space(theme.spacing.xs);
                         ui.horizontal(|ui| {
-                            widgets::pill(ui, &theme, "acesa agora", PillTone::Info);
-                            widgets::pill(ui, &theme, "já testada", PillTone::Ok);
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("keytest.pill_lit_now").into_owned(),
+                                PillTone::Info,
+                            );
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("keytest.pill_tested").into_owned(),
+                                PillTone::Ok,
+                            );
                             ui.label(
-                                RichText::new(format!(
-                                    "{} tecla(s) acesa(s) de {} desenhadas; a tecla Fn não chega \
-                                     como evento",
-                                    tested.len().min(EVDEV_SLOTS.len()),
-                                    EVDEV_SLOTS.len()
-                                ))
+                                RichText::new(
+                                    t!(
+                                        "keytest.lit_line",
+                                        tested = tested.len().min(EVDEV_SLOTS.len()),
+                                        drawn = EVDEV_SLOTS.len()
+                                    )
+                                    .into_owned(),
+                                )
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                             );
@@ -293,14 +306,20 @@ impl KeyTestPage {
         widgets::card(
             ui,
             &theme,
-            "Contadores",
-            Some("derivados do mesmo fluxo evdev · nada é inventado sem evento"),
+            &t!("keytest.counters.title").into_owned(),
+            Some(&t!("keytest.counters.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     for (label, value) in [
-                        ("APM", format!("{}", stats.apm)),
-                        ("Teclas testadas", format!("{}", stats.tested_count())),
-                        ("Total de ações", format!("{}", stats.actions)),
+                        ("APM".to_string(), format!("{}", stats.apm)),
+                        (
+                            t!("keytest.counters.tested_keys").into_owned(),
+                            format!("{}", stats.tested_count()),
+                        ),
+                        (
+                            t!("keytest.counters.total_actions").into_owned(),
+                            format!("{}", stats.actions),
+                        ),
                     ] {
                         ui.vertical(|ui| {
                             ui.label(
@@ -319,44 +338,47 @@ impl KeyTestPage {
                 });
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(format!(
-                        "testadas: {}",
-                        names_of(&stats.tested)
-                    ))
+                    RichText::new(
+                        t!(
+                            "keytest.counters.tested_line",
+                            names = names_of(&stats.tested)
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
                 if debug {
                     ui.add_space(theme.spacing.xs);
                     ui.label(
-                        RichText::new(format!(
-                            "modo atual: {} · último valor: {}",
-                            stats.mode_label(),
-                            stats
-                                .last
-                                .as_ref()
-                                .map(|(name, value)| format!("{name} = {value}"))
-                                .unwrap_or_else(|| "—".to_string())
-                        ))
+                        RichText::new(
+                            t!(
+                                "keytest.counters.mode_line",
+                                mode = stats.mode_label(),
+                                last = stats
+                                    .last
+                                    .as_ref()
+                                    .map(|(name, value)| format!("{name} = {value}"))
+                                    .unwrap_or_else(|| "—".to_string())
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
                 }
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(
-                        "APM conta apenas presses (valor 1) na janela de 60 s que termina agora. \
-                         Zerar contadores limpa o log desta sessão.",
-                    )
+                    RichText::new(t!("keytest.counters.apm_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
                 if ui
                     .add_enabled(
                         !self.page.panel.events.is_empty(),
-                        egui::Button::new("Zerar contadores"),
+                        egui::Button::new(t!("keytest.reset_button").into_owned()),
                     )
-                    .on_disabled_hover_text("ainda não há evento para zerar")
+                    .on_disabled_hover_text(t!("keytest.reset_disabled_hover").into_owned())
                     .clicked()
                 {
                     reset = true;

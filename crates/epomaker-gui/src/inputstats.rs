@@ -6,6 +6,8 @@
 //! computed from what the kernel delivered" testable with synthetic events,
 //! and makes the numbers impossible to fabricate when the log is empty.
 
+use rust_i18n::t;
+
 use crate::rawinput::{key_name, RawEvent};
 
 /// Trailing window the keyboard APM reads. APM is "presses observed in the last
@@ -216,9 +218,13 @@ impl MouseStats {
     /// eixo, ou `—` quando ainda não há dois eventos no mesmo eixo.
     pub fn jitter_label(&self) -> String {
         if self.jitter_samples == 0 {
-            "— (precisa de dois eventos no mesmo eixo)".to_string()
+            t!("inputstats.jitter.needs_two_events").into_owned()
         } else {
-            format!("{:.1} unidade(s) por evento", self.jitter)
+            t!(
+                "inputstats.jitter.per_event",
+                value = format!("{:.1}", self.jitter)
+            )
+            .into_owned()
         }
     }
 }
@@ -312,7 +318,13 @@ pub fn mouse_stats_with_window(events: &[RawEvent], window_ms: i64) -> MouseStat
                     code: event.code,
                     label: key_name(event.code)
                         .map(str::to_string)
-                        .unwrap_or_else(|| format!("botão 0x{:03x}", event.code)),
+                        .unwrap_or_else(|| {
+                            t!(
+                                "inputstats.button.unknown_label",
+                                code = format!("0x{:03x}", event.code)
+                            )
+                            .into_owned()
+                        }),
                     presses: 0,
                     releases: 0,
                     min_gap_ms: None,
@@ -647,6 +659,7 @@ mod tests {
 
     #[test]
     fn jitter_is_the_mean_change_between_consecutive_deltas_of_one_axis() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // X: 10 → 12 → 9. Passos: |12-10| = 2, |9-12| = 3. Média 2,5.
         let events = vec![rel(0, 10, 1_000), rel(0, 12, 1_001), rel(0, 9, 1_002)];
         let stats = mouse_stats(&events);

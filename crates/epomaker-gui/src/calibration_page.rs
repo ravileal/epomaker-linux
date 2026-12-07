@@ -14,6 +14,8 @@
 //! de trabalho do resto do app.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 use crate::magnetic_page::MagneticReading;
 use crate::qualitative;
@@ -128,12 +130,15 @@ pub(crate) fn read_course_button(
             ui,
             theme,
             true,
-            "Ler o curso atual",
+            &t!("calibration.read_course_button").into_owned(),
             hover,
         )
         .clicked();
     }
-    ui.add_enabled(false, egui::Button::new("Ler o curso atual"))
+    ui.add_enabled(
+        false,
+        egui::Button::new(t!("calibration.read_course_button").into_owned()),
+    )
         .on_disabled_hover_text(hover)
         .clicked()
 }
@@ -146,6 +151,11 @@ pub(crate) fn read_course_button(
 pub const TRIGGER_LOCK_NOTICE: &str = "Nota do fornecedor: \"This configuration cannot adjust the \
      trigger settings\" — com este preset, o acionamento por tecla não é ajustado; os valores \
      documentados são referência, e o preset não grava travel/RT por tecla";
+
+/// Localized form of [`TRIGGER_LOCK_NOTICE`] for the screen.
+pub fn trigger_lock_notice() -> String {
+    t!("calibration.trigger_lock_notice").into_owned()
+}
 
 /// Os três presets do fornecedor, na ordem da tela.
 pub const SENSITIVITY_PRESETS: [SensitivityPreset; 3] = [
@@ -198,45 +208,53 @@ impl SensitivityPreset {
 
     /// A frase do fornecedor que este preset resume, em PT, com a fonte no
     /// módulo. Não é um segundo conjunto de valores: é a leitura do texto.
-    pub fn documented_hint(self) -> &'static str {
+    pub fn documented_hint(self) -> String {
         match self.mode {
             KeyMagnetismMode::Comfort => {
-                "simula a sensibilidade de uma tecla mecânica para trabalho e jogos: acionamento \
-                 padrão de 1,5 mm e RT desligado (Beginner Configuration)"
+                t!("calibration.preset.hint_comfort").into_owned()
             }
             KeyMagnetismMode::Gaming => {
-                "otimizado para jogos: WASD em 0,1 mm com RT, demais teclas em 1,5 mm \
-                 (Game Configuration)"
+                t!("calibration.preset.hint_gaming").into_owned()
             }
-            _ => {
-                "para quem busca velocidade máxima: WASD em 0,1 mm e RT em 0,04 mm \
-                 (Ultimate Configuration)"
-            }
+            _ => t!("calibration.preset.hint_ultimate").into_owned(),
         }
     }
 
     /// A regra documentada em uma linha: escopo, acionamento e RT.
     pub fn summary(self) -> String {
         let scope = if self.wasd_only {
-            format!(
-                "WASD {:.2} mm · demais {:.2} mm",
-                self.travel_mm, self.other_travel_mm
+            t!(
+                "calibration.preset.scope_wasd",
+                travel = format!("{:.2}", self.travel_mm),
+                other = format!("{:.2}", self.other_travel_mm)
             )
+            .into_owned()
         } else {
-            format!("todas as teclas {:.2} mm", self.travel_mm)
+            t!(
+                "calibration.preset.scope_all",
+                travel = format!("{:.2}", self.travel_mm)
+            )
+            .into_owned()
         };
         let rt = if !self.rt_enabled {
-            "RT desligado".to_string()
+            t!("calibration.preset.rt_off").into_owned()
         } else if let Some(mm) = self.rt_mm {
-            format!("RT {mm:.2} mm")
+            t!(
+                "calibration.preset.rt_value",
+                mm = format!("{mm:.2}")
+            )
+            .into_owned()
         } else {
-            "RT ligado (sem valor publicado)".to_string()
+            t!("calibration.preset.rt_on_unpublished").into_owned()
         };
-        format!(
-            "{} · {scope} · {rt} · modo vendor {} (mapeamento declarado)",
-            self.name,
-            self.mode.name()
+        t!(
+            "calibration.preset.summary_line",
+            name = self.name,
+            scope = scope,
+            rt = rt,
+            mode = self.mode.name()
         )
+        .into_owned()
     }
 }
 
@@ -252,12 +270,12 @@ pub fn preset_action(
 ) -> Result<MagnetAction, String> {
     match family {
         royuan_codec::Family::Yc500 => Ok(MagnetAction::Mode(preset.mode)),
-        other => Err(format!(
-            "preset {} no {:?}: o fornecedor define travel/RT por tecla e esta família não tem \
-             0x1D; o caminho por tecla é o bloco 0x65 da aba Chaves Magnéticas — nada foi enviado",
-            preset.label(),
-            other
-        )),
+        other => Err(t!(
+            "calibration.preset.action_refused",
+            preset = preset.label(),
+            family = format!("{other:?}")
+        )
+        .into_owned()),
     }
 }
 
@@ -273,9 +291,15 @@ pub enum MagnetAction {
 impl MagnetAction {
     pub fn label(self) -> String {
         match self {
-            MagnetAction::Mode(mode) => format!("modo de sensibilidade: {}", mode.name()),
-            MagnetAction::Stream(true) => "RT contínuo: ligado".to_string(),
-            MagnetAction::Stream(false) => "RT contínuo: desligado".to_string(),
+            MagnetAction::Mode(mode) => {
+                t!("calibration.magnet.mode_label", mode = mode.name()).into_owned()
+            }
+            MagnetAction::Stream(true) => {
+                t!("calibration.magnet.stream_on_label").into_owned()
+            }
+            MagnetAction::Stream(false) => {
+                t!("calibration.magnet.stream_off_label").into_owned()
+            }
         }
     }
 }
@@ -304,7 +328,9 @@ impl MagnetPlan {
             MagnetAction::Mode(mode) => magnetism_ctl::encode_key_mode(family, mode),
             MagnetAction::Stream(on) => magnetism_ctl::encode_report_stream(family, on),
         }
-        .map_err(|error| format!("codec: {error}"))?;
+        .map_err(|error| {
+            t!("calibration.error.codec", error = error.to_string()).into_owned()
+        })?;
         Ok(MagnetPlan {
             vendor_id: board.vendor_id,
             product_id: board.product_id,
@@ -341,14 +367,18 @@ impl MagnetOutcome {
             sent: 0,
             simulated: true,
             read_back: None,
-            note: format!(
-                "dry-run: nada foi enviado; o frame de {} (0x{:02X}) é o que sairia",
-                action.label(),
-                match action {
-                    MagnetAction::Mode(_) => 0x1D,
-                    MagnetAction::Stream(_) => 0x1B,
-                }
-            ),
+            note: t!(
+                "calibration.magnet.simulated_note",
+                label = action.label(),
+                opcode = format!(
+                    "{:02X}",
+                    match action {
+                        MagnetAction::Mode(_) => 0x1D,
+                        MagnetAction::Stream(_) => 0x1B,
+                    }
+                )
+            )
+            .into_owned(),
         }
     }
 }
@@ -357,7 +387,7 @@ impl MagnetOutcome {
 pub fn mode_query_frame(family: Family) -> Result<[u8; 64], String> {
     let opcode = family
         .key_magnetism_mode_get()
-        .ok_or_else(|| "gen2 não tem GET_KEY_MAGNETISM_MODE 0x9D".to_string())?;
+        .ok_or_else(|| t!("calibration.error.no_mode_get").into_owned())?;
     royuan_codec::read::build(opcode, &[], Framing::Classic).map_err(|error| error.to_string())
 }
 
@@ -375,13 +405,19 @@ pub enum AssistantPhase {
 }
 
 impl AssistantPhase {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            AssistantPhase::Idle => "parado",
-            AssistantPhase::Release => "1/3 · solte todas as teclas",
-            AssistantPhase::Pressing => "2/3 · pressione cada tecla",
-            AssistantPhase::MaxSweep => "3/3 · varredura máxima",
-            AssistantPhase::Done => "concluído",
+            AssistantPhase::Idle => t!("calibration.phase.idle").into_owned(),
+            AssistantPhase::Release => {
+                t!("calibration.phase.release").into_owned()
+            }
+            AssistantPhase::Pressing => {
+                t!("calibration.phase.pressing").into_owned()
+            }
+            AssistantPhase::MaxSweep => {
+                t!("calibration.phase.max_sweep").into_owned()
+            }
+            AssistantPhase::Done => t!("calibration.phase.done").into_owned(),
         }
     }
 }
@@ -482,10 +518,10 @@ pub enum CalibrationKind {
 impl CalibrationKind {
     pub const ALL: [CalibrationKind; 2] = [CalibrationKind::Min, CalibrationKind::Max];
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            CalibrationKind::Min => "curso mínimo",
-            CalibrationKind::Max => "curso máximo",
+            CalibrationKind::Min => t!("calibration.kind.min").into_owned(),
+            CalibrationKind::Max => t!("calibration.kind.max").into_owned(),
         }
     }
 
@@ -509,12 +545,26 @@ impl CalibrationKind {
             CalibrationKind::Min => magnetism_ctl::encode_calibrate_min(family, true),
             CalibrationKind::Max => magnetism_ctl::encode_calibrate_max(family, true),
         }
-        .map_err(|error| format!("codec 0x{:02X}: {error}", self.opcode()))?;
+        .map_err(|error| {
+            t!(
+                "calibration.error.codec_opcode",
+                opcode = format!("{:02X}", self.opcode()),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         let off = match self {
             CalibrationKind::Min => magnetism_ctl::encode_calibrate_min(family, false),
             CalibrationKind::Max => magnetism_ctl::encode_calibrate_max(family, false),
         }
-        .map_err(|error| format!("codec 0x{:02X}: {error}", self.opcode()))?;
+        .map_err(|error| {
+            t!(
+                "calibration.error.codec_opcode",
+                opcode = format!("{:02X}", self.opcode()),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         Ok(vec![on, off])
     }
 }
@@ -569,13 +619,12 @@ impl CalibrationOutcome {
         Self {
             sent: 0,
             simulated: true,
-            note: format!(
-                "dry-run: nada foi enviado; o ciclo {} ({:02X} liga / {:02X} desliga) \
-                 é o que sairia",
-                kind.label(),
-                kind.opcode(),
-                kind.opcode()
-            ),
+            note: t!(
+                "calibration.outcome.simulated_note",
+                kind = kind.label(),
+                opcode = format!("{:02X}", kind.opcode())
+            )
+            .into_owned(),
         }
     }
 
@@ -583,10 +632,11 @@ impl CalibrationOutcome {
         Self {
             sent: frames,
             simulated: false,
-            note: format!(
-                "{frames} frame(s) de calibração enviados; a placa não devolve confirmação — \
-                 confira o curso no teclado"
-            ),
+            note: t!(
+                "calibration.outcome.sent_note",
+                frames = frames
+            )
+            .into_owned(),
         }
     }
 }
@@ -606,11 +656,7 @@ pub fn calibration_family(family_key: Option<&str>) -> Result<royuan_codec::Fami
     match family_key {
         Some("gen2") => Ok(royuan_codec::Family::Gen2),
         Some("yc500") => Ok(royuan_codec::Family::Yc500),
-        _ => Err(
-            "esta placa não fala a família que tem 0x1C/0x1E (gen2 ou yc500); \
-             a calibração fica fora de faixa"
-                .to_string(),
-        ),
+        _ => Err(t!("calibration.error.family_without_sweep").into_owned()),
     }
 }
 
@@ -693,19 +739,19 @@ pub fn build_plan(
 ) -> Result<CalibrationPlan, String> {
     let family = calibration_family(board.family_key)?;
     if reading.fields.is_empty() {
-        return Err(
-            "a leitura não trouxe nenhum campo de curso; sem base não há calibração".to_string(),
-        );
+        return Err(t!("calibration.plan.no_fields_error").into_owned());
     }
     let bad = out_of_range(reading);
     if !bad.is_empty() {
         let (index, field, mm) = bad[0];
-        return Err(format!(
-            "recusado: a tecla {index} tem {} fora de faixa ({mm:.2} mm; a faixa é {}); \
-             corrija o curso antes de calibrar",
-            field.name(),
-            MagneticField::range(field).label()
-        ));
+        return Err(t!(
+            "calibration.plan.out_of_range_error",
+            index = index,
+            field = field.name(),
+            mm = format!("{mm:.2}"),
+            range = MagneticField::range(field).label()
+        )
+        .into_owned());
     }
     let frames = kind.frames(family)?;
     Ok(CalibrationPlan {
@@ -715,7 +761,7 @@ pub fn build_plan(
         kind,
         frames,
         dry_run: dry_run || reading.fixture,
-        base_label: reading.base_label().to_string(),
+        base_label: reading.base_label_localized(),
     })
 }
 
@@ -728,37 +774,62 @@ pub fn range_text(field: MagneticField) -> String {
 /// O diálogo de confirmação, com os dois frames e o aviso de que o curso muda.
 pub(crate) fn confirm_view_calibration(plan: &CalibrationPlan) -> ConfirmView {
     let mut view = ConfirmView::new(
-        format!("{} — calibração de {}", plan.model, plan.kind.label()),
+        t!(
+            "calibration.confirm.title",
+            model = plan.model.clone(),
+            kind = plan.kind.label()
+        )
+        .into_owned(),
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            format!("Enviar {} frames", plan.frames.len())
+            t!(
+                "calibration.confirm.send_frames",
+                count = plan.frames.len()
+            )
+            .into_owned()
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
-    .row("comando", format!("{} (0x{:02X})", plan.kind.vendor_name(), plan.opcode()))
-    .row("base", plan.base_label.clone())
-    .row("ciclo", "liga (1) · espera ~2 s · desliga (0)".to_string())
-    .frame_caption("frames exatos (64 bytes, feature report — liga e desliga):")
-    .hint(
-        "10 ms antes · 2 s de varredura entre os dois frames · a placa não devolve ack; \
-         o curso só se confere no teclado",
+    .row(
+        t!("app.row_board").into_owned(),
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
+    .row(
+        t!("calibration.confirm.command_label").into_owned(),
+        t!(
+            "calibration.confirm.command_value",
+            vendor = plan.kind.vendor_name(),
+            opcode = format!("{:02X}", plan.opcode())
+        )
+        .into_owned(),
+    )
+    .row(t!("magnetic.confirm.row_base").into_owned(), plan.base_label.clone())
+    .row(
+        t!("calibration.confirm.cycle_label").into_owned(),
+        t!("calibration.confirm.cycle_value").into_owned(),
+    )
+    .frame_caption(t!("calibration.confirm.frame_caption").into_owned())
+    .hint(t!("calibration.confirm.hint").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: nenhum frame de calibração será enviado")
-    .warning(
-        "Isto altera a placa: 0x1C/0x1E iniciam uma varredura de calibração de ~2 s e a tecla \
-         fica sem curso utilizável durante ela. Não provado em hardware nesta bancada.",
-    );
+    .dry_run_note(t!("mouse_magnetic.cal_dry_run_note").into_owned())
+    .warning(t!("calibration.confirm.warning").into_owned());
     if plan.forced_simulation() {
-        view = view.note("A base é um fixture local (sem HID): este plano só simula.");
+        view = view.note(t!("calibration.confirm.fixture_note").into_owned());
     }
     for (index, hex) in plan.frame_hexes().iter().enumerate() {
-        view = view.frame(format!(
-            "{} {}: {hex}",
-            if index == 0 { "liga " } else { "desliga" },
-            index
-        ));
+        view = view.frame(
+            t!(
+                "calibration.confirm.frame_line",
+                phase = if index == 0 {
+                    t!("calibration.confirm.frame_on").into_owned()
+                } else {
+                    t!("calibration.confirm.frame_off").into_owned()
+                },
+                index = index,
+                hex = hex
+            )
+            .into_owned(),
+        );
     }
     view
 }
@@ -767,31 +838,39 @@ pub(crate) fn confirm_view_calibration(plan: &CalibrationPlan) -> ConfirmView {
 pub(crate) fn confirm_view_magnet(plan: &MagnetPlan) -> ConfirmView {
     let readback = matches!(plan.action, MagnetAction::Mode(_));
     let mut view = ConfirmView::new(
-        format!("{} — {}", plan.model, plan.action.label()),
+        t!(
+            "calibration.magnet_confirm.title",
+            model = plan.model.clone(),
+            action = plan.action.label()
+        )
+        .into_owned(),
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            "Enviar frame".to_string()
+            t!("confirm.send_frame").into_owned()
         },
     )
-    .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
-    .row("família", plan.family.name())
-    .row("comando", format!("0x{:02X}", plan.opcode()))
-    .frame_caption("frame exato (64 bytes, feature report):")
+    .row(
+        t!("app.row_board").into_owned(),
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
+    .row(t!("light.row.family").into_owned(), plan.family.name())
+    .row(
+        t!("calibration.confirm.command_label").into_owned(),
+        format!("0x{:02X}", plan.opcode()),
+    )
+    .frame_caption(t!("app.mouse_frame_caption").into_owned())
     .frame(plan.frame_hex())
     .hint(if readback {
-        "GET 0x9D antes · um SET 0x1D · 100 ms · GET 0x9D de novo e comparação"
+        t!("calibration.magnet_confirm.hint_readback").into_owned()
     } else {
-        "um SET 0x1B · 100 ms; o stream não tem leitura de volta (0x9B não existe na tabela)"
+        t!("calibration.magnet_confirm.hint_stream").into_owned()
     })
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
-    .warning(
-        "Não verificado em hardware: os bytes vêm do codec do fornecedor, não de uma captura \
-         nesta bancada. O modo de sensibilidade muda o curso de todas as teclas de uma vez.",
-    );
+    .dry_run_note(t!("app.frame_dry_run_note").into_owned())
+    .warning(t!("calibration.magnet_confirm.warning").into_owned());
     if plan.family == Family::Gen2 && matches!(plan.action, MagnetAction::Mode(_)) {
-        view = view.note("gen2 não tem 0x1D: use o preset pelo bloco KBOPTION (RT stab/anti-toque).");
+        view = view.note(t!("calibration.magnet_confirm.gen2_note").into_owned());
     }
     view
 }
@@ -813,12 +892,14 @@ pub enum CalibrationStage {
 }
 
 impl CalibrationStage {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            CalibrationStage::Idle => "parado",
-            CalibrationStage::Lit => "1/2 · varredura ligada",
-            CalibrationStage::Settling => "2/2 · desligando",
-            CalibrationStage::Done => "concluído",
+            CalibrationStage::Idle => t!("calibration.stage.idle").into_owned(),
+            CalibrationStage::Lit => t!("calibration.stage.lit").into_owned(),
+            CalibrationStage::Settling => {
+                t!("calibration.stage.settling").into_owned()
+            }
+            CalibrationStage::Done => t!("calibration.stage.done").into_owned(),
         }
     }
 }
@@ -967,27 +1048,23 @@ impl GuiApp {
     /// answers with the labelled fixture and opens no HID.
     pub(crate) fn read_calibration_board(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         if !board.is_keyboard() {
             self.note(
                 false,
                 if crate::debug::enabled() {
-                    "esta placa não é um teclado gen2/yc500; não há curso a ler"
+                    t!("calibration.read.not_keyboard_debug").into_owned()
                 } else {
-                    "esta placa não é um teclado com curso por tecla; não há curso a ler"
+                    t!("calibration.read.not_keyboard_clean").into_owned()
                 },
             );
             return;
         }
         if self.is_demo() {
             self.pages.calibration.fixture();
-            self.note(
-                true,
-                "calibração: exemplo local (fixture), nenhum HID foi aberto; \
-                 toda calibração aqui é dry-run",
-            );
+            self.note(true, t!("calibration.read.demo_note").into_owned());
             return;
         }
         if let Err(error) = calibration_family(board.family_key) {
@@ -1009,7 +1086,8 @@ impl GuiApp {
                 royuan_codec::magnetic::MagneticModel::HE65_V2,
             )));
         });
-        if let Err(error) = self.start("lendo o curso por tecla (0xE5, quatro páginas por campo)", rx)
+        if let Err(error) = self
+            .start(t!("calibration.read.status").into_owned(), rx)
         {
             self.note(false, error);
         }
@@ -1019,44 +1097,42 @@ impl GuiApp {
     /// os outros campos exatamente como foram lidos.
     pub(crate) fn apply_rt_stab(&mut self, rt_stab: u8, anti_touch: bool) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
             self.note(
                 false,
                 if crate::debug::enabled() {
-                    "esta placa não fala gen2/yc500; RT stab fica fora"
+                    t!("calibration.rt.family_debug").into_owned()
                 } else {
-                    "esta placa não oferece RT stab; o controle fica fora"
+                    t!("calibration.rt.family_clean").into_owned()
                 },
             );
             return;
         };
         if family != Family::Gen2 {
             let text = if crate::debug::enabled() {
-                "RT stab/anti-toque são bytes do SET_KBOPTION 0x09, que só o gen2 \
-                 define; no yc500 use o preset de sensibilidade (0x1D)"
-                    .to_string()
+                t!("calibration.rt.non_gen2_debug").into_owned()
             } else {
-                "RT stab e anti-toque são opções do teclado que esta placa não define; \
-                 use o preset de sensibilidade"
-                    .to_string()
+                t!("calibration.rt.non_gen2_clean").into_owned()
             };
             self.pages.calibration.control_error = Some(text.clone());
             self.note(false, text);
             return;
         }
         if rt_stab > 125 || rt_stab % 25 != 0 {
-            let text = format!("RT stab {rt_stab} ms: o byte aceita múltiplos de 25 até 125");
+            let text = t!(
+                "calibration.rt.invalid_error",
+                rt_stab = rt_stab
+            )
+            .into_owned();
             self.pages.calibration.control_error = Some(text.clone());
             self.note(false, text);
             return;
         }
         let Some(base) = self.pages.calibration.kboption.clone() else {
-            let text = "leia o RT stab/anti-toque antes de escrever: sem o antes, o bloco \
-                        inteiro seria montado com campos inventados"
-                .to_string();
+            let text = t!("calibration.rt.read_first_error").into_owned();
             self.pages.calibration.control_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -1085,7 +1161,14 @@ impl GuiApp {
                     rt_stab,
                     anti_touch || rt_stab > 0,
                 ) {
-                    self.note(false, format!("flag local de RT não gravado: {error}"));
+                    self.note(
+                        false,
+                        t!(
+                            "calibration.rt.flag_save_failed",
+                            error = error
+                        )
+                        .into_owned(),
+                    );
                 }
                 self.confirm = Some(Confirmed::new(
                     ConfirmAction::Setting(plan.clone()),
@@ -1104,24 +1187,22 @@ impl GuiApp {
     /// dry-run não envia.
     pub(crate) fn apply_custom_mode(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
             self.note(
                 false,
                 if crate::debug::enabled() {
-                    "esta placa não fala gen2/yc500; modo de sensibilidade fica fora"
+                    t!("calibration.custom.family_debug").into_owned()
                 } else {
-                    "esta placa não oferece modo de sensibilidade; o controle fica fora"
+                    t!("calibration.custom.family_clean").into_owned()
                 },
             );
             return;
         };
         if family != Family::Yc500 {
-            let text = "no gen2 o `0x1D` não existe: o Custom não é um modo de fio; use o \
-                        bloco KBOPTION do cartão de RT"
-                .to_string();
+            let text = t!("calibration.custom.non_yc500_error").into_owned();
             self.pages.calibration.control_error = Some(text.clone());
             self.note(false, text);
             return;
@@ -1152,16 +1233,16 @@ impl GuiApp {
     /// travada: mandar o bloco com o resto zerado apagaria sistema/Fn/WASD.
     pub(crate) fn read_calibration_settings(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
             self.note(
                 false,
                 if crate::debug::enabled() {
-                    "esta placa não fala gen2/yc500; não há bloco KBOPTION para ler"
+                    t!("calibration.kboption_read.family_debug").into_owned()
                 } else {
-                    "esta placa não oferece opções do teclado para ler"
+                    t!("calibration.kboption_read.family_clean").into_owned()
                 },
             );
             return;
@@ -1174,8 +1255,7 @@ impl GuiApp {
             self.pages.calibration.control_error = None;
             self.note(
                 true,
-                "RT stab/anti-toque: exemplo local (KBOPTION neutro), nenhum HID aberto; \
-                 toda escrita continua dry-run",
+                t!("calibration.kboption_read.demo_note").into_owned(),
             );
             return;
         }
@@ -1188,7 +1268,9 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::CalibrationSettings(session::read_settings(vid, pid, family)));
         });
-        if let Err(error) = self.start("lendo o bloco KBOPTION (0x89)", rx) {
+        if let Err(error) =
+            self.start(t!("calibration.kboption_read.status").into_owned(), rx)
+        {
             self.note(false, error);
         }
     }
@@ -1199,16 +1281,16 @@ impl GuiApp {
     /// o gatilho acompanha o cartão.
     pub(crate) fn apply_sensitivity_preset(&mut self, preset: SensitivityPreset) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(family) = board.family_key.and_then(royuan_family) else {
             self.note(
                 false,
                 if crate::debug::enabled() {
-                    "esta placa não fala gen2/yc500; sensibilidade fica fora"
+                    t!("calibration.preset.family_debug").into_owned()
                 } else {
-                    "esta placa não oferece sensibilidade; o controle fica fora"
+                    t!("calibration.preset.family_clean").into_owned()
                 },
             );
             return;
@@ -1243,7 +1325,7 @@ impl GuiApp {
     /// Abre o diálogo de um controle magnético solto (RT contínuo).
     pub(crate) fn open_confirm_for_magnet(&mut self, action: MagnetAction) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let dry_run = self.dry_run || self.is_demo();
@@ -1291,7 +1373,9 @@ impl GuiApp {
             let result = session::send_magnet(&for_thread).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::MagnetSent(result));
         });
-        if let Err(error) = self.start("enviando um controle magnético (0x1B/0x1D)", rx) {
+        if let Err(error) =
+            self.start(t!("calibration.magnet.sending_status").into_owned(), rx)
+        {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::MagneticKeys,
                 error,
@@ -1302,13 +1386,13 @@ impl GuiApp {
     /// Build the calibration plan and open the one dialog.
     pub(crate) fn open_confirm_for_calibration(&mut self, kind: CalibrationKind) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("common.no_board_selected").into_owned());
             return;
         };
         let Some(reading) = self.pages.calibration.reading.clone() else {
             self.note(
                 false,
-                "leia o curso atual antes de calibrar: sem base não há plano",
+                t!("calibration.plan.read_first_note").into_owned(),
             );
             return;
         };
@@ -1317,7 +1401,7 @@ impl GuiApp {
         {
             self.note(
                 false,
-                "a leitura em tela é de outra placa ou de outro perfil; leia de novo",
+                t!("magnetic.gate.other_board").into_owned(),
             );
             return;
         }
@@ -1367,11 +1451,17 @@ impl GuiApp {
                 .map(|outcome| (outcome, for_thread.clone()));
             let _ = tx.send(Msg::CalibrationSent(result));
         });
-        if let Err(error) = self.start("enviando a calibração (0x1C/0x1E)", rx) {
+        if let Err(error) =
+            self.start(t!("calibration.plan.sending_status").into_owned(), rx)
+        {
             self.pages
                 .calibration
                 .progress
-                .finish(format!("não iniciou: {error}"));
+                .finish(t!(
+                    "calibration.plan.not_started_note",
+                    error = error
+                )
+                .into_owned());
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Calibration,
                 error,
@@ -1395,18 +1485,25 @@ impl GuiApp {
         let now = now_ms();
         let stage = progress.stage(now);
         let fraction = progress.fraction(now);
-        let kind = progress.kind.map(|kind| kind.label()).unwrap_or("—");
+        let kind = progress.kind.map(|kind| kind.label()).unwrap_or_else(|| "—".to_string());
         let note = progress.note.clone();
         let finished = progress.finished;
         let mut close = false;
-        egui::Window::new("Calibração de curso")
+        egui::Window::new(t!("mouse.cal_card_title").into_owned())
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
                 ui.set_min_width(380.0);
                 ui.label(
-                    RichText::new(format!("{kind} · {}", stage.label()))
+                    RichText::new(
+                        t!(
+                            "calibration.progress.header_line",
+                            kind = kind,
+                            stage = stage.label()
+                        )
+                        .into_owned(),
+                    )
                         .size(theme.type_scale.body)
                         .color(p.text)
                         .strong(),
@@ -1419,11 +1516,7 @@ impl GuiApp {
                 );
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(
-                        "A placa não reporta o andamento da varredura: a barra segue o \
-                         tempo medido (~2 s entre ligar e desligar), não uma leitura. \
-                         Nada aqui confirma que o curso mudou.",
-                    )
+                    RichText::new(t!("calibration.progress.note").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -1434,14 +1527,17 @@ impl GuiApp {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(finished, egui::Button::new("Fechar"))
+                        .add_enabled(
+                            finished,
+                            egui::Button::new(t!("overlay.close").into_owned()),
+                        )
                         .clicked()
                     {
                         close = true;
                     }
                     if !finished {
                         ui.label(
-                            RichText::new("envio em andamento…")
+                            RichText::new(t!("calibration.progress.sending").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.info),
                         );
@@ -1469,14 +1565,9 @@ impl GuiApp {
         let debug = crate::debug::enabled();
         ui.label(
             RichText::new(if debug {
-                "Calibração de curso: mostra por tecla o travel, o lift e os dois \
-                 pontos de rapid trigger que a placa reporta, e envia a varredura de curso \
-                 mínimo (0x1C) ou máximo (0x1E). A varredura altera a placa e dura ~2 s; \
-                 dry-run é o padrão."
+                t!("calibration.tab.intro_debug").into_owned()
             } else {
-                "Calibração de curso: mostra por tecla o travel, o lift e os dois pontos de \
-                 rapid trigger que a placa reporta, e envia a varredura de curso mínimo ou \
-                 máximo. A varredura altera a placa e dura cerca de 2 s."
+                t!("calibration.tab.intro_clean").into_owned()
             })
             .small()
             .color(p.text_muted),
@@ -1484,15 +1575,15 @@ impl GuiApp {
         ui.add_space(6.0);
 
         let Some(board) = self.board() else {
-            ui.label(RichText::new("nenhuma placa selecionada").color(p.text_muted));
+            ui.label(
+                RichText::new(t!("common.no_board_selected").into_owned())
+                    .color(p.text_muted),
+            );
             return;
         };
         if !board.is_keyboard() {
             ui.label(
-                RichText::new(
-                    "Esta tela só existe para um teclado com eixo magnético; a placa \
-                     selecionada não é uma.",
-                )
+                RichText::new(t!("calibration.tab.not_keyboard").into_owned())
                 .color(p.text_muted),
             );
             return;
@@ -1507,10 +1598,10 @@ impl GuiApp {
                 ui,
                 &theme,
                 !self.is_demo() && self.job.is_none(),
-                if self.is_demo() {
-                    "modo fixture: a tabela já é o exemplo local; não há HID para ler"
+                &if self.is_demo() {
+                    t!("calibration.tab.read_demo_hover").into_owned()
                 } else {
-                    "uma leitura já está em andamento"
+                    t!("keyboard.rail.read_reason_busy").into_owned()
                 },
             ) {
                 self.read_calibration_board();
@@ -1518,7 +1609,9 @@ impl GuiApp {
             if self.is_demo() {
                 if debug {
                     ui.label(
-                        RichText::new("fixture local: valores de exemplo, nenhum HID aberto")
+                        RichText::new(
+                            t!("calibration.tab.fixture_debug_label").into_owned(),
+                        )
                             .small()
                             .color(p.text_muted),
                     );
@@ -1529,18 +1622,24 @@ impl GuiApp {
             ui.add_space(4.0);
             ui.label(
                 RichText::new(if debug {
-                    format!(
-                        "{} · perfil {} · {} campo(s)",
-                        reading.base_label(),
-                        self.profile + 1,
-                        reading.fields.len()
+                    t!(
+                        "calibration.tab.reading_debug_line",
+                        base = reading.base_label_localized(),
+                        profile = self.profile + 1,
+                        fields = reading.fields.len()
                     )
+                    .into_owned()
                 } else {
-                    format!(
-                        "{} · perfil {}",
-                        reading.base_label().replace(" (fixture) — nunca escreve", ""),
-                        self.profile + 1
+                    t!(
+                        "calibration.tab.reading_clean_line",
+                        base = if reading.fixture {
+                            t!("calibration.tab.fixture_base_clean").into_owned()
+                        } else {
+                            reading.base_label_localized()
+                        },
+                        profile = self.profile + 1
                     )
+                    .into_owned()
                 })
                 .small()
                 .color(p.text_muted),
@@ -1562,11 +1661,12 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Sensibilidade do fornecedor: Beginner · Sensitive · Ultimate",
+            &t!("calibration.presets_card.title").into_owned(),
             crate::debug::only(
                 debug,
-                "valores publicados no app v4 · modo 0x1D no yc500 · gen2 declara por que não grava",
-            ),
+                t!("calibration.presets_card.subtitle_debug").into_owned(),
+            )
+            .as_deref(),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for preset in SensitivityPreset::ALL {
@@ -1582,8 +1682,8 @@ impl GuiApp {
                         ui,
                         &theme,
                         self.job.is_none(),
-                        "Aplicar preset…",
-                        "espere o trabalho atual terminar",
+                        &t!("calibration.presets_card.apply_button").into_owned(),
+                        &t!("magnetic.gate.busy").into_owned(),
                     )
                     .clicked()
                     {
@@ -1594,16 +1694,25 @@ impl GuiApp {
                             self.job.is_none()
                                 && self.pages.calibration.mode
                                     != Some(KeyMagnetismMode::Custom),
-                            egui::Button::new("Mudar para Custom…"),
+                            egui::Button::new(
+                                t!("calibration.presets_card.custom_button").into_owned(),
+                            ),
                         )
-                        .on_hover_text(crate::magnetic_page::CUSTOM_MODE_REQUIRED)
+                        .on_hover_text(crate::magnetic_page::custom_mode_required_localized())
                         .clicked()
                     {
                         custom_mode_action = true;
                     }
                     if ui
-                        .add_enabled(self.job.is_none(), egui::Button::new("Ler RT / anti-toque"))
-                        .on_hover_text("lê o estado atual do RT e do anti-toque antes de escrever")
+                        .add_enabled(
+                            self.job.is_none(),
+                            egui::Button::new(
+                                t!("calibration.presets_card.read_rt_button").into_owned(),
+                            ),
+                        )
+                        .on_hover_text(
+                            t!("calibration.presets_card.read_rt_hover").into_owned(),
+                        )
                         .clicked()
                     {
                         read_rt = true;
@@ -1611,7 +1720,7 @@ impl GuiApp {
                 });
                 let mode_line = match self.pages.calibration.mode {
                     Some(KeyMagnetismMode::Custom) => {
-                        "modo atual: Custom — a edição por tecla está liberada".to_string()
+                        t!("calibration.presets_card.mode_custom_line").into_owned()
                     }
                     Some(mode) => crate::magnetic_page::custom_mode_gate(Some(mode))
                         .err()
@@ -1642,18 +1751,14 @@ impl GuiApp {
                     .color(p.text_muted),
                 );
                 ui.label(
-                    RichText::new(TRIGGER_LOCK_NOTICE)
+                    RichText::new(trigger_lock_notice())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
                 if debug {
                     ui.label(
                         RichText::new(
-                            "Origem dos valores: texto do app v4 (locale EN, 5789724e.js) — o \
-                             fornecedor publica acionamento e RT por tecla, não um byte de preset. \
-                             O único transporte que este caminho tem é o modo de sensibilidade do \
-                             yc500 (0x1D); o mapeamento nome→modo é declarado aqui. No gen2 o \
-                             preset recusa em vez de gravar um RT stab que o fornecedor não publica.",
+                            t!("calibration.presets_card.origin_debug_note").into_owned(),
                         )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
@@ -1662,11 +1767,17 @@ impl GuiApp {
                 if let Some(kb) = &self.pages.calibration.kboption {
                     if debug {
                         ui.label(
-                            RichText::new(format!(
-                                "bloco lido: sistema {:?} · Fn {} · anti-toque {} · RT stab {} ms · \
-                                 WASD swap {}",
-                                kb.system, kb.fn_index, kb.anti_mistouch, kb.rt_stab, kb.wasd_swap
-                            ))
+                            RichText::new(
+                                t!(
+                                    "calibration.presets_card.kb_block_line",
+                                    system = format!("{:?}", kb.system),
+                                    fn_index = kb.fn_index,
+                                    anti = kb.anti_mistouch,
+                                    rt = kb.rt_stab,
+                                    wasd = kb.wasd_swap
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
                         );
@@ -1674,11 +1785,9 @@ impl GuiApp {
                 } else {
                     ui.label(
                         RichText::new(if debug {
-                            "sem o bloco KBOPTION lido: no gen2 a escrita fica travada, porque \
-                             o frame reescreve os cinco campos de uma vez."
+                            t!("calibration.presets_card.no_kb_debug").into_owned()
                         } else {
-                            "leia o estado atual antes de aplicar: a escrita reescreve os cinco \
-                             campos de uma vez."
+                            t!("calibration.presets_card.no_kb_clean").into_owned()
                         })
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
@@ -1692,15 +1801,16 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "RT stab · anti-toque · RT contínuo",
+            &t!("calibration.rt_card.title").into_owned(),
             crate::debug::only(
                 debug,
-                "0x09 byte 4 (25 ms) e byte 3 · 0x1B liga/desliga o fluxo de curso",
-            ),
+                t!("calibration.rt_card.subtitle_debug").into_owned(),
+            )
+            .as_deref(),
             |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("RT stab (ms)")
+                        RichText::new(t!("calibration.rt_card.rt_stab_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -1721,8 +1831,13 @@ impl GuiApp {
                         self.pages.calibration.rt_stab = picked;
                     }
                     if ui
-                        .checkbox(&mut self.pages.calibration.anti_touch, "anti-toque")
-                        .on_hover_text("ignora toque leve acidental")
+                        .checkbox(
+                            &mut self.pages.calibration.anti_touch,
+                            t!("calibration.rt_card.anti_touch_label").into_owned(),
+                        )
+                        .on_hover_text(
+                            t!("calibration.rt_card.anti_touch_hover").into_owned(),
+                        )
                         .changed()
                     {
                         // O valor em tela acompanha o clique; a escrita é o botão.
@@ -1731,13 +1846,10 @@ impl GuiApp {
                         ui,
                         &theme,
                         self.job.is_none(),
-                        "Enviar RT/anti-toque",
-                        "espere o trabalho atual terminar",
+                        &t!("calibration.rt_card.send_button").into_owned(),
+                        &t!("magnetic.gate.busy").into_owned(),
                     )
-                    .on_hover_text(
-                        "grava o RT stab e o anti-toque escolhidos; os outros ajustes vêm do \
-                         estado lido",
-                    )
+                    .on_hover_text(t!("calibration.rt_card.send_hover").into_owned())
                     .clicked()
                     {
                         rt_action = Some((
@@ -1749,11 +1861,7 @@ impl GuiApp {
                 qualitative::note(ui, &theme);
                 if debug {
                     ui.label(
-                        RichText::new(
-                            "RT stab existe só no gen2 (0x09); no yc500 o caminho é o preset 0x1D. \
-                             O byte aceita 0, 25, 50, 75, 100 ou 125 ms — qualquer outro valor é \
-                             recusado antes de montar o frame.",
-                        )
+                        RichText::new(t!("calibration.rt_card.debug_note").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -1761,19 +1869,21 @@ impl GuiApp {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("RT contínuo")
+                        RichText::new(t!("calibration.rt_card.stream_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text),
                     );
                     if ui
                         .add_enabled(
                             self.job.is_none(),
-                            egui::Button::new("Ligar fluxo contínuo…"),
+                            egui::Button::new(
+                                t!("calibration.rt_card.stream_on_button").into_owned(),
+                            ),
                         )
                         .on_hover_text(if debug {
-                            "SET_MAGNETISM_REPOR 0x1B com 1: a placa passa a reportar o curso ao vivo"
+                            t!("calibration.rt_card.stream_on_hover_debug").into_owned()
                         } else {
-                            "a placa passa a reportar o curso ao vivo"
+                            t!("calibration.rt_card.stream_on_hover_clean").into_owned()
                         })
                         .clicked()
                     {
@@ -1782,12 +1892,14 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             self.job.is_none(),
-                            egui::Button::new("Desligar fluxo contínuo…"),
+                            egui::Button::new(
+                                t!("calibration.rt_card.stream_off_button").into_owned(),
+                            ),
                         )
                         .on_hover_text(if debug {
-                            "SET_MAGNETISM_REPOR 0x1B com 0"
+                            t!("calibration.rt_card.stream_off_hover_debug").into_owned()
                         } else {
-                            "a placa deixa de reportar o curso ao vivo"
+                            t!("calibration.rt_card.stream_off_hover_clean").into_owned()
                         })
                         .clicked()
                     {
@@ -1796,11 +1908,7 @@ impl GuiApp {
                 });
                 if debug {
                     ui.label(
-                        RichText::new(
-                            "O stream 0x1B não tem leitura de volta: 0x9B não existe na tabela de \
-                             nenhuma família, então o botão manda o estado pedido e não afirma qual \
-                             era o anterior.",
-                        )
+                        RichText::new(t!("calibration.rt_card.stream_debug_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
@@ -1813,8 +1921,12 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Assistente de calibração por tecla",
-            crate::debug::only(debug, "ordem das 66 teclas medidas · varredura 0x1C/0x1E do bloco"),
+            &t!("calibration.assistant_card.title").into_owned(),
+            crate::debug::only(
+                debug,
+                t!("calibration.assistant_card.subtitle_debug").into_owned(),
+            )
+            .as_deref(),
             |ui| {
                 let phase = self.pages.calibration.assistant.phase;
                 ui.horizontal_wrapped(|ui| {
@@ -1839,8 +1951,8 @@ impl GuiApp {
                             ui,
                             &theme,
                             self.job.is_none(),
-                            "Iniciar assistente",
-                            "espere o trabalho atual terminar",
+                            &t!("mouse.wizard_start").into_owned(),
+                            &t!("magnetic.gate.busy").into_owned(),
                         )
                         .clicked()
                         {
@@ -1850,12 +1962,9 @@ impl GuiApp {
                     AssistantPhase::Release => {
                         ui.label(
                             RichText::new(if debug {
-                                "Solte todas as teclas. A varredura mínima (0x1C) mede o curso \
-                                 de repouso do bloco inteiro — o firmware não tem comando por \
-                                 tecla."
+                                t!("calibration.assistant_card.release_debug").into_owned()
                             } else {
-                                "Solte todas as teclas. A varredura mínima mede o curso de \
-                                 repouso do bloco inteiro — o firmware não tem comando por tecla."
+                                t!("calibration.assistant_card.release_clean").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
@@ -1864,11 +1973,14 @@ impl GuiApp {
                             ui,
                             &theme,
                             self.job.is_none() && !self.is_demo(),
-                            "Enviar varredura mínima…",
-                            if self.is_demo() {
-                                "modo fixture: a calibração real fica travada"
+                            &t!("calibration.assistant_card.min_sweep_button").into_owned(),
+                            &if self.is_demo() {
+                                t!(
+                                    "calibration.assistant_card.fixture_locked_hover"
+                                )
+                                .into_owned()
                             } else {
-                                "espere o trabalho atual terminar"
+                                t!("magnetic.gate.busy").into_owned()
                             },
                         )
                         .clicked()
@@ -1878,9 +1990,13 @@ impl GuiApp {
                         if ui
                             .add_enabled(
                                 self.is_demo() && self.job.is_none(),
-                                egui::Button::new("Marcar mínima enviada"),
+                                egui::Button::new(
+                                    t!("calibration.assistant_card.mark_min_button").into_owned(),
+                                ),
                             )
-                            .on_hover_text("modo fixture: avança a ordem sem HID")
+                            .on_hover_text(
+                                t!("calibration.assistant_card.mark_fixture_hover").into_owned(),
+                            )
                             .clicked()
                         {
                             assistant_step = Some(1);
@@ -1894,14 +2010,23 @@ impl GuiApp {
                             .current_name()
                             .unwrap_or_else(|| "—".to_string());
                         ui.label(
-                            RichText::new(format!(
-                                "Pressione até o fim, uma por vez: próxima tecla · {current}"
-                            ))
+                            RichText::new(
+                                t!(
+                                    "calibration.assistant_card.pressing_line",
+                                    current = current
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.body)
                             .color(p.accent_text),
                         );
                         if ui
-                            .add_enabled(self.job.is_none(), egui::Button::new("Pressionei esta tecla"))
+                            .add_enabled(
+                                self.job.is_none(),
+                                egui::Button::new(
+                                    t!("calibration.assistant_card.pressed_button").into_owned(),
+                                ),
+                            )
                             .clicked()
                         {
                             assistant_step = Some(2);
@@ -1910,11 +2035,9 @@ impl GuiApp {
                     AssistantPhase::MaxSweep => {
                         ui.label(
                             RichText::new(if debug {
-                                "Todas as teclas confirmadas por você. Agora a varredura máxima \
-                                 (0x1E), com as teclas soltas — é ela que fixa o fim de curso."
+                                t!("calibration.assistant_card.max_sweep_debug").into_owned()
                             } else {
-                                "Todas as teclas confirmadas por você. Agora a varredura máxima, \
-                                 com as teclas soltas — é ela que fixa o fim de curso."
+                                t!("calibration.assistant_card.max_sweep_clean").into_owned()
                             })
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
@@ -1923,11 +2046,14 @@ impl GuiApp {
                             ui,
                             &theme,
                             self.job.is_none() && !self.is_demo(),
-                            "Enviar varredura máxima…",
-                            if self.is_demo() {
-                                "modo fixture: a calibração real fica travada"
+                            &t!("calibration.assistant_card.max_sweep_button").into_owned(),
+                            &if self.is_demo() {
+                                t!(
+                                    "calibration.assistant_card.fixture_locked_hover"
+                                )
+                                .into_owned()
                             } else {
-                                "espere o trabalho atual terminar"
+                                t!("magnetic.gate.busy").into_owned()
                             },
                         )
                         .clicked()
@@ -1937,9 +2063,13 @@ impl GuiApp {
                         if ui
                             .add_enabled(
                                 self.is_demo() && self.job.is_none(),
-                                egui::Button::new("Marcar máxima enviada"),
+                                egui::Button::new(
+                                    t!("calibration.assistant_card.mark_max_button").into_owned(),
+                                ),
                             )
-                            .on_hover_text("modo fixture: avança a ordem sem HID")
+                            .on_hover_text(
+                                t!("calibration.assistant_card.mark_fixture_hover").into_owned(),
+                            )
                             .clicked()
                         {
                             assistant_step = Some(3);
@@ -1948,24 +2078,22 @@ impl GuiApp {
                     AssistantPhase::Done => {
                         ui.label(
                             RichText::new(
-                                "Assistente concluído. A placa não confirmou tecla por tecla: o \
-                                 que existe é a varredura do bloco; confira o curso na tabela \
-                                 depois de reler.",
+                                t!("calibration.assistant_card.done_note").into_owned(),
                             )
                             .size(theme.type_scale.small)
                             .color(p.text),
                         );
-                        if ui.button("Recomeçar").clicked() {
+                        if ui
+                            .button(t!("calibration.assistant_card.restart_button").into_owned())
+                            .clicked()
+                        {
                             assistant_step = Some(4);
                         }
                     }
                 }
                 if debug {
                     ui.label(
-                        RichText::new(
-                            "O assistente ordena as teclas e guarda o que você confirmou; ele não \
-                             mede cada tecla — 0x1C/0x1E são varreduras do bloco inteiro.",
-                        )
+                        RichText::new(t!("calibration.assistant_card.debug_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
@@ -2016,10 +2144,7 @@ impl GuiApp {
 
         let Some(reading) = self.pages.calibration.reading.clone() else {
             ui.label(
-                RichText::new(
-                    "Nenhuma leitura nesta sessão. Clique em \"Ler o curso atual\" para ver \
-                     o travel/lift/RT por tecla; sem base, calibrar fica desabilitado.",
-                )
+                RichText::new(t!("calibration.tab.no_reading").into_owned())
                 .color(p.text_muted),
             );
             return;
@@ -2027,10 +2152,7 @@ impl GuiApp {
         let rows = key_travels(&reading);
         if rows.is_empty() {
             ui.label(
-                RichText::new(
-                    "A leitura não devolveu nenhum valor de curso: esta placa não respondeu \
-                     ao bloco magnético, então não há o que calibrar por aqui.",
-                )
+                RichText::new(t!("calibration.tab.no_values").into_owned())
                 .color(p.text_muted),
             );
             return;
@@ -2039,12 +2161,16 @@ impl GuiApp {
         if !bad.is_empty() {
             let (index, field, mm) = bad[0];
             ui.label(
-                RichText::new(format!(
-                    "{} tecla(s) com valor fora de faixa (ex.: tecla {index}, {} {mm:.2} mm): \
-                     a calibração fica recusada até o curso ser corrigido.",
-                    bad.len(),
-                    field.name()
-                ))
+                RichText::new(
+                    t!(
+                        "calibration.tab.out_of_range_banner",
+                        count = bad.len(),
+                        index = index,
+                        field = field.name(),
+                        mm = format!("{mm:.2}")
+                    )
+                    .into_owned(),
+                )
                 .color(p.danger),
             );
         }
@@ -2065,9 +2191,16 @@ impl GuiApp {
                             .spacing([10.0, 3.0])
                             .striped(true)
                             .show(ui, |ui| {
-                                for header in
-                                    ["tecla", "travel", "lift", "RT press", "RT lift", "faixa"]
+                                for header in [
+                                    t!("magnetic.table.key").into_owned(),
+                                    t!("calibration.table.travel_header").into_owned(),
+                                    t!("calibration.table.lift_header").into_owned(),
+                                    t!("magnetic.field_short.rt_press").into_owned(),
+                                    t!("magnetic.field_short.rt_lift").into_owned(),
+                                    t!("calibration.table.range_header").into_owned(),
+                                ]
                                 {
+                                    let header = header.as_str();
                                     ui.label(
                                         RichText::new(header)
                                             .small()
@@ -2098,7 +2231,8 @@ impl GuiApp {
                                         widgets::pill(
                                             ui,
                                             &theme,
-                                            "fora de faixa",
+                                            &t!("calibration.table.out_of_range_pill")
+                                                .into_owned(),
                                             PillTone::Danger,
                                         );
                                     }
@@ -2109,12 +2243,15 @@ impl GuiApp {
                 ui.add_space(6.0);
                 if debug {
                     ui.label(
-                        RichText::new(format!(
-                            "Faixas físicas: travel/lift/RT {} · zona morta {} · {} tecla(s) com valor.",
-                            range_text(MagneticField::Travel),
-                            range_text(MagneticField::DeadZone),
-                            rows.len()
-                        ))
+                        RichText::new(
+                            t!(
+                                "calibration.table.debug_ranges_line",
+                                travel_range = range_text(MagneticField::Travel),
+                                dead_range = range_text(MagneticField::DeadZone),
+                                count = rows.len()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
@@ -2125,7 +2262,7 @@ impl GuiApp {
             ui.vertical(|ui| {
                 ui.set_width(280.0);
                 ui.label(
-                    RichText::new("Calibrar")
+                    RichText::new(t!("calibration.action.heading").into_owned())
                         .font(FontId::new(
                             theme.type_scale.heading,
                             FontFamily::Name(theme.fonts.strong.into()),
@@ -2134,17 +2271,18 @@ impl GuiApp {
                 );
                 ui.label(
                     RichText::new(if debug {
-                        "0x1C calibra o curso mínimo; 0x1E, o máximo. O ciclo liga, espera \
-                         ~2 s e desliga."
+                        t!("calibration.action.note_debug").into_owned()
                     } else {
-                        "O ciclo liga, espera cerca de 2 s e desliga."
+                        t!("calibration.action.note_clean").into_owned()
                     })
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
                 ui.add_space(4.0);
-                let labels: Vec<&str> =
+                let labels: Vec<String> =
                     CalibrationKind::ALL.iter().map(|kind| kind.label()).collect();
+                let label_refs: Vec<&str> =
+                    labels.iter().map(|label| label.as_str()).collect();
                 let current = CalibrationKind::ALL
                     .iter()
                     .position(|kind| *kind == self.pages.calibration.kind)
@@ -2154,7 +2292,7 @@ impl GuiApp {
                     ui,
                     &theme,
                     "tipo-calibracao",
-                    &labels,
+                    &label_refs,
                     current,
                     26.0,
                 ) {
@@ -2179,17 +2317,21 @@ impl GuiApp {
                     ui,
                     &theme,
                     enabled,
-                    &format!("Calibrar {}…", next.label()),
-                    if self.is_demo() {
+                    &t!(
+                        "calibration.action.button",
+                        kind = next.label()
+                    )
+                    .into_owned(),
+                    &if self.is_demo() {
                         if crate::debug::enabled() {
-                            "fixture local: use a captura real de uma placa para simular a calibração"
+                            t!("calibration.action.demo_debug_hover").into_owned()
                         } else {
-                            "exemplo local: conecte a placa para calibrar de verdade"
+                            t!("calibration.action.demo_clean_hover").into_owned()
                         }
                     } else if !bad.is_empty() {
-                        "há valor fora de faixa na leitura; corrija antes de calibrar"
+                        t!("calibration.action.bad_values_hover").into_owned()
                     } else {
-                        "espere o trabalho atual terminar"
+                        t!("magnetic.gate.busy").into_owned()
                     },
                 )
                 .clicked()
@@ -2198,10 +2340,7 @@ impl GuiApp {
                 }
                 if self.is_demo() && debug {
                     ui.label(
-                        RichText::new(
-                            "No modo fixture o botão fica travado; o diálogo abre pelo \
-                             caminho de captura (EPOMAKER_GUI_CONFIRM=calibration).",
-                        )
+                        RichText::new(t!("calibration.action.fixture_locked_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -2210,11 +2349,18 @@ impl GuiApp {
                     ui.add_space(10.0);
                     ui.separator();
                     ui.label(
-                        RichText::new(format!(
-                            "última calibração · {} · {}",
-                            plan.kind.label(),
-                            if outcome.simulated { "simulada" } else { "enviada" }
-                        ))
+                        RichText::new(
+                            t!(
+                                "calibration.action.last_line",
+                                kind = plan.kind.label(),
+                                outcome = if outcome.simulated {
+                                    t!("calibration.action.last_simulated").into_owned()
+                                } else {
+                                    t!("calibration.action.last_sent").into_owned()
+                                }
+                            )
+                            .into_owned(),
+                        )
                         .small()
                         .color(p.text_muted),
                     );
@@ -2338,7 +2484,7 @@ mod tests {
             );
         }
         assert!(include_str!("app.rs").contains("nova e importar pela confirmação"));
-        assert!(include_str!("backup_page.rs").contains("exportação em cópia nova."));
+        assert!(include_str!("backup_page.rs").contains("backup.empty_state"));
         assert!(include_str!("magnetic_page.rs").contains("arquivo .csv (cria arquivo novo)"));
         assert!(include_str!("screen_page.rs").contains("cópia nova: nada foi sobrescrito"));
     }
@@ -2368,12 +2514,21 @@ mod tests {
 
     #[test]
     fn the_rt_button_names_the_whole_object() {
+        use rust_i18n::t;
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("calibration_page.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        assert!(source.contains("\"Enviar RT/anti-toque\""), "rótulo truncado");
+        assert!(
+            source.contains("calibration.rt_card.send_button"),
+            "rótulo truncado"
+        );
         assert!(!source.contains("Enviar RT/anti…"), "sobrou o rótulo com …");
+        assert_eq!(
+            t!("calibration.rt_card.send_button").as_ref(),
+            "Enviar RT/anti-toque"
+        );
     }
 
     #[test]
@@ -2383,7 +2538,7 @@ mod tests {
             .next()
             .unwrap_or("");
         assert!(
-            source.contains("add_enabled(false, egui::Button::new(\"Ler o curso atual\"))"),
+            source.contains("calibration.read_course_button"),
             "o botão desabilitado ainda é o primário mint a 50%"
         );
         // E o caminho habilitado continua sendo o primário.
@@ -2437,6 +2592,7 @@ mod tests {
 
     #[test]
     fn a_calibration_plan_starts_in_dry_run_and_renders_the_two_frames() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let board = crate::app::demo_board();
         let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
         let plan = build_plan(&board, &reading, CalibrationKind::Min, false)
@@ -2468,6 +2624,7 @@ mod tests {
 
     #[test]
     fn an_out_of_range_value_refuses_the_calibration_instead_of_sending_it() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 4.5 mm está fora de 0.1..=4.0: a leitura não serve de base.
         let reading = reading_with(&[(0, 1.5), (1, 4.5), (2, 2.0)]);
         let bad = out_of_range(&reading);
@@ -2486,6 +2643,7 @@ mod tests {
 
     #[test]
     fn a_family_without_the_calibration_opcode_is_refused() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut board = crate::app::demo_board();
         board.family_key = Some("via");
         let reading = MagneticReading::fixture(MagneticModel::HE65_V2);
@@ -2542,6 +2700,7 @@ mod tests {
 
     #[test]
     fn the_simulated_outcome_never_claims_a_write() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let outcome = CalibrationOutcome::simulated(CalibrationKind::Max);
         assert!(outcome.simulated);
         assert_eq!(outcome.sent, 0);
@@ -2556,6 +2715,7 @@ mod tests {
 
     #[test]
     fn os_presets_do_fornecedor_tem_os_valores_publicados_no_app_v4() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let [beginner, sensitive, ultimate] = SensitivityPreset::ALL;
         assert_eq!(beginner.label(), "Beginner");
         assert!(beginner.vendor_name.contains("Beginner Configuration"));
@@ -2609,6 +2769,7 @@ mod tests {
 
     #[test]
     fn o_preset_vira_modo_no_yc500_e_recusa_no_gen2_sem_inventar_byte() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         for preset in SensitivityPreset::ALL {
             assert_eq!(
                 preset_action(Family::Yc500, preset),
@@ -2628,6 +2789,7 @@ mod tests {
 
     #[test]
     fn o_modo_0x1d_so_existe_no_yc500_e_o_stream_0x1b_nas_duas() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let gen2 = crate::app::demo_board();
         let mut yc500 = gen2.clone();
         yc500.family_key = Some("yc500");
@@ -2663,6 +2825,7 @@ mod tests {
 
     #[test]
     fn o_assistente_percorre_as_fases_sem_afirmar_medicao_por_tecla() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut assistant = PressAssistant::new(vec![3, 4, 5]);
         assert_eq!(assistant.phase, AssistantPhase::Idle);
         assert_eq!(assistant.current_key(), None);

@@ -6,6 +6,8 @@
 //! With no mouse present the page shows the empty state and the reason. Every
 //! number below comes from the same event log; clearing it resets them.
 
+use rust_i18n::t;
+
 use crate::inputstats::{self, DoubleClickWindow, MouseStats};
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -39,10 +41,8 @@ impl MouseTestPage {
         self.page.ui(
             ui,
             ctx,
-            "Mexa o mouse e clique num botão: a página mostra o eixo ou o botão, o código evdev, \
-             o valor, o perfil selecionado e o instante do kernel. Sem mouse presente, o estado \
-             vazio diz o que falta — nenhum evento é inventado.",
-            "Escutar mouse",
+            &t!("mousetest.intro").into_owned(),
+            &t!("mousetest.listen_button").into_owned(),
         );
         pointer_header(ui, ctx);
         self.counters(ui, ctx);
@@ -62,11 +62,8 @@ impl MouseTestPage {
         widgets::card(
             ui,
             &theme,
-            "Cliques e coordenadas",
-            Some(
-                "cliques, duplo clique, eixos e roda · tudo derivado dos eventos do evdev, \
-                 nenhuma métrica do fornecedor",
-            ),
+            &t!("mousetest.card.title").into_owned(),
+            Some(&t!("mousetest.card.subtitle").into_owned()),
             |ui| {
                 rate_test(ui, &theme, ctx, &mut self.test_started, &rate, now);
                 ui.add_space(theme.spacing.sm);
@@ -81,15 +78,14 @@ impl MouseTestPage {
                 anomalies(ui, &theme, &stats);
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(format!(
-                        "Duplo clique normal = duas pressões do mesmo botão com intervalo entre \
-                         a janela ({} ms) e {} ms; anomalia = segundo clique dentro da janela, o \
-                         duplo clique acidental. Eixos são relativos: x/y são o deslocamento \
-                         desde o primeiro evento, não uma posição de tela. O deslocamento da \
-                         roda soma o valor absoluto de cada evento, então ida e volta contam.",
-                        stats.window_ms,
-                        inputstats::NORMAL_DOUBLE_CLICK_MAX_MS,
-                    ))
+                    RichText::new(
+                        t!(
+                            "mousetest.note",
+                            window = stats.window_ms,
+                            max = inputstats::NORMAL_DOUBLE_CLICK_MAX_MS
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -97,9 +93,9 @@ impl MouseTestPage {
                 if ui
                     .add_enabled(
                         !self.page.panel.events.is_empty(),
-                        egui::Button::new("Zerar contadores"),
+                        egui::Button::new(t!("keytest.reset_button").into_owned()),
                     )
-                    .on_disabled_hover_text("ainda não há evento para zerar")
+                    .on_disabled_hover_text(t!("keytest.reset_disabled_hover").into_owned())
                     .clicked()
                 {
                     reset = true;
@@ -120,7 +116,7 @@ fn pointer_header(ui: &mut egui::Ui, ctx: &RawTestContext) {
     ui.add_space(theme.spacing.sm);
     ui.horizontal_wrapped(|ui| {
         ui.label(
-            RichText::new("mouse configurado")
+            RichText::new(t!("mousetest.header.configured_mouse").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted)
                 .strong(),
@@ -128,14 +124,22 @@ fn pointer_header(ui: &mut egui::Ui, ctx: &RawTestContext) {
         match ctx.dpi {
             Some((dpi, slot, count)) => {
                 ui.label(
-                    RichText::new(format!("DPI {dpi} · slot {slot} de {count}"))
+                    RichText::new(
+                        t!(
+                            "mousetest.header.dpi_line",
+                            dpi = dpi,
+                            slot = slot,
+                            count = count
+                        )
+                        .into_owned(),
+                    )
                         .size(theme.type_scale.small)
                         .color(p.text),
                 );
             }
             None => {
                 ui.label(
-                    RichText::new("DPI/slot: sem configuração lida")
+                    RichText::new(t!("mousetest.header.dpi_none").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -143,14 +147,16 @@ fn pointer_header(ui: &mut egui::Ui, ctx: &RawTestContext) {
         }
         if let Some(hz) = ctx.polling_hz {
             ui.label(
-                RichText::new(format!("taxa de polling configurada: {hz} Hz"))
+                RichText::new(
+                    t!("mousetest.header.polling_line", hz = hz).into_owned(),
+                )
                     .size(theme.type_scale.small)
                     .color(p.text),
             );
         }
         if ctx.has_board && !ctx.pointer_read {
             ui.label(
-                RichText::new("(rascunho local: a placa ainda não respondeu os dois campos)")
+                RichText::new(t!("mousetest.header.draft_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
             );
@@ -161,20 +167,26 @@ fn pointer_header(ui: &mut egui::Ui, ctx: &RawTestContext) {
 /// Veredito da taxa medida contra a configurada: dentro de 10% ou abaixo.
 pub(crate) fn rate_verdict(measured_hz: f64, configured_hz: u32) -> String {
     if measured_hz <= 0.0 || configured_hz == 0 {
-        return "sem relatórios de movimento suficientes para medir".to_string();
+        return t!("mousetest.verdict.insufficient").into_owned();
     }
     let ratio = measured_hz / f64::from(configured_hz);
     let percent = (ratio - 1.0) * 100.0;
     if ratio >= 0.9 {
-        format!(
-            "{measured_hz:.0} Hz medidos contra {configured_hz} Hz configurados ({percent:+.0}%) \
-             — dentro de 10%"
+        t!(
+            "mousetest.verdict.within",
+            measured = format!("{measured_hz:.0}"),
+            configured = configured_hz,
+            percent = format!("{percent:+.0}")
         )
+        .into_owned()
     } else {
-        format!(
-            "{measured_hz:.0} Hz medidos contra {configured_hz} Hz configurados ({percent:+.0}%) \
-             — abaixo de 90% da taxa configurada"
+        t!(
+            "mousetest.verdict.below",
+            measured = format!("{measured_hz:.0}"),
+            configured = configured_hz,
+            percent = format!("{percent:+.0}")
         )
+        .into_owned()
     }
 }
 
@@ -192,36 +204,40 @@ fn rate_test(
     ui.horizontal_wrapped(|ui| {
         if ui
             .button(if started.is_some() {
-                "Reiniciar teste de 5 s"
+                t!("mousetest.rate.restart_button").into_owned()
             } else {
-                "Testar 5 s"
+                t!("mousetest.rate.test_button").into_owned()
             })
-            .on_hover_text("mede o intervalo entre relatórios por 5 s e compara com a taxa configurada")
+            .on_hover_text(t!("mousetest.rate.test_hover").into_owned())
             .clicked()
         {
             *started = Some(crate::rawinput::wall_clock_ms());
         }
-        if started.is_some() && ui.button("Encerrar teste").clicked() {
+        if started.is_some()
+            && ui
+                .button(t!("mousetest.rate.stop_button").into_owned())
+                .clicked()
+        {
             *started = None;
         }
         ui.label(
-            RichText::new(format!(
-                "taxa medida {} · intervalo médio {} · jitter {} · {} amostra(s)",
-                rate.hz_label(),
-                rate.interval_label(),
-                rate.jitter_label(),
-                rate.samples
-            ))
+            RichText::new(
+                t!(
+                    "mousetest.rate.measured_line",
+                    hz = rate.hz_label(),
+                    interval = rate.interval_label(),
+                    jitter = rate.jitter_label(),
+                    samples = rate.samples
+                )
+                .into_owned(),
+            )
             .family(FontFamily::Monospace)
             .size(theme.type_scale.mono)
             .color(p.text),
         );
     });
     ui.label(
-        RichText::new(
-            "Hz e jitter saem do intervalo entre relatórios de movimento do evdev (desvio padrão \
-             dos intervalos); não são leitura do sensor nem um contador do fornecedor.",
-        )
+        RichText::new(t!("mousetest.rate.note").into_owned())
         .size(theme.type_scale.micro)
         .color(p.text_faint),
     );
@@ -229,13 +245,18 @@ fn rate_test(
         let elapsed = (now - start).clamp(0, REPORT_TEST_MS);
         let verdict = match ctx.polling_hz {
             Some(configured) => rate_verdict(rate.hz, configured),
-            None => "sem taxa configurada para comparar (leia o mouse na aba Mouse)".to_string(),
+            None => t!("mousetest.rate.no_configured").into_owned(),
         };
         ui.label(
-            RichText::new(format!(
-                "teste de 5 s · {} de {} ms de janela · {verdict}",
-                elapsed, REPORT_TEST_MS
-            ))
+            RichText::new(
+                t!(
+                    "mousetest.rate.progress_line",
+                    elapsed = elapsed,
+                    window = REPORT_TEST_MS,
+                    verdict = verdict
+                )
+                .into_owned(),
+            )
             .size(theme.type_scale.small)
             .color(if elapsed >= REPORT_TEST_MS {
                 p.info
@@ -255,7 +276,7 @@ fn window_controls(ui: &mut egui::Ui, theme: &Theme, window: &mut DoubleClickWin
     let p = theme.palette;
     ui.horizontal_wrapped(|ui| {
         ui.label(
-            RichText::new("janela de duplo clique")
+            RichText::new(t!("mousetest.window.label").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted)
                 .strong(),
@@ -276,7 +297,7 @@ fn window_controls(ui: &mut egui::Ui, theme: &Theme, window: &mut DoubleClickWin
             *window = DoubleClickWindow::default();
         }
         ui.label(
-            RichText::new("abaixo da janela é anomalia; acima até 500 ms é duplo clique normal")
+            RichText::new(t!("mousetest.window.hint").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
         );
@@ -286,18 +307,21 @@ fn window_controls(ui: &mut egui::Ui, theme: &Theme, window: &mut DoubleClickWin
 fn clicks(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     let p = theme.palette;
     ui.label(
-        RichText::new(format!(
-            "cliques · {} pressão(ões) no total · {} duplo(s) clique(s) normal(is)",
-            stats.presses(),
-            stats.normal_double_clicks
-        ))
+        RichText::new(
+            t!(
+                "mousetest.clicks.heading",
+                presses = stats.presses(),
+                doubles = stats.normal_double_clicks
+            )
+            .into_owned(),
+        )
         .size(theme.type_scale.small)
         .color(p.text_muted)
         .strong(),
     );
     if stats.buttons.is_empty() {
         ui.label(
-            RichText::new("nenhum botão pressionado ainda")
+            RichText::new(t!("mousetest.clicks.none_pressed").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
         );
@@ -309,11 +333,11 @@ fn clicks(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
         .spacing([22.0, 4.0])
         .show(ui, |ui| {
             for column in [
-                "botão",
-                "pressões",
-                "solturas",
-                "menor intervalo",
-                "anomalias",
+                t!("mousetest.clicks.col_button").into_owned(),
+                t!("mousetest.clicks.col_presses").into_owned(),
+                t!("mousetest.clicks.col_releases").into_owned(),
+                t!("mousetest.clicks.col_min_gap").into_owned(),
+                t!("mousetest.clicks.col_anomalies").into_owned(),
             ] {
                 ui.label(
                     RichText::new(column)
@@ -354,25 +378,26 @@ fn coordinates(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     let p = theme.palette;
     ui.horizontal(|ui| {
         ui.label(
-            RichText::new("rastreio")
+            RichText::new(t!("mousetest.coords.heading").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted)
                 .strong(),
         );
         ui.label(
-            RichText::new(format!(
-                "x {} · y {} · {} evento(s) de eixo · distância {} px · roda {} (líquido) · \
-                 deslocamento {} em {} evento(s) · horizontal {} · unidade evdev (alta \
-                 resolução: 120 por notch)",
-                stats.x,
-                stats.y,
-                stats.motion_events,
-                stats.travel,
-                stats.wheel,
-                stats.wheel_travel,
-                stats.wheel_events,
-                stats.wheel_horizontal
-            ))
+            RichText::new(
+                t!(
+                    "mousetest.coords.line",
+                    x = stats.x,
+                    y = stats.y,
+                    motion = stats.motion_events,
+                    travel = stats.travel,
+                    wheel = stats.wheel,
+                    wheel_travel = stats.wheel_travel,
+                    wheel_events = stats.wheel_events,
+                    wheel_horizontal = stats.wheel_horizontal
+                )
+                .into_owned(),
+            )
             .family(FontFamily::Monospace)
             .size(theme.type_scale.mono)
             .color(p.text),
@@ -390,20 +415,24 @@ fn performance(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats, apm: u32) {
         .spacing([24.0, 4.0])
         .show(ui, |ui| {
             for (label, value) in [
-                ("APM · pressões no último minuto", format!("{apm}")),
                 (
-                    "variação do movimento · derivada do evdev",
+                    t!("mousetest.perf.apm_label").into_owned(),
+                    format!("{apm}"),
+                ),
+                (
+                    t!("mousetest.perf.jitter_label").into_owned(),
                     stats.jitter_label(),
                 ),
                 (
-                    "deslocamento da roda · derivado do evdev",
-                    format!(
-                        "{} em {} evento(s) · líquido {} · horizontal {} · unidade evdev",
-                        stats.wheel_travel,
-                        stats.wheel_events,
-                        stats.wheel,
-                        stats.wheel_horizontal
-                    ),
+                    t!("mousetest.perf.wheel_label").into_owned(),
+                    t!(
+                        "mousetest.perf.wheel_value",
+                        travel = stats.wheel_travel,
+                        events = stats.wheel_events,
+                        net = stats.wheel,
+                        horizontal = stats.wheel_horizontal
+                    )
+                    .into_owned(),
                 ),
             ] {
                 ui.label(
@@ -421,11 +450,7 @@ fn performance(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats, apm: u32) {
             }
         });
     ui.label(
-        RichText::new(
-            "Gire a roda para mover o ícone: cada evento entra no deslocamento acima, que soma \
-             o valor absoluto (ida e volta contam). O jitter é a média de |Δ − Δanterior| no \
-             mesmo eixo; com menos de dois eventos no eixo ele mostra —.",
-        )
+        RichText::new(t!("mousetest.perf.note").into_owned())
         .size(theme.type_scale.micro)
         .color(p.text_faint),
     );
@@ -435,27 +460,35 @@ fn anomalies(ui: &mut egui::Ui, theme: &Theme, stats: &MouseStats) {
     let p = theme.palette;
     if stats.anomalies.is_empty() {
         ui.label(
-            RichText::new("duplo clique acidental · nenhuma anomalia nesta sessão")
+            RichText::new(t!("mousetest.anomalies.empty").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
         );
         return;
     }
     ui.label(
-        RichText::new(format!(
-            "duplo clique acidental · {} anomalia(s) dentro da janela",
-            stats.anomalies.len()
-        ))
+        RichText::new(
+            t!(
+                "mousetest.anomalies.heading",
+                count = stats.anomalies.len()
+            )
+            .into_owned(),
+        )
         .size(theme.type_scale.small)
         .color(p.warn)
         .strong(),
     );
     for anomaly in stats.anomalies.iter().rev().take(6) {
         ui.label(
-            RichText::new(format!(
-                "{} · 2º clique {} ms depois · {}",
-                anomaly.label, anomaly.gap_ms, anomaly.at
-            ))
+            RichText::new(
+                t!(
+                    "mousetest.anomalies.line",
+                    label = anomaly.label.clone(),
+                    gap = anomaly.gap_ms,
+                    at = anomaly.at.clone()
+                )
+                .into_owned(),
+            )
             .family(FontFamily::Monospace)
             .size(theme.type_scale.micro)
             .color(p.warn),
@@ -492,18 +525,33 @@ mod tests {
 
     #[test]
     fn the_counters_speak_portuguese_and_admit_the_evdev_origin() {
+        use rust_i18n::t;
         let source = include_str!("mousetest_page.rs")
             .split("#[cfg(test)]")
             .next()
             .unwrap_or("");
-        for label in [
-            "Cliques e coordenadas",
-            "APM · pressões no último minuto",
-            "derivada do evdev",
-            "derivado do evdev",
-            "duplo clique acidental",
+        for (key, label) in [
+            ("mousetest.card.title", "Cliques e coordenadas"),
+            (
+                "mousetest.perf.apm_label",
+                "APM · pressões no último minuto",
+            ),
+            (
+                "mousetest.perf.jitter_label",
+                "variação do movimento · derivada do evdev",
+            ),
+            (
+                "mousetest.perf.wheel_label",
+                "deslocamento da roda · derivado do evdev",
+            ),
+            (
+                "mousetest.anomalies.empty",
+                "duplo clique acidental · nenhuma anomalia nesta sessão",
+            ),
         ] {
-            assert!(source.contains(label), "rótulo ausente: {label}");
+            assert!(source.contains(key), "rótulo ausente: {key}");
+            let resolved = t!(key.to_string(), locale = "pt-BR");
+            assert!(resolved.contains(label), "rótulo ausente: {label}");
         }
         for vendor_label in ["Abnormal Jitter", "Scroll Displacement", "Live Coordinates"] {
             assert!(
@@ -515,6 +563,7 @@ mod tests {
 
     #[test]
     fn the_report_rate_verdict_compares_with_the_configured_rate() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let ok = rate_verdict(980.0, 1000);
         assert!(ok.contains("dentro de 10%"), "{ok}");
         let low = rate_verdict(700.0, 1000);

@@ -10,6 +10,8 @@
 //! is the only place a family is published. When the USB pair is ambiguous —
 //! `3151:5030` is both gen2 and yc500 — the answer is the list, never a guess.
 
+use rust_i18n::t;
+
 use royuan_codec::read::{KbOption, ReportRate};
 use royuan_codec::Os;
 
@@ -90,6 +92,30 @@ pub const PRESETS: [ProfilePreset; 4] = [
     },
 ];
 
+impl ProfilePreset {
+    /// Localized display name; `name` stays the stable lookup key.
+    pub fn name_localized(&self) -> String {
+        match self.name {
+            "Escritório" => t!("presets.office.name").into_owned(),
+            "Jogo" => t!("presets.game.name").into_owned(),
+            "Mac" => t!("presets.mac.name").into_owned(),
+            "Manual" => t!("presets.manual.name").into_owned(),
+            other => other.to_string(),
+        }
+    }
+
+    /// Localized display description; `description` stays the canonical text.
+    pub fn description_localized(&self) -> String {
+        match self.name {
+            "Escritório" => t!("presets.office.description").into_owned(),
+            "Jogo" => t!("presets.game.description").into_owned(),
+            "Mac" => t!("presets.mac.description").into_owned(),
+            "Manual" => t!("presets.manual.description").into_owned(),
+            _ => self.description.to_string(),
+        }
+    }
+}
+
 /// Look up a preset by name.
 pub fn preset(name: &str) -> Option<&'static ProfilePreset> {
     PRESETS.iter().find(|preset| preset.name == name)
@@ -144,10 +170,11 @@ pub fn profile_count_from_counts(counts: impl IntoIterator<Item = Option<u8>>) -
         return ProfileCount {
             declared,
             count: PROFILE_COUNT_FALLBACK,
-            reason: format!(
-                "o modelo não publica profileCount; a régua usa o fallback de \
-                 {PROFILE_COUNT_FALLBACK} perfis"
-            ),
+            reason: t!(
+                "presets.profile_count.fallback_reason",
+                fallback = PROFILE_COUNT_FALLBACK
+            )
+            .into_owned(),
         };
     }
     let first = declared[0];
@@ -156,16 +183,18 @@ pub fn profile_count_from_counts(counts: impl IntoIterator<Item = Option<u8>>) -
         return ProfileCount {
             declared,
             count: last,
-            reason: format!("o modelo publica {last} perfis onboard"),
+            reason: t!("presets.profile_count.single_reason", count = last).into_owned(),
         };
     }
     ProfileCount {
         declared,
         count: last,
-        reason: format!(
-            "o par resolve para modelos com {first}..{last} perfis; a régua mostra {last} \
-             para nenhum perfil declarado ficar inalcançável"
-        ),
+        reason: t!(
+            "presets.profile_count.ambiguous_reason",
+            first = first,
+            last = last
+        )
+        .into_owned(),
     }
 }
 
@@ -261,12 +290,30 @@ impl TravelGuess {
     pub fn describe(&self) -> String {
         match self.press_mm {
             Some([min, max]) => {
-                let mut text = format!("{min:.2}–{max:.2} mm");
+                let mut text = t!(
+                    "presets.travel.range",
+                    min = format!("{min:.2}"),
+                    max = format!("{max:.2}")
+                )
+                .into_owned();
                 if let Some([lmin, lmax]) = self.lift_mm {
-                    text.push_str(&format!(" · soltura {lmin:.2}–{lmax:.2} mm"));
+                    text.push_str(
+                        &t!(
+                            "presets.travel.lift_suffix",
+                            min = format!("{lmin:.2}"),
+                            max = format!("{lmax:.2}")
+                        )
+                        .into_owned(),
+                    );
                 }
                 if let Some(step) = self.step_mm {
-                    text.push_str(&format!(" · passo {step:.3} mm"));
+                    text.push_str(
+                        &t!(
+                            "presets.travel.step_suffix",
+                            step = format!("{step:.3}")
+                        )
+                        .into_owned(),
+                    );
                 }
                 text
             }
@@ -303,11 +350,12 @@ pub fn host_os_guess() -> OsGuess {
     OsGuess {
         os: os_from_host(host),
         source: "host",
-        reason: format!(
-            "SO do host ({host}) → {}: o teclado só publica Win/Mac, e o valor gravado continua \
-             vindo do GET KBOPTION, nunca desta sugestão",
-            if os_from_host(host) == Os::Mac { "Mac" } else { "Win" }
-        ),
+        reason: t!(
+            "presets.detect.host_os_reason",
+            host = host,
+            os = if os_from_host(host) == Os::Mac { "Mac" } else { "Win" }
+        )
+        .into_owned(),
     }
 }
 
@@ -354,12 +402,14 @@ fn switches_from_rows(rows: &[epomaker_registry::ModelCapabilities]) -> SwitchGu
     }
     types.sort();
     let reason = if types.is_empty() {
-        "o catálogo não lista tipo de switch para este par (hot_swap vazio ou ausente)".to_string()
+        t!("presets.detect.switches_none_reason").into_owned()
     } else {
-        format!(
-            "{declaring} linha(s) do par listam {} tipo(s) de switch",
-            types.len()
+        t!(
+            "presets.detect.switches_declaring_reason",
+            declaring = declaring,
+            count = types.len()
         )
+        .into_owned()
     };
     SwitchGuess { types, reason }
 }
@@ -393,20 +443,20 @@ fn travel_from_rows(rows: &[epomaker_registry::ModelCapabilities]) -> TravelGues
             press_mm: None,
             lift_mm: None,
             step_mm: None,
-            reason: "o catálogo não publica faixa de curso (rapid_trigger) para este par"
-                .to_string(),
+            reason: t!("presets.travel.none_reason").into_owned(),
         };
     }
     let press_mm = presses.first().copied();
     let lift_mm = if lifts.len() == 1 { lifts.first().copied() } else { None };
     let step_mm = if steps.len() == 1 { steps.first().copied() } else { None };
     let reason = if presses.len() > 1 {
-        format!(
-            "o par declara {} faixas de curso distintas; a tela mostra a primeira declarada",
-            presses.len()
+        t!(
+            "presets.travel.multiple_reason",
+            count = presses.len()
         )
+        .into_owned()
     } else {
-        "faixa de curso publicada pelo rapid_trigger do modelo".to_string()
+        t!("presets.travel.single_reason").into_owned()
     };
     TravelGuess {
         press_mm,
@@ -490,25 +540,33 @@ pub fn family_from_rows(
         0 => FamilyGuess {
             slug: None,
             candidates,
-            reason: format!("o catálogo não publica família para {vendor_id:04x}:{product_id:04x}"),
+            reason: t!(
+                "presets.family.none_reason",
+                pair = format!("{vendor_id:04x}:{product_id:04x}")
+            )
+            .into_owned(),
         },
         1 => {
             let slug = candidates[0];
             FamilyGuess {
                 slug: Some(slug),
                 candidates,
-                reason: format!(
-                    "o catálogo publica uma família para {vendor_id:04x}:{product_id:04x}: {slug}"
-                ),
+                reason: t!(
+                    "presets.family.single_reason",
+                    pair = format!("{vendor_id:04x}:{product_id:04x}"),
+                    slug = slug
+                )
+                .into_owned(),
             }
         }
         _ => FamilyGuess {
             slug: None,
-            reason: format!(
-                "{vendor_id:04x}:{product_id:04x} é ambíguo no catálogo ({}): a família não é \
-                 escolhida em silêncio",
-                candidates.join(", ")
-            ),
+            reason: t!(
+                "presets.family.ambiguous_reason",
+                pair = format!("{vendor_id:04x}:{product_id:04x}"),
+                candidates = candidates.join(", ")
+            )
+            .into_owned(),
             candidates,
         },
     }
@@ -538,6 +596,7 @@ mod tests {
 
     #[test]
     fn the_profile_count_comes_from_the_model_and_handles_two_four_and_eight() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         for (rows, expected) in [
             (vec![Some(2u8)], 2u8),
             (vec![Some(4), Some(4)], 4),
@@ -630,6 +689,7 @@ mod tests {
 
     #[test]
     fn a_unique_pair_is_detected_and_the_shared_pair_is_reported_as_ambiguous() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let unique = auto_detect_family(0x3151, 0x4015);
         assert_eq!(unique.slug, Some("gen2"));
         assert_eq!(unique.royuan(), Some(royuan_codec::Family::Gen2));
@@ -656,6 +716,7 @@ mod tests {
 
     #[test]
     fn the_auto_detect_card_reads_switch_travel_and_os_and_declares_the_holes() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 3151:5030 = HE65 V2 TMR: publica switchTypes e faixa de curso.
         let rich = auto_detect_profile(0x3151, 0x5030);
         assert!(rich.switches.is_declared(), "{}", rich.switches.reason);

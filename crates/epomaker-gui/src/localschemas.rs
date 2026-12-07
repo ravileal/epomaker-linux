@@ -10,6 +10,7 @@
 //! Nothing here opens a device: this is the local side of "Configurações
 //! locais", not a write path.
 
+use rust_i18n::t;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -77,34 +78,38 @@ impl SchemaDraft {
     fn from_json(value: &serde_json::Value) -> Result<SchemaDraft, String> {
         let profile = u8_field(value, "profile")?;
         if profile > 7 {
-            return Err(format!("rascunho: perfil {profile} fora de 0..=7"));
+            return Err(t!(
+                "localschemas.draft.profile_out_of_range",
+                profile = profile
+            )
+            .into_owned());
         }
         let debounce = u8_field(value, "debounce")?;
         let sleep = value
             .get("sleep")
             .and_then(|slot| slot.as_array())
             .filter(|slot| slot.len() == 4)
-            .ok_or_else(|| "rascunho: sleep precisa de quatro valores".to_string())?;
+            .ok_or_else(|| t!("localschemas.draft.sleep_needs_four").into_owned())?;
         let sleep_value: Vec<u16> = sleep
             .iter()
             .map(|entry| {
                 entry
                     .as_u64()
                     .and_then(|number| u16::try_from(number).ok())
-                    .ok_or_else(|| "rascunho: sleep fora de u16".to_string())
+                    .ok_or_else(|| t!("localschemas.draft.sleep_out_of_u16").into_owned())
             })
             .collect::<Result<_, _>>()?;
         let kboption = value
             .get("kboption")
             .and_then(|slot| slot.as_array())
             .filter(|slot| slot.len() == 5)
-            .ok_or_else(|| "rascunho: kboption precisa de cinco campos".to_string())?;
+            .ok_or_else(|| t!("localschemas.draft.kboption_needs_five").into_owned())?;
         let system = os_from_index(
             kboption[0]
                 .as_u64()
-                .ok_or_else(|| "rascunho: SO inválido".to_string())? as u8,
+                .ok_or_else(|| t!("localschemas.draft.os_invalid").into_owned())? as u8,
         )
-        .ok_or_else(|| "rascunho: SO fora da tabela".to_string())?;
+        .ok_or_else(|| t!("localschemas.draft.os_out_of_table").into_owned())?;
         Ok(SchemaDraft {
             profile,
             debounce,
@@ -144,7 +149,7 @@ fn u8_field(value: &serde_json::Value, field: &str) -> Result<u8, String> {
         .get(field)
         .and_then(|slot| slot.as_u64())
         .and_then(|number| u8::try_from(number).ok())
-        .ok_or_else(|| format!("rascunho: campo {field} ausente ou fora de u8"))
+        .ok_or_else(|| t!("localschemas.draft.field_missing", field = field).into_owned())
 }
 
 fn os_index(os: Os) -> u8 {
@@ -179,13 +184,18 @@ pub struct NamedSchema {
 pub fn name_error(name: &str) -> Option<String> {
     let name = name.trim();
     if name.is_empty() {
-        return Some("o nome não pode ficar vazio".to_string());
+        return Some(t!("localschemas.name.empty").into_owned());
     }
     let length = name.chars().count();
     if length > NAME_LIMIT {
-        return Some(format!(
-            "o nome tem {length} caracteres; o limite é {NAME_LIMIT}"
-        ));
+        return Some(
+            t!(
+                "localschemas.name.too_long",
+                length = length,
+                limit = NAME_LIMIT
+            )
+            .into_owned(),
+        );
     }
     None
 }
@@ -222,16 +232,29 @@ impl SchemaStore {
         if !path.exists() {
             return Ok(Self::empty(path));
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|error| format!("não consigo ler {}: {error}", path.display()))?;
-        let root: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|error| format!("{} não é JSON válido: {error}", path.display()))?;
+        let text = fs::read_to_string(&path).map_err(|error| {
+            t!(
+                "localstore.error.read_failed",
+                path = path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
+        let root: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+            t!(
+                "localschemas.store.invalid_json",
+                path = path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         let mut store = Self::empty(path);
         let Some(list) = root.get("schemas").and_then(|slot| slot.as_array()) else {
-            return Err(format!(
-                "{} não tem a lista de esquemas; nada foi descartado nem sobrescrito",
-                store.path.display()
-            ));
+            return Err(t!(
+                "localschemas.store.missing_list",
+                path = store.path.display().to_string()
+            )
+            .into_owned());
         };
         for entry in list {
             let name = entry
@@ -285,15 +308,33 @@ impl SchemaStore {
         let text = serde_json::to_string_pretty(&json).map_err(|error| error.to_string())?;
         if let Some(parent) = self.path.parent() {
             if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent)
-                    .map_err(|error| format!("não consigo criar {}: {error}", parent.display()))?;
+                fs::create_dir_all(parent).map_err(|error| {
+                t!(
+                    "localstore.error.create_failed",
+                    path = parent.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?;
             }
         }
         let temporary = self.path.with_extension("json.tmp");
-        fs::write(&temporary, text)
-            .map_err(|error| format!("não consigo gravar {}: {error}", temporary.display()))?;
-        fs::rename(&temporary, &self.path)
-            .map_err(|error| format!("não consigo renomear para {}: {error}", self.path.display()))?;
+        fs::write(&temporary, text).map_err(|error| {
+            t!(
+                "localschemas.store.write_failed",
+                path = temporary.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
+        fs::rename(&temporary, &self.path).map_err(|error| {
+            t!(
+                "localschemas.store.rename_failed",
+                path = self.path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         self.dirty = false;
         Ok(())
     }
@@ -338,7 +379,7 @@ impl SchemaStore {
             .schemas
             .iter_mut()
             .find(|schema| schema.id == id)
-            .ok_or_else(|| format!("esquema {id} não existe"))?;
+            .ok_or_else(|| t!("localschemas.store.missing_schema", id = id).into_owned())?;
         if schema.name != name {
             schema.name = name.to_string();
             self.dirty = true;
@@ -351,7 +392,7 @@ impl SchemaStore {
             .schemas
             .iter_mut()
             .find(|schema| schema.id == id)
-            .ok_or_else(|| format!("esquema {id} não existe"))?;
+            .ok_or_else(|| t!("localschemas.store.missing_schema", id = id).into_owned())?;
         if schema.description != description {
             schema.description = description.to_string();
             self.dirty = true;
@@ -384,7 +425,7 @@ impl SchemaStore {
             .schemas
             .iter_mut()
             .find(|schema| schema.id == id)
-            .ok_or_else(|| format!("esquema {id} não existe"))?;
+            .ok_or_else(|| t!("localschemas.store.missing_schema", id = id).into_owned())?;
         if schema.draft != draft {
             schema.draft = draft;
             self.dirty = true;
@@ -433,6 +474,7 @@ mod tests {
 
     #[test]
     fn the_name_limit_is_twenty_characters_and_counts_chars_not_bytes() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert!(name_error("Esquema").is_none());
         assert!(name_error(&"a".repeat(20)).is_none());
         let error = name_error(&"a".repeat(21)).unwrap();

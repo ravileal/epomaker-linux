@@ -9,6 +9,8 @@
 
 use royuan_codec::keymap::{KeySlot, LAYER_BYTES, SLOTS_PER_LAYER};
 
+use rust_i18n::t;
+
 use crate::{layout, usage};
 
 /// One key of the side-by-side grid.
@@ -16,7 +18,7 @@ use crate::{layout, usage};
 pub struct FnCell {
     pub slot: u8,
     /// Key name on a stock board (`A`, `Space`, `F1`…).
-    pub key: &'static str,
+    pub key: String,
     /// Base-layer label.
     pub base: String,
     /// Fn-layer label; `None` when no Fn image was read.
@@ -31,7 +33,7 @@ impl FnCell {
     pub fn func_text(&self) -> String {
         match &self.func {
             Some(text) => text.clone(),
-            None => "não lido".to_string(),
+            None => t!("common.not_read").into_owned(),
         }
     }
 }
@@ -39,10 +41,12 @@ impl FnCell {
 /// Decode a 512-byte Fn image into 128 slots, refusing a wrong length.
 pub fn decode_image(bytes: &[u8]) -> Result<Vec<KeySlot>, String> {
     if bytes.len() != LAYER_BYTES {
-        return Err(format!(
-            "a imagem Fn tem {} bytes; uma camada tem {LAYER_BYTES} (8 páginas de 64)",
-            bytes.len()
-        ));
+        return Err(t!(
+            "fnpage.error.image_size",
+            count = bytes.len(),
+            layer_bytes = LAYER_BYTES
+        )
+        .into_owned());
     }
     Ok(bytes
         .chunks_exact(4)
@@ -58,7 +62,7 @@ pub fn func_label(slot: KeySlot) -> String {
     }
 }
 
-fn cell(slot: u8, key: &'static str, base: &[KeySlot], func: Option<&[KeySlot]>) -> FnCell {
+fn cell(slot: u8, key: &str, base: &[KeySlot], func: Option<&[KeySlot]>) -> FnCell {
     let base_slot = base
         .get(slot as usize)
         .copied()
@@ -72,7 +76,7 @@ fn cell(slot: u8, key: &'static str, base: &[KeySlot], func: Option<&[KeySlot]>)
     );
     FnCell {
         slot,
-        key,
+        key: key.to_string(),
         base: usage::slot_label(base_slot),
         func: func_slot.map(func_label),
         changed,
@@ -93,9 +97,9 @@ pub fn extras(base: &[KeySlot], func: Option<&[KeySlot]>) -> Vec<FnCell> {
         .iter()
         .map(|slot| {
             let name = layout::key_for_slot(*slot)
-                .map(|geo| geo.name)
-                .unwrap_or("fora do bloco");
-            cell(*slot, name, base, func)
+                .map(|geo| geo.name.to_string())
+                .unwrap_or_else(|| t!("fnpage.key.outside_block").into_owned());
+            cell(*slot, &name, base, func)
         })
         .collect()
 }
@@ -132,6 +136,7 @@ mod tests {
 
     #[test]
     fn the_fn_image_is_128_four_byte_slots_and_a_short_one_is_refused() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         assert_eq!(decode_image(&[0u8; 512]).unwrap().len(), SLOTS_PER_LAYER);
         let error = decode_image(&[0u8; 511]).unwrap_err();
         assert!(error.contains("512"), "{error}");

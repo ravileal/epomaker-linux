@@ -12,6 +12,8 @@
 
 use royuan_codec::read::SleepTime;
 
+use rust_i18n::t;
+
 use crate::theme::Theme;
 
 /// Everything the screen shows, assembled by the shell.
@@ -42,25 +44,29 @@ impl WakeupView {
 pub fn timers_line(sleep: &SleepTime) -> String {
     let part = |label: &str, seconds: u16| {
         if seconds == 0 {
-            format!("{label}: nunca")
+            t!("wakeup.timers.never_line", label = label).into_owned()
         } else {
-            format!("{label}: {seconds} s ({} min)", seconds / 60)
+            t!(
+                "wakeup.timers.value_line",
+                label = label,
+                seconds = seconds,
+                minutes = seconds / 60
+            )
+            .into_owned()
         }
     };
     [
         part("BT", sleep.time_bt),
         part("2.4G", sleep.time_24),
-        part("repouso BT", sleep.deep_bt),
-        part("repouso 2.4G", sleep.deep_24),
+        part(&t!("wakeup.label.rest_bt").into_owned(), sleep.deep_bt),
+        part(&t!("wakeup.label.rest_24g").into_owned(), sleep.deep_24),
     ]
     .join(" · ")
 }
 
 /// The wake path this transport actually offers.
-pub fn wake_instruction() -> &'static str {
-    "o firmware acorda com uma tecla pressionada ou com o mouse em movimento; não há \
-     comando de wake no canal de configuração HID, então esta tela não envia frame \
-     nenhum — o gesto é físico"
+pub fn wake_instruction() -> String {
+    t!("wakeup.instruction").into_owned()
 }
 
 /// What the screen says about the last quiet period.
@@ -68,13 +74,8 @@ pub fn quiet_line(view: &WakeupView) -> String {
     match view.asleep_prompt {
         Some(ref prompt) => prompt.clone(),
         None => match view.since_last_answer_s {
-            Some(seconds) => format!(
-                "a última página respondida foi há {seconds} s; o pedido de wake só \
-                 aparece quando todas as páginas voltam como eco depois do timer"
-            ),
-            None => "nenhuma página respondida nesta sessão: ainda não há como \
-                     distinguir sono de placa ausente"
-                .to_string(),
+            Some(seconds) => t!("wakeup.quiet.since_line", seconds = seconds).into_owned(),
+            None => t!("wakeup.quiet.none_line").into_owned(),
         },
     }
 }
@@ -87,7 +88,7 @@ pub fn window(ctx: &egui::Context, theme: &Theme, open: &mut bool, view: &Wakeup
     let p = theme.palette;
     let mut showing = true;
     let mut close_clicked = false;
-    egui::Window::new("Wakeup")
+    egui::Window::new(t!("wakeup.window_title").into_owned())
         .open(&mut showing)
         .collapsible(false)
         .resizable(false)
@@ -95,20 +96,22 @@ pub fn window(ctx: &egui::Context, theme: &Theme, open: &mut bool, view: &Wakeup
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .show(ctx, |ui| {
             ui.label(
-                egui::RichText::new("Tela de wakeup")
+                egui::RichText::new(t!("wakeup.heading").into_owned())
                     .size(theme.type_scale.heading)
                     .color(p.text),
             );
             ui.label(
                 egui::RichText::new(match &view.board {
-                    Some(board) => format!("placa: {board}"),
-                    None => "nenhuma placa selecionada".to_string(),
+                    Some(board) => t!("wakeup.board_line", board = board).into_owned(),
+                    None => t!("common.no_board_selected").into_owned(),
                 })
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
             );
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("temporizadores de sono").strong());
+            ui.label(
+                egui::RichText::new(t!("wakeup.sleep_timers_heading").into_owned()).strong(),
+            );
             ui.label(
                 egui::RichText::new(timers_line(&view.sleep))
                     .monospace()
@@ -116,7 +119,7 @@ pub fn window(ctx: &egui::Context, theme: &Theme, open: &mut bool, view: &Wakeup
                     .color(p.text_muted),
             );
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("como acordar").strong());
+            ui.label(egui::RichText::new(t!("wakeup.how_to_wake_heading").into_owned()).strong());
             ui.label(
                 egui::RichText::new(wake_instruction())
                     .size(theme.type_scale.small)
@@ -131,7 +134,7 @@ pub fn window(ctx: &egui::Context, theme: &Theme, open: &mut bool, view: &Wakeup
             };
             ui.label(egui::RichText::new(line).size(theme.type_scale.small).color(tone));
             ui.add_space(6.0);
-            if ui.button("Fechar").clicked() {
+            if ui.button(t!("overlay.close").into_owned()).clicked() {
                 close_clicked = true;
             }
         });
@@ -157,6 +160,7 @@ mod tests {
 
     #[test]
     fn the_timers_line_reads_seconds_and_minutes_without_converting_storage() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let line = timers_line(&sleep());
         assert!(line.contains("BT: 600 s (10 min)"), "{line}");
         assert!(line.contains("2.4G: 300 s (5 min)"), "{line}");
@@ -174,6 +178,7 @@ mod tests {
 
     #[test]
     fn the_quiet_line_follows_the_sleep_probe() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut view = WakeupView::new(sleep(), Some("HE65".to_string()));
         assert!(quiet_line(&view).contains("nenhuma página respondida"));
         view.since_last_answer_s = Some(42);

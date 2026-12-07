@@ -2,6 +2,8 @@
 //! picker it drives.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -40,30 +42,32 @@ impl FnScheme {
         let name = value
             .get("name")
             .and_then(|slot| slot.as_str())
-            .ok_or_else(|| "esquema Fn: nome ausente".to_string())?;
+            .ok_or_else(|| t!("fn.error.missing_name").into_owned())?;
         if let Some(error) = crate::localschemas::name_error(name) {
-            return Err(format!("esquema Fn: {error}"));
+            return Err(t!("fn.error.name_refused", error = error).into_owned());
         }
         let profile = value
             .get("profile")
             .and_then(|slot| slot.as_u64())
             .and_then(|number| u8::try_from(number).ok())
-            .ok_or_else(|| "esquema Fn: perfil ausente".to_string())?;
+            .ok_or_else(|| t!("fn.error.missing_profile").into_owned())?;
         let os = match value.get("os").and_then(|slot| slot.as_str()) {
             Some("win") => Os::Win,
             Some("mac") => Os::Mac,
-            _ => return Err("esquema Fn: SO fora de win/mac".to_string()),
+            _ => return Err(t!("fn.error.os_out_of_table").into_owned()),
         };
         let text = value
             .get("image")
             .and_then(|slot| slot.as_str())
-            .ok_or_else(|| "esquema Fn: imagem ausente".to_string())?;
+            .ok_or_else(|| t!("fn.error.missing_image").into_owned())?;
         let image = unhex(text)?;
         if image.len() != FN_IMAGE_BYTES {
-            return Err(format!(
-                "esquema Fn: imagem com {} bytes; uma camada tem {FN_IMAGE_BYTES}",
-                image.len()
-            ));
+            return Err(t!(
+                "fn.error.image_size",
+                count = image.len(),
+                layer_bytes = FN_IMAGE_BYTES
+            )
+            .into_owned());
         }
         Ok(Self {
             name: name.to_string(),
@@ -80,7 +84,7 @@ fn hex(bytes: &[u8]) -> String {
 
 fn unhex(text: &str) -> Result<Vec<u8>, String> {
     if text.len() % 2 != 0 {
-        return Err("esquema Fn: hex com número ímpar de dígitos".to_string());
+        return Err(t!("fn.error.hex_odd_digits").into_owned());
     }
     let mut out = Vec::with_capacity(text.len() / 2);
     let chars: Vec<char> = text.chars().collect();
@@ -88,7 +92,7 @@ fn unhex(text: &str) -> Result<Vec<u8>, String> {
         let text: String = pair.iter().collect();
         out.push(
             u8::from_str_radix(&text, 16)
-                .map_err(|_| format!("esquema Fn: hex inválido em \"{text}\""))?,
+                .map_err(|_| t!("fn.error.hex_invalid", text = text).into_owned())?,
         );
     }
     Ok(out)
@@ -122,13 +126,25 @@ impl FnSchemeStore {
         if !path.is_file() {
             return Ok(Self::empty(path));
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|error| format!("esquemas Fn: {} não abriu: {error}", path.display()))?;
-        let value: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|error| format!("esquemas Fn: {} não é JSON: {error}", path.display()))?;
+        let text = fs::read_to_string(&path).map_err(|error| {
+            t!(
+                "fn.store.open_failed",
+                path = path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+            t!(
+                "fn.store.not_json",
+                path = path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
         let entries = value
             .as_array()
-            .ok_or_else(|| "esquemas Fn: a raiz precisa ser uma lista".to_string())?;
+            .ok_or_else(|| t!("fn.store.root_not_list").into_owned())?;
         let mut schemes = Vec::with_capacity(entries.len());
         for entry in entries {
             schemes.push(FnScheme::from_json(entry)?);
@@ -160,20 +176,18 @@ impl FnSchemeStore {
         view: &FnLayerView,
     ) -> Result<usize, String> {
         if view.fixture {
-            return Err(
-                "a imagem na tela é um fixture local; salvar como configuração da placa \
-                 exigiria uma leitura 0x90 desta sessão"
-                    .to_string(),
-            );
+            return Err(t!("fn.save.fixture_refused").into_owned());
         }
         if let Some(error) = crate::localschemas::name_error(name) {
             return Err(error);
         }
         if view.image.len() != FN_IMAGE_BYTES {
-            return Err(format!(
-                "esquema Fn: imagem com {} bytes; uma camada tem {FN_IMAGE_BYTES}",
-                view.image.len()
-            ));
+            return Err(t!(
+                "fn.error.image_size",
+                count = view.image.len(),
+                layer_bytes = FN_IMAGE_BYTES
+            )
+            .into_owned());
         }
         if let Some(existing) = self.schemes.iter_mut().find(|scheme| scheme.name == name) {
             existing.profile = view.profile;
@@ -207,21 +221,40 @@ impl FnSchemeStore {
 
     pub fn save(&mut self) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("esquemas Fn: {} não criou: {error}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|error| {
+                t!(
+                    "fn.store.create_failed",
+                    path = parent.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?;
         }
         let list: Vec<serde_json::Value> = self.schemes.iter().map(FnScheme::to_json).collect();
-        let text = serde_json::to_string_pretty(&list)
-            .map_err(|error| format!("esquemas Fn: JSON falhou: {error}"))?;
-        let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, text)
-            .map_err(|error| format!("esquemas Fn: {} não gravou: {error}", tmp.display()))?;
-        fs::rename(&tmp, &self.path).map_err(|error| {
-            format!(
-                "esquemas Fn: {} não substituiu {}: {error}",
-                tmp.display(),
-                self.path.display()
+        let text = serde_json::to_string_pretty(&list).map_err(|error| {
+            t!(
+                "fn.store.serialize_failed",
+                error = error.to_string()
             )
+            .into_owned()
+        })?;
+        let tmp = self.path.with_extension("json.tmp");
+        fs::write(&tmp, text).map_err(|error| {
+            t!(
+                "fn.store.write_failed",
+                path = tmp.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
+        fs::rename(&tmp, &self.path).map_err(|error| {
+            t!(
+                "fn.store.rename_failed",
+                tmp = tmp.display().to_string(),
+                path = self.path.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
         })?;
         self.dirty = false;
         Ok(())
@@ -281,42 +314,37 @@ impl Default for FnPage {
 impl GuiApp {
     pub(crate) fn read_fn(&mut self) {
         let Some(board) = self.board() else {
-            self.note(false, "nenhuma placa selecionada");
+            self.note(false, t!("fn.read.no_board_note").into_owned());
             return;
         };
         if self.is_demo() {
             self.pages.fn_page.fn_attempted = true;
             self.pages.fn_page.fn_reason = Some(if self.debug {
-                "modo captura real: nenhum HID aberto, então 0x90 não foi enviado; a grade \
-                 mostra a base com a coluna Fn marcada \"não lido\""
-                    .to_string()
+                t!("fn.read.demo_reason_debug").into_owned()
             } else {
-                "nenhuma placa conectada, então a camada Fn não foi lida; a grade mostra \
-                 a base com a coluna Fn marcada \"não lido\""
-                    .to_string()
+                t!("fn.read.demo_reason_clean").into_owned()
             });
             self.note(
                 false,
                 if self.debug {
-                    "0x90 não foi enviado: modo captura real"
+                    t!("fn.read.demo_note_debug").into_owned()
                 } else {
-                    "a camada Fn não foi lida: nenhuma placa conectada"
+                    t!("fn.read.demo_note_clean").into_owned()
                 },
             );
             return;
         }
         if !board.supports_slot_write() {
             self.pages.fn_page.fn_attempted = true;
-            self.pages.fn_page.fn_reason = Some(
-                "esta placa não expõe a coleção 0xFFFF/2; o pedido 0x90 não tem por onde sair"
-                    .to_string(),
-            );
-            self.note(false, "leitura Fn recusada: sem coleção de configuração");
+            self.pages.fn_page.fn_reason =
+                Some(t!("fn.read.unsupported_reason").into_owned());
+            self.note(false, t!("fn.read.unsupported_note").into_owned());
             return;
         }
         let Some(family) = board.family_key.and_then(royuan_family) else {
             self.pages.fn_page.fn_attempted = true;
-            self.pages.fn_page.fn_reason = Some("família sem leitura Fn nesta GUI".to_string());
+            self.pages.fn_page.fn_reason =
+                Some(t!("fn.read.no_family_reason").into_owned());
             return;
         };
         let profile = self.profile;
@@ -336,7 +364,7 @@ impl GuiApp {
                 Os::Win,
             )));
         });
-        if let Err(error) = self.start("lendo a camada Fn (0x90, 8 páginas)", rx) {
+        if let Err(error) = self.start(t!("fn.read.status").into_owned(), rx) {
             self.note(false, error);
         }
     }
@@ -350,16 +378,11 @@ impl GuiApp {
             if crate::macro_page::advanced_gate_card(
                 ui,
                 &theme,
-                "Camada Fn",
-                if debug {
-                    "GET_FN 0x90, oito páginas de 64 bytes: o pedido gen2 é \
-                     [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; um slot \
-                     zerado na Fn cai para a tecla da base e aparece como —. Leitura e grade \
-                     ficam atrás do switch \"avançado\" enquanto 0x90 não estiver provado nesta GUI."
+                &t!("fn.gate.title").into_owned(),
+                &if debug {
+                    t!("fn.gate.explanation_debug").into_owned()
                 } else {
-                    "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e uma tecla \
-                     vazia na Fn cai para a tecla da base e aparece como —. Leitura e grade ficam \
-                     atrás do switch \"avançado\"."
+                    t!("fn.gate.explanation_clean").into_owned()
                 },
             ) {
                 self.enable_advanced();
@@ -368,7 +391,7 @@ impl GuiApp {
         }
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("somente leitura")
+                RichText::new(t!("fn.read_only").into_owned())
                     .size(theme.type_scale.small)
                     .color(theme.palette.text_muted),
             );
@@ -376,12 +399,9 @@ impl GuiApp {
         ui.add_space(theme.spacing.sm);
         ui.label(
             RichText::new(if debug {
-                "GET_FN 0x90, oito páginas de 64 bytes: o pedido gen2 é \
-                 [0x90, os, perfil, 0xFF, página]. A grade põe a Fn ao lado da base; \
-                 um slot zerado na Fn cai para a tecla da base e aparece como —."
+                t!("fn.intro_debug").into_owned()
             } else {
-                "A camada Fn é lida do teclado; a grade põe a Fn ao lado da base, e uma tecla \
-                 vazia na Fn cai para a tecla da base e aparece como —."
+                t!("fn.intro_clean").into_owned()
             })
             .small()
             .color(p.text_muted),
@@ -406,23 +426,21 @@ impl GuiApp {
                 ui,
                 &theme,
                 can_read,
-                if debug {
-                    "Ler camada Fn (0x90)"
+                &if debug {
+                    t!("fn.read_button_debug").into_owned()
                 } else {
-                    "Ler camada Fn"
+                    t!("fn.read_button_clean").into_owned()
                 },
-                if self.is_demo() {
+                &if self.is_demo() {
                     if debug {
-                        "modo captura real: nenhum HID aberto, 0x90 não sai"
+                        t!("fn.read_disabled.demo_debug").into_owned()
                     } else {
-                        "modo demonstração: não há HID aberto para ler"
+                        t!("fn.read_disabled.demo_clean").into_owned()
                     }
+                } else if debug {
+                    t!("fn.read_disabled.needs_debug").into_owned()
                 } else {
-                    if debug {
-                        "precisa de avançado ligado e de uma placa gen2 com a coleção 0xFFFF/2"
-                    } else {
-                        "precisa de avançado ligado e de uma placa compatível"
-                    }
+                    t!("fn.read_disabled.needs_clean").into_owned()
                 },
             )
             .clicked()
@@ -432,11 +450,14 @@ impl GuiApp {
             if let Some(view) = &self.pages.fn_page.fn_layer {
                 if view.fixture {
                     if debug {
-                        widgets::pill(ui, &theme, "fixture local", PillTone::Warn);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("fn.fixture_pill").into_owned(),
+                            PillTone::Warn,
+                        );
                         ui.label(
-                            RichText::new(
-                                "8 páginas de exemplo; não é leitura desta placa, nada é escrito",
-                            )
+                            RichText::new(t!("fn.fixture_note").into_owned())
                             .size(theme.type_scale.small)
                             .color(theme.palette.text_muted),
                         );
@@ -444,14 +465,19 @@ impl GuiApp {
                 } else {
                     if debug {
                         ui.label(
-                            RichText::new(format!(
-                                "medido agora: {}/{} páginas responderam · {} em eco · perfil {} · os {:?}",
-                                view.pages.saturating_sub(view.echoed_pages),
-                                view.pages,
-                                view.echoed_pages,
-                                view.profile + 1,
-                                view.os
-                            ))
+                            RichText::new(
+                                t!(
+                                    "fn.measured_line",
+                                    responded = view
+                                        .pages
+                                        .saturating_sub(view.echoed_pages),
+                                    pages = view.pages,
+                                    echoed = view.echoed_pages,
+                                    profile = view.profile + 1,
+                                    os = format!("{:?}", view.os)
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(if view.echoed_pages == 0 { p.ok } else { p.warn }),
                         );
@@ -475,19 +501,23 @@ impl GuiApp {
         }
         ui.add_space(theme.spacing.sm);
         ui.label(
-            RichText::new("Esquemas Fn nomeados")
+            RichText::new(t!("fn.schemes_heading").into_owned())
                 .size(theme.type_scale.button)
                 .color(p.text)
                 .strong(),
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("nome").small().color(p.text_muted));
+            ui.label(
+                RichText::new(t!("macro.header.name").into_owned())
+                    .small()
+                    .color(p.text_muted),
+            );
             ui.add(
                 egui::TextEdit::singleline(&mut self.pages.fn_page.scheme_name)
                     .desired_width(180.0)
-                    .hint_text("até 20 caracteres"),
+                    .hint_text(t!("keyboard.scheme.name_hint").into_owned()),
             );
-            if ui.button("Novo e salvar esquema Fn").clicked() {
+            if ui.button(t!("fn.scheme.save_button").into_owned()).clicked() {
                 match self.pages.fn_page.fn_layer.clone() {
                     Some(view) => {
                         match self
@@ -499,11 +529,20 @@ impl GuiApp {
                             Ok(_) => match self.pages.fn_page.schemes.save() {
                                 Ok(()) => {
                                     self.pages.fn_page.scheme_error = None;
-                                    self.pages.fn_page.scheme_notice = Some(format!(
-                                        "\"{}\" salvo em {}",
-                                        self.pages.fn_page.scheme_name,
-                                        self.pages.fn_page.schemes.path().display()
-                                    ));
+                                    self.pages.fn_page.scheme_notice = Some(
+                                        t!(
+                                            "fn.scheme.saved_notice",
+                                            name = self.pages.fn_page.scheme_name.clone(),
+                                            path = self
+                                                .pages
+                                                .fn_page
+                                                .schemes
+                                                .path()
+                                                .display()
+                                                .to_string()
+                                        )
+                                        .into_owned(),
+                                    );
                                 }
                                 Err(error) => {
                                     self.pages.fn_page.scheme_error = Some(error.to_string())
@@ -515,11 +554,8 @@ impl GuiApp {
                         }
                     }
                     None => {
-                        self.pages.fn_page.scheme_error = Some(
-                            "nenhuma leitura 0x90 nesta sessão: um esquema Fn nomeado só \
-                             nasce de uma camada lida"
-                                .to_string(),
-                        )
+                        self.pages.fn_page.scheme_error =
+                            Some(t!("fn.scheme.no_read_error").into_owned())
                     }
                 }
             }
@@ -534,34 +570,34 @@ impl GuiApp {
         for (index, scheme) in schemes.iter().enumerate() {
             ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new(format!(
-                            "{} · perfil {} · {:?} · {}",
-                            scheme.name,
-                            scheme.profile + 1,
-                            scheme.os,
-                            if debug {
-                                crate::confirm::bytes_summary(&scheme.image)
-                            } else {
-                                format!("{} KB", (scheme.image.len() + 1023) / 1024)
-                            }
-                        ))
+                        RichText::new(
+                            t!(
+                                "fn.scheme.line",
+                                name = scheme.name.clone(),
+                                profile = scheme.profile + 1,
+                                os = format!("{:?}", scheme.os),
+                                detail = if debug {
+                                    crate::confirm::bytes_summary(&scheme.image)
+                                } else {
+                                    format!("{} KB", (scheme.image.len() + 1023) / 1024)
+                                }
+                            )
+                            .into_owned(),
+                        )
                         .small()
                         .color(p.text),
                     );
-                if ui.small_button("apagar").clicked() {
+                if ui.small_button(t!("keyboard.scheme.delete").into_owned()).clicked() {
                     self.pages.fn_page.schemes.remove(index);
                 }
             });
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Abrir tela de Wakeup").clicked() {
+            if ui.button(t!("fn.open_wakeup_button").into_owned()).clicked() {
                 self.pages.fn_page.wakeup_requested = true;
             }
             ui.label(
-                RichText::new(
-                    "os temporizadores de sono e o gesto físico de acordar ficam numa \
-                     tela dedicada",
-                )
+                RichText::new(t!("fn.wakeup_note").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
@@ -572,10 +608,7 @@ impl GuiApp {
             if debug {
                 if self.is_demo() {
                     ui.label(
-                        RichText::new(
-                            "motivo medido: modo captura real — nenhum HID aberto, então o pedido \
-                             0x90 nunca saiu; os valores da coluna Fn não existem nesta sessão",
-                        )
+                        RichText::new(t!("fn.empty.demo_measured_reason").into_owned())
                         .small()
                         .color(p.text_muted),
                     );
@@ -583,7 +616,9 @@ impl GuiApp {
                 match &self.pages.fn_page.fn_reason {
                     Some(reason) => {
                         ui.label(
-                            RichText::new(format!("por que não há grade Fn: {reason}"))
+                            RichText::new(
+                                t!("fn.empty.why_no_grid", reason = reason).into_owned(),
+                            )
                                 .small()
                                 .color(p.text_muted),
                         );
@@ -591,9 +626,9 @@ impl GuiApp {
                     None => {
                         ui.label(
                             RichText::new(if crate::debug::enabled() {
-                                "nenhuma leitura de 0x90 nesta sessão"
+                                t!("fn.empty.none_debug").into_owned()
                             } else {
-                                "nenhuma camada Fn lida nesta sessão"
+                                t!("fn.empty.none_clean").into_owned()
                             })
                             .small()
                             .color(p.text_muted),
@@ -601,20 +636,13 @@ impl GuiApp {
                     }
                 }
                 ui.label(
-                    RichText::new(
-                        "medido em bancada, fora desta sessão: 90 00 00 ff 00 00 00 70 respondeu \
-                         com 00 00 00 00 0a 02 00 00 …, e as páginas 6 e 7 vieram zeradas \
-                         (royuan-codec fn_layer). Não é leitura desta janela e não preenche a grade.",
-                    )
+                    RichText::new(t!("fn.empty.bench_note").into_owned())
                     .small()
                     .color(p.text_muted),
                 );
             } else {
                 ui.label(
-                    RichText::new(
-                        "Nenhuma camada Fn lida nesta sessão: conecte o teclado e use \"Ler \
-                         camada Fn\" para preencher a coluna.",
-                    )
+                    RichText::new(t!("fn.empty.clean").into_owned())
                     .small()
                     .color(p.text_muted),
                 );
@@ -641,20 +669,22 @@ impl GuiApp {
         ui.horizontal(|ui| {
             if debug {
                 ui.label(
-                    RichText::new(format!(
-                        "{} teclas desenhadas · {} com valor Fn diferente da base · \
-                         {} posição(ões) fora do bloco de layout 65%",
-                        cells.len() + extras.len(),
-                        changed,
-                        fnpage::unbound_slots()
-                    ))
+                    RichText::new(
+                        t!(
+                            "fn.grid.stats_line",
+                            drawn = cells.len() + extras.len(),
+                            changed = changed,
+                            unbound = fnpage::unbound_slots()
+                        )
+                        .into_owned(),
+                    )
                     .small()
                     .color(p.text_muted),
                 );
             }
             if !read && debug {
                 ui.label(
-                    RichText::new("coluna Fn marcada \"não lido\" de propósito")
+                    RichText::new(t!("fn.grid.not_read_purpose_note").into_owned())
                         .small()
                         .color(p.warn),
                 );
@@ -667,7 +697,7 @@ impl GuiApp {
             self.keyboard(ui, func_slots.as_deref(), 980.0);
             ui.add_space(theme.spacing.sm);
         }
-        egui::CollapsingHeader::new("grade lado a lado (tecla · base · Fn · posição)")
+        egui::CollapsingHeader::new(t!("fn.grid.header").into_owned())
             .default_open(true)
             .show(ui, |ui| {
                 egui::Grid::new("fn-grade")
@@ -675,12 +705,17 @@ impl GuiApp {
                     .striped(true)
                     .spacing([18.0, 3.0])
                     .show(ui, |ui| {
-                        for header in ["tecla", "base", "Fn", "posição"] {
+                        for header in [
+                            t!("magnetic.table.key").into_owned(),
+                            t!("magnetic.confirm.row_base").into_owned(),
+                            "Fn".to_string(),
+                            t!("fn.grid.position_header").into_owned(),
+                        ] {
                             ui.label(RichText::new(header).small().color(p.text_muted));
                         }
                         ui.end_row();
                         for cell in cells.iter().chain(extras.iter()) {
-                            ui.label(RichText::new(cell.key).small());
+                            ui.label(RichText::new(cell.key.as_str()).small());
                             ui.label(RichText::new(&cell.base).small().color(p.text_muted));
                             let color = match (&cell.func, cell.changed) {
                                 (None, _) => p.text_muted,

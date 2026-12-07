@@ -1,17 +1,17 @@
 //! The Backup screen: capture, preview and restore by region.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 
 /// The restore warning never disappears: the switch changes what the operator
 /// can do, never whether the path is unverified.
-pub(crate) fn restore_warning_text(advanced: bool) -> &'static str {
+pub(crate) fn restore_warning_text(advanced: bool) -> String {
     if advanced {
-        "restaurar reescreve regiões inteiras; este caminho não foi verificado em \
-         hardware. O switch está ligado, mas a escrita continua não medida."
+        t!("backup.warning.advanced").into_owned()
     } else {
-        "restaurar reescreve regiões inteiras, caminho não verificado em hardware. \
-         Ligue \"avançado\" para liberar."
+        t!("backup.warning.clean").into_owned()
     }
 }
 
@@ -52,9 +52,9 @@ impl GuiApp {
                 crate::notice::Domain::Backup,
                 crate::notice::NoticeCode::Unsupported,
                 if self.debug {
-                    "modo captura real não tem HID para ler o backup"
+                    t!("backup.refused.demo_debug").into_owned()
                 } else {
-                    "nenhuma placa conectada nesta sessão: não há de onde ler o backup"
+                    t!("backup.refused.demo_clean").into_owned()
                 },
             ));
             return;
@@ -63,7 +63,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::refused(
                 crate::notice::Domain::Backup,
                 crate::notice::NoticeCode::Unsupported,
-                "família sem backend de regiões nesta placa",
+                t!("backup.refused.no_backend_board").into_owned(),
             ));
             return;
         };
@@ -84,7 +84,7 @@ impl GuiApp {
             let result = session::backup(vid, pid, family_key, &model, &out);
             let _ = tx.send(Msg::BackedUp(result));
         });
-        if let Err(error) = self.start("capturando regiões", rx) {
+        if let Err(error) = self.start(t!("backup.status.capturing").into_owned(), rx) {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Backup,
                 error,
@@ -101,7 +101,7 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Previewed(session::preview_restore(&path)));
         });
-        if let Err(error) = self.start("lendo o arquivo de backup", rx) {
+        if let Err(error) = self.start(t!("backup.status.reading_file").into_owned(), rx) {
             self.publish(crate::notice::Notice::file_failed(
                 crate::notice::Domain::Backup,
                 error,
@@ -127,7 +127,7 @@ impl GuiApp {
             self.publish(crate::notice::Notice::refused(
                 crate::notice::Domain::Backup,
                 crate::notice::NoticeCode::Unsupported,
-                "família sem backend de regiões",
+                t!("backup.refused.no_backend").into_owned(),
             ));
             return;
         };
@@ -146,7 +146,7 @@ impl GuiApp {
             };
             let _ = tx.send(Msg::Restored(result));
         });
-        if let Err(error) = self.start("replicando o backup", rx) {
+        if let Err(error) = self.start(t!("backup.status.restoring").into_owned(), rx) {
             self.publish(crate::notice::Notice::file_failed(
                 crate::notice::Domain::Backup,
                 error,
@@ -161,11 +161,9 @@ impl GuiApp {
         let mut open_local = false;
         ui.label(
             RichText::new(if debug {
-                "API de regiões (schema 2): captura identity, keymap_layers, lighting, macros, \
-                 per_key_lighting e settings; o que a placa recusa entra no arquivo com o motivo."
+                t!("backup.intro_debug").into_owned()
             } else {
-                "Guarda a configuração do teclado num arquivo: o que a placa recusa ler entra \
-                 no backup com o motivo."
+                t!("backup.intro_clean").into_owned()
             })
             .small()
             .color(p.text_muted),
@@ -176,13 +174,11 @@ impl GuiApp {
         // nomeados — dois formatos, dois botões, um atalho entre eles.
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(
-                    "os esquemas nomeados e a exportação ficam em Configurações locais",
-                )
+                RichText::new(t!("backup.local_note").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
-            if ui.small_button("Abrir Configurações locais").clicked() {
+            if ui.small_button(t!("backup.open_local_button").into_owned()).clicked() {
                 open_local = true;
             }
         });
@@ -191,11 +187,11 @@ impl GuiApp {
         // O motivo fica ao lado do botão desabilitado, não só no tooltip: um
         // botão cinza sem explicação é a divergência que o original não tem.
         let backup_block = if demo {
-            Some("modo demonstração: não há HID aberto para ler as regiões")
+            Some(t!("backup.block.demo").into_owned())
         } else if self.selection.is_none() {
-            Some("nenhuma placa selecionada")
+            Some(t!("common.no_board_selected").into_owned())
         } else if self.job.is_some() {
-            Some("espere o trabalho atual terminar")
+            Some(t!("magnetic.gate.busy").into_owned())
         } else {
             None
         };
@@ -203,19 +199,19 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Backup",
-            Some("lê as regiões da placa e grava um arquivo local"),
+            &t!("backup.card.title").into_owned(),
+            Some(&t!("backup.card.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("arquivo:")
+                        RichText::new(t!("backup.file_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.backup.backup_path)
                             .hint_text(
-                                egui::RichText::new("ex.: caminho do .json ou .epbak")
+                                egui::RichText::new(t!("backup.file_hint").into_owned())
                                     .italics()
                                     .color(p.text_faint),
                             )
@@ -226,11 +222,8 @@ impl GuiApp {
                 ui.horizontal(|ui| {
                     let can = backup_block.is_none();
                     if ui
-                        .add_enabled(can, egui::Button::new("Fazer backup"))
-                        .on_hover_text(
-                            "Salvar configuração: lê as regiões e grava o arquivo de backup no \
-                             disco.",
-                        )
+                        .add_enabled(can, egui::Button::new(t!("backup.make_button").into_owned()))
+                        .on_hover_text(t!("backup.make_hover").into_owned())
                         .clicked()
                     {
                         self.start_backup();
@@ -255,18 +248,14 @@ impl GuiApp {
                     ui.add_space(theme.spacing.sm);
                     ui.add(
                         egui::Label::new(
-                            RichText::new(
-                                "Nenhum backup nesta sessão. Continue em Configurações \
-                                 locais: lá ficam o diretório, os arquivos já gravados e a \
-                                 exportação em cópia nova.",
-                            )
+                            RichText::new(t!("backup.empty_state").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         )
                         .wrap(),
                     );
                     ui.add_space(theme.spacing.sm);
-                    if ui.button("Abrir Configurações locais").clicked() {
+                    if ui.button(t!("backup.open_local_button").into_owned()).clicked() {
                         open_local = true;
                     }
                 }
@@ -274,15 +263,25 @@ impl GuiApp {
                 if let Some(backup) = &self.pages.backup.backup {
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new(format!("gravado em {}", backup.path.display())).monospace(),
+                        RichText::new(
+                            t!(
+                                "backup.written_line",
+                                path = backup.path.display().to_string()
+                            )
+                            .into_owned(),
+                        )
+                        .monospace(),
                     );
                     ui.label(
-                        RichText::new(format!(
-                            "{} · {} de {} regiões suportadas",
-                            backup.family,
-                            backup.supported,
-                            backup.total()
-                        ))
+                        RichText::new(
+                            t!(
+                                "backup.summary_line",
+                                family = backup.family.clone(),
+                                supported = backup.supported,
+                                total = backup.total()
+                            )
+                            .into_owned(),
+                        )
                         .small()
                         .color(p.text_muted),
                     );
@@ -311,19 +310,19 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Restaurar",
-            Some("lê um backup do disco e mostra o plano antes de tocar a placa"),
+            &t!("backup.restore_card.title").into_owned(),
+            Some(&t!("backup.restore_card.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("arquivo:")
+                        RichText::new(t!("backup.file_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.pages.backup.restore_path)
                             .hint_text(
-                                egui::RichText::new("ex.: caminho do .json ou .epbak")
+                                egui::RichText::new(t!("backup.file_hint").into_owned())
                                     .italics()
                                     .color(p.text_faint),
                             )
@@ -332,15 +331,18 @@ impl GuiApp {
                 });
                 ui.add_space(theme.spacing.sm);
                 let preview_block = if self.pages.backup.restore_path.trim().is_empty() {
-                    Some("informe o caminho de um backup para ler o plano")
+                    Some(t!("backup.preview_block.no_path").into_owned())
                 } else if self.job.is_some() {
-                    Some("espere o trabalho atual terminar")
+                    Some(t!("magnetic.gate.busy").into_owned())
                 } else {
                     None
                 };
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(preview_block.is_none(), egui::Button::new("Ler plano"))
+                        .add_enabled(
+                            preview_block.is_none(),
+                            egui::Button::new(t!("backup.read_plan_button").into_owned()),
+                        )
                         .clicked()
                     {
                         self.start_preview();
@@ -359,12 +361,25 @@ impl GuiApp {
                 if let Some(preview) = &self.pages.backup.preview {
                     ui.add_space(6.0);
                     ui.label(
-                        RichText::new(format!("arquivo: {}", preview.path.display())).monospace(),
+                        RichText::new(
+                            t!(
+                                "backup.preview_file_line",
+                                path = preview.path.display().to_string()
+                            )
+                            .into_owned(),
+                        )
+                        .monospace(),
                     );
                     ui.label(
-                        RichText::new(format!("{} · {} · {}", preview.family, preview.model, {
-                            format!("{} região(ões)", preview.regions.len())
-                        }))
+                        RichText::new(
+                            t!(
+                                "backup.preview_line",
+                                family = preview.family.clone(),
+                                model = preview.model.clone(),
+                                regions = preview.regions.len()
+                            )
+                            .into_owned(),
+                        )
                         .small()
                         .color(p.text_muted),
                     );
@@ -386,10 +401,13 @@ impl GuiApp {
                         });
                     if let Some(frame_hex) = &preview.first_frame {
                         ui.label(
-                            RichText::new(format!(
-                                "primeira página do bloco de keymap ({} páginas):",
-                                preview.keymap_pages
-                            ))
+                            RichText::new(
+                                t!(
+                                    "backup.first_frame_line",
+                                    pages = preview.keymap_pages
+                                )
+                                .into_owned(),
+                            )
                             .small()
                             .color(p.text_muted),
                         );
@@ -403,25 +421,24 @@ impl GuiApp {
                             .color(p.warn),
                     );
                     let restore_block = if !self.advanced {
-                        Some("o switch \"avançado\" é o que libera a escrita na placa")
+                        Some(t!("backup.restore_block.advanced").into_owned())
                     } else if writable == 0 {
-                        Some("o arquivo não tem região que esta placa aceite escrever")
+                        Some(t!("backup.restore_block.no_writable").into_owned())
                     } else if self.is_demo() {
-                        Some("modo demonstração: a escrita só simula, não restaura")
+                        Some(t!("backup.restore_block.demo").into_owned())
                     } else if self.job.is_some() {
-                        Some("espere o trabalho atual terminar")
+                        Some(t!("magnetic.gate.busy").into_owned())
                     } else {
                         None
                     };
                     let clicked = ui
                         .add_enabled(
                             restore_block.is_none(),
-                            egui::Button::new(format!("Restaurar {writable} região(ões)…")),
+                            egui::Button::new(
+                                t!("backup.restore_button", count = writable).into_owned(),
+                            ),
                         )
-                        .on_hover_text(
-                            "Restaurar a placa: reescreve as regiões gravadas no arquivo e relê \
-                             cada uma para conferir.",
-                        )
+                        .on_hover_text(t!("backup.restore_hover").into_owned())
                         .clicked();
                     if let Some(reason) = restore_block {
                         ui.add(
@@ -447,7 +464,10 @@ impl GuiApp {
                 if let Some(report) = &self.pages.backup.restore_report {
                     ui.add_space(12.0);
                     ui.separator();
-                    ui.label(widgets::strong_body(&theme, "Resultado do restore"));
+                    ui.label(widgets::strong_body(
+                        &theme,
+                        &t!("backup.restore_result_heading").into_owned(),
+                    ));
                     ui.add_space(4.0);
                     egui::Grid::new("resultado-restore")
                         .num_columns(2)
@@ -577,6 +597,7 @@ mod layout_tests {
 
     #[test]
     fn the_page_has_cards_a_placeholder_and_the_demo_empty_state_cta() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;
         assert!(app.is_demo(), "o teste monta o estado vazio de demo");

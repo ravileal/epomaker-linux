@@ -13,6 +13,8 @@
 //! fornecedor o lê e nunca o interpreta.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 use royuan_codec::keymap::{self, LayerKind, SLOTS_PER_LAYER};
 use royuan_codec::wireless::{self, ConnectionFunction};
@@ -35,7 +37,7 @@ pub(crate) fn slot_bytes(function: ConnectionFunction) -> Result<[u8; 4], String
 /// depois de validar o canal (a mensagem cita a tabela `0x0E`).
 pub(crate) fn channel_switch_refusal(family: royuan_codec::Family, channel: u8) -> String {
     match wireless::encode_channel_switch(family, channel) {
-        Ok(_) => "o codec montou um frame de troca de canal (não deveria existir)".to_string(),
+        Ok(_) => t!("wireless.error.channel_switch_built").into_owned(),
         Err(error) => error.to_string(),
     }
 }
@@ -44,7 +46,7 @@ pub(crate) fn channel_switch_refusal(family: royuan_codec::Family, channel: u8) 
 /// medida do codec, sem opcode nenhum.
 pub(crate) fn true_8k_refusal(family: royuan_codec::Family) -> String {
     match wireless::encode_true_8k(family, true) {
-        Ok(_) => "o codec montou um frame de 8K (não deveria existir)".to_string(),
+        Ok(_) => t!("wireless.error.true_8k_built").into_owned(),
         Err(error) => error.to_string(),
     }
 }
@@ -57,10 +59,12 @@ pub(crate) fn slot_frame(
     value: [u8; 4],
 ) -> Result<[u8; epomaker_hid::REPORT_LEN], String> {
     if slot as usize >= SLOTS_PER_LAYER {
-        return Err(format!(
-            "tecla {slot} fora da camada (0..={}); nada a escrever",
-            SLOTS_PER_LAYER - 1
-        ));
+        return Err(t!(
+            "wireless.error.slot_out_of_layer",
+            slot = slot,
+            max = SLOTS_PER_LAYER - 1
+        )
+        .into_owned());
     }
     let report = match family {
         royuan_codec::Family::Gen2 => {
@@ -120,7 +124,9 @@ impl WirelessPlan {
         dry_run: bool,
     ) -> Result<WirelessPlan, String> {
         if profile > 7 {
-            return Err(format!("perfil {profile}: o fio endereça 0..=7"));
+            return Err(
+                t!("wireless.error.profile_out_of_range", profile = profile).into_owned(),
+            );
         }
         let after = slot_bytes(function)?;
         let frame = slot_frame(family, profile, slot, after)?;
@@ -146,7 +152,11 @@ impl WirelessPlan {
     pub fn before_label(&self) -> String {
         match ConnectionFunction::decode(self.before) {
             Some(function) => function.label(),
-            None => format!("outra função ({})", frame::hex(&self.before)),
+            None => t!(
+                "wireless.plan.other_function",
+                hex = frame::hex(&self.before)
+            )
+            .into_owned(),
         }
     }
 
@@ -293,9 +303,11 @@ pub struct PairingNote {
 
 fn status_text(status: Option<&Result<u8, String>>) -> String {
     match status {
-        Some(Ok(code)) => format!("0x8F devolveu o byte de conexão {code}, cru"),
-        Some(Err(error)) => format!("0x8F não respondeu: {error}"),
-        None => "0x8F ainda não foi lido nesta sessão".to_string(),
+        Some(Ok(code)) => {
+            t!("wireless.status.byte_line", code = code).into_owned()
+        }
+        Some(Err(error)) => t!("wireless.status.error_line", error = error).into_owned(),
+        None => t!("wireless.status.unread_line").into_owned(),
     }
 }
 
@@ -317,20 +329,24 @@ pub fn pairing_note(
     let wanted = ConnectionFunction::Pair(pairing).encode().ok()?;
     let (headline, what) = match pairing {
         wireless::Pairing::Wireless24G => (
-            "o receptor 2.4G não detectou o pareado",
-            "o pareamento do receptor 2.4G",
+            t!("wireless.pairing.24g_headline").into_owned(),
+            t!("wireless.pairing.24g_what").into_owned(),
         ),
-        wireless::Pairing::Bluetooth => ("Bluetooth não detectado", "o pareamento Bluetooth"),
+        wireless::Pairing::Bluetooth => (
+            t!("wireless.pairing.bt_headline").into_owned(),
+            t!("wireless.pairing.bt_what").into_owned(),
+        ),
     };
     let read = match read {
         None => {
             return Some(PairingNote {
-                headline: "pareado não verificado: leia o slot desta tecla".to_string(),
-                detail: format!(
-                    "sem os quatro bytes gravados não há como dizer se esta tecla dispara {what}; \
-                     {} — o byte sozinho não é prova de nada.",
-                    status_text(status)
-                ),
+                headline: t!("wireless.pairing.unverified_headline").into_owned(),
+                detail: t!(
+                    "wireless.pairing.unverified_detail",
+                    what = what,
+                    status = status_text(status)
+                )
+                .into_owned(),
                 tone: LinkTone::Unverified,
             })
         }
@@ -340,33 +356,40 @@ pub fn pairing_note(
     let holds_wanted = held == Some(ConnectionFunction::Pair(pairing));
     if holds_wanted {
         return Some(PairingNote {
-            headline: "pareamento gravado nesta tecla".to_string(),
-            detail: format!(
-                "os bytes {} são {what}; {} e o fornecedor não nomeia nenhum valor, então esta \
-                 GUI não afirma que o pareado foi detectado — pressione a tecla e observe o LED \
-                 do receptor.",
-                frame::hex(&wanted),
-                status_text(status)
-            ),
+            headline: t!("wireless.pairing.in_slot_headline").into_owned(),
+            detail: t!(
+                "wireless.pairing.in_slot_detail",
+                bytes = frame::hex(&wanted),
+                what = what,
+                status = status_text(status)
+            )
+            .into_owned(),
             tone: LinkTone::InSlot,
         });
     }
     let held_text = match held {
-        Some(function) => format!(
-            "está gravada como {} ({})",
-            function.label(),
-            frame::hex(&read)
-        ),
-        None => format!("guarda {}, que não é função 0x0E", frame::hex(&read)),
+        Some(function) => t!(
+            "wireless.pairing.held_as",
+            label = function.label(),
+            hex = frame::hex(&read)
+        )
+        .into_owned(),
+        None => t!(
+            "wireless.pairing.held_other",
+            hex = frame::hex(&read)
+        )
+        .into_owned(),
     };
     Some(PairingNote {
-        headline: headline.to_string(),
-        detail: format!(
-            "esta tecla {held_text}, não como {what} ({}); enquanto o slot não tiver esses \
-             bytes, a tecla não inicia o pareamento e o receptor não tem o que detectar. {}.",
-            frame::hex(&wanted),
-            status_text(status)
-        ),
+        headline,
+        detail: t!(
+            "wireless.pairing.missing_detail",
+            held = held_text,
+            what = what,
+            bytes = frame::hex(&wanted),
+            status = status_text(status)
+        )
+        .into_owned(),
         tone: LinkTone::Missing,
     })
 }
@@ -376,36 +399,42 @@ pub(crate) fn confirm_view(plan: &WirelessPlan) -> ConfirmView {
     let primary = if plan.dry_run {
         confirm_send_label(true).to_string()
     } else {
-        "Enviar 1 slot".to_string()
+        t!("wireless.confirm.send_one_slot").into_owned()
     };
-    ConfirmView::new(format!("{} — conexão (tag 0x0E)", plan.model), primary)
-        .row(
-            "placa",
-            format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    ConfirmView::new(
+        t!("wireless.confirm.title", model = plan.model.clone()).into_owned(),
+        primary,
+    )
+    .row(
+        t!("app.row_board").into_owned(),
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
+    .row(
+        t!("light.row.family").into_owned(),
+        plan.family.name().to_string(),
+    )
+    .row(
+        t!("wireless.confirm.function_label").into_owned(),
+        plan.function_label(),
+    )
+    .row("bytes 0x0E", frame::hex(&plan.after))
+    .row(
+        "slot",
+        t!(
+            "wireless.confirm.slot_line",
+            profile = plan.profile + 1,
+            slot = plan.slot
         )
-        .row("família", plan.family.name().to_string())
-        .row("função", plan.function_label())
-        .row("bytes 0x0E", frame::hex(&plan.after))
-        .row(
-            "slot",
-            format!("perfil {} · tecla {}", plan.profile + 1, plan.slot),
-        )
-        .row("antes", plan.before_label())
-        .row("depois", plan.after_label())
-        .frame_caption("frame exato (um slot, 64 bytes):".to_string())
-        .frame(plan.frame_hex())
-        .hint(
-            "10 ms antes · 100 ms depois · releitura da página pela GET_KEYMATRIX da família \
-         para comparar os quatro bytes"
-                .to_string(),
-        )
-        .warning(
-            "Não verificado em hardware: os bytes 0x0E vêm da tabela do fornecedor, não de uma \
-         captura; a tecla só troca o link se o firmware desta placa honrar a função."
-                .to_string(),
-        )
-        .dry_run(plan.dry_run)
-        .dry_run_note("dry-run ligado: este slot NÃO será enviado".to_string())
+        .into_owned(),
+    )
+    .row(t!("confirm.before").into_owned(), plan.before_label())
+    .row(t!("confirm.after").into_owned(), plan.after_label())
+    .frame_caption(t!("wireless.confirm.frame_caption").into_owned())
+    .frame(plan.frame_hex())
+    .hint(t!("wireless.confirm.hint").into_owned())
+    .warning(t!("wireless.confirm.warning").into_owned())
+    .dry_run(plan.dry_run)
+    .dry_run_note(t!("wireless.confirm.dry_run_note").into_owned())
 }
 
 impl GuiApp {
@@ -422,10 +451,7 @@ impl GuiApp {
             return;
         }
         if self.is_demo() {
-            self.note(
-                false,
-                "modo demo: não há HID para ler o slot; a escrita aqui só simula",
-            );
+            self.note(false, t!("wireless.read.demo_note").into_owned());
             return;
         }
         let (tx, rx) = channel();
@@ -435,7 +461,9 @@ impl GuiApp {
                 .map(|bytes| (profile, slot, bytes));
             let _ = tx.send(Msg::WirelessSlot(result));
         });
-        if let Err(error) = self.start(format!("lendo o slot {slot} (GET_KEYMATRIX)"), rx) {
+        if let Err(error) = self
+            .start(t!("wireless.read.slot_status", slot = slot).into_owned(), rx)
+        {
             self.note(false, error);
         }
     }
@@ -447,10 +475,7 @@ impl GuiApp {
             return;
         }
         if self.is_demo() {
-            self.note(
-                false,
-                "modo demo: sem HID não há 0x8F para ler; nenhum status foi inventado",
-            );
+            self.note(false, t!("wireless.status.demo_note").into_owned());
             return;
         }
         let (tx, rx) = channel();
@@ -458,7 +483,9 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::WirelessStatus(session::read_wireless_status(vid, pid)));
         });
-        if let Err(error) = self.start("lendo o status de conexão (0x8F)", rx) {
+        if let Err(error) =
+            self.start(t!("wireless.status.read_status").into_owned(), rx)
+        {
             self.note(false, error);
         }
     }
@@ -472,10 +499,7 @@ impl GuiApp {
         let panel = &self.pages.settings.wireless;
         let (profile, slot) = (panel.profile, panel.slot);
         let Some(before) = panel.before_for(profile, slot) else {
-            self.note(
-                false,
-                "leia este slot antes de escrever: sem o antes lido a escrita fica travada",
-            );
+            self.note(false, t!("wireless.plan.read_before_note").into_owned());
             return;
         };
         let function = panel.function();
@@ -495,7 +519,12 @@ impl GuiApp {
                 if plan.is_noop() {
                     self.note(
                         true,
-                        format!("a tecla {} já é {}", plan.slot, plan.after_label()),
+                        t!(
+                            "wireless.plan.noop_note",
+                            slot = plan.slot,
+                            label = plan.after_label()
+                        )
+                        .into_owned(),
                     );
                     return;
                 }
@@ -504,7 +533,10 @@ impl GuiApp {
                     confirm_view(&plan),
                 ));
             }
-            Err(error) => self.note(false, format!("não dá para escrever: {error}")),
+            Err(error) => self.note(
+                false,
+                t!("wireless.plan.cannot_write", error = error).into_owned(),
+            ),
         }
     }
 
@@ -529,7 +561,12 @@ impl GuiApp {
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Wireless,
                 0,
-                format!("plano da tecla {slot} ({after}) montado"),
+                t!(
+                    "wireless.plan.simulated_notice",
+                    slot = slot,
+                    label = after
+                )
+                .into_owned(),
             ));
             return;
         }
@@ -539,7 +576,9 @@ impl GuiApp {
             let result = session::write_wireless(&accepted).map(|outcome| (outcome, for_thread));
             let _ = tx.send(Msg::WirelessSent(result));
         });
-        if let Err(error) = self.start("enviando um slot de conexão (0x0E)", rx) {
+        if let Err(error) =
+            self.start(t!("wireless.plan.sending_status").into_owned(), rx)
+        {
             self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Wireless,
                 error,
@@ -562,41 +601,44 @@ impl GuiApp {
         let mut want_read_slot = false;
         let mut want_status = false;
         let mut want_plan = false;
+        let subtitle_debug = if crate::debug::enabled() {
+            Some(t!("wireless.card.subtitle_debug").into_owned())
+        } else {
+            None
+        };
 
         widgets::card(
             ui,
             &theme,
-            "Conexão (2.4G / Bluetooth)",
-            if crate::debug::enabled() {
-                Some("o link é uma função de tecla 0x0E, não um comando: um slot write")
-            } else {
-                None
-            },
+            &t!("wireless.card.title").into_owned(),
+            subtitle_debug.as_deref(),
             |ui| {
                 if crate::debug::enabled() {
                     ui.label(
-                        RichText::new(
-                            "O fornecedor não tem SET_CONNECTION_CHANNEL. Canal 1-5, 2.4G, wired e \
-                             o ciclo são funções 0x0E gravadas numa tecla; o pareamento 24G/BT usa o \
-                             modo 1 da mesma tabela. A leitura de estado é o 0x8F, com o byte de \
-                             conexão mostrado cru.",
-                        )
+                        RichText::new(t!("wireless.card.debug_intro").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
                     ui.add_space(4.0);
                 }
                 ui.label(
-                    RichText::new(format!(
-                        "se a inicialização falhar: {}",
-                        crate::discovery::INIT_FAILURE_ACTION
-                    ))
+                    RichText::new(
+                        t!(
+                            "wireless.card.init_failure_line",
+                            action = crate::discovery::init_failure_action()
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("função").small().color(p.text_muted));
+                    ui.label(
+                        RichText::new(t!("wireless.confirm.function_label").into_owned())
+                            .small()
+                            .color(p.text_muted),
+                    );
                     let current = panel.function().label();
                     egui::ComboBox::from_id_salt("wireless-funcao")
                         .selected_text(RichText::new(current).small())
@@ -618,20 +660,28 @@ impl GuiApp {
                                 );
                             }
                         });
-                    ui.label(RichText::new("perfil").small().color(p.text_muted));
+                    ui.label(
+                        RichText::new(t!("magnetic.confirm.row_profile").into_owned())
+                            .small()
+                            .color(p.text_muted),
+                    );
                     let mut shown = i32::from(panel.profile) + 1;
                     if ui
                         .add(
                             egui::DragValue::new(&mut shown)
                                 .range(1..=8)
                                 .speed(1)
-                                .prefix("perfil "),
+                                .prefix(t!("mouse.profile_prefix").into_owned()),
                         )
                         .changed()
                     {
                         panel.profile = (shown - 1).clamp(0, 7) as u8;
                     }
-                    ui.label(RichText::new("tecla").small().color(p.text_muted));
+                    ui.label(
+                        RichText::new(t!("magnetic.table.key").into_owned())
+                            .small()
+                            .color(p.text_muted),
+                    );
                     ui.add(
                         egui::DragValue::new(&mut panel.slot)
                             .range(0..=(royuan_codec::keymap::SLOTS_PER_LAYER - 1) as u8)
@@ -644,20 +694,36 @@ impl GuiApp {
                     ui.horizontal_wrapped(|ui| {
                         match panel.bytes() {
                             Ok(bytes) => ui.label(
-                                RichText::new(format!("bytes 0x0E: {}", frame::hex(&bytes)))
+                                RichText::new(
+                                    t!(
+                                        "wireless.card.bytes_line",
+                                        hex = frame::hex(&bytes)
+                                    )
+                                    .into_owned(),
+                                )
                                     .monospace()
                                     .size(theme.type_scale.micro)
                                     .color(p.text_muted),
                             ),
                             Err(error) => ui.label(
-                                RichText::new(format!("recusado: {error}"))
+                                RichText::new(
+                                    t!(
+                                        "wireless.card.refused_line",
+                                        error = error
+                                    )
+                                    .into_owned(),
+                                )
                                     .size(theme.type_scale.micro)
                                     .color(p.danger),
                             ),
                         };
                         let before_text = match panel.before_for(panel.profile, panel.slot) {
-                            Some(bytes) => format!("antes: {}", frame::hex(&bytes)),
-                            None => "antes: — (leia o slot)".to_string(),
+                            Some(bytes) => t!(
+                                "wireless.card.before_bytes",
+                                hex = frame::hex(&bytes)
+                            )
+                            .into_owned(),
+                            None => t!("wireless.card.before_unread").into_owned(),
                         };
                         ui.label(
                             RichText::new(before_text)
@@ -671,11 +737,14 @@ impl GuiApp {
                 ui.horizontal_wrapped(|ui| {
                     let can_read = !self.is_demo() && self.job.is_none();
                     if ui
-                        .add_enabled(can_read, egui::Button::new("Ler slot"))
+                        .add_enabled(
+                            can_read,
+                            egui::Button::new(t!("wireless.card.read_slot_button").into_owned()),
+                        )
                         .on_disabled_hover_text(if self.is_demo() {
-                            "modo demonstração: sem a placa conectada"
+                            t!("wireless.card.demo_disabled_hover").into_owned()
                         } else {
-                            "espere o trabalho atual terminar"
+                            t!("magnetic.gate.busy").into_owned()
                         })
                         .clicked()
                     {
@@ -685,12 +754,16 @@ impl GuiApp {
                     if ui
                         .add_enabled(
                             can_status,
-                            egui::Button::new(if debug { "Ler status (0x8F)" } else { "Ler status" }),
+                            egui::Button::new(if debug {
+                                t!("wireless.card.read_status_debug").into_owned()
+                            } else {
+                                t!("wireless.card.read_status_clean").into_owned()
+                            }),
                         )
                         .on_disabled_hover_text(if self.is_demo() {
-                            "modo demonstração: sem a placa conectada"
+                            t!("wireless.card.demo_disabled_hover").into_owned()
                         } else {
-                            "espere o trabalho atual terminar"
+                            t!("magnetic.gate.busy").into_owned()
                         })
                         .clicked()
                     {
@@ -698,17 +771,16 @@ impl GuiApp {
                     }
                     let ready = self.advanced && self.job.is_none();
                     let label = if self.dry_run || self.is_demo() {
-                        "Preparar (simular)"
+                        t!("wireless.card.prepare_simulate").into_owned()
                     } else {
-                        "Preparar escrita…"
+                        t!("wireless.card.prepare_write").into_owned()
                     };
                     if ui
                         .add_enabled(ready, egui::Button::new(label))
                         .on_disabled_hover_text(if debug {
-                            "ligue o switch \"avançado\": os bytes 0x0E nunca foram provados no \
-                             hardware"
+                            t!("wireless.card.prepare_disabled_debug").into_owned()
                         } else {
-                            "ligue o switch \"avançado\" para preparar esta troca"
+                            t!("wireless.card.prepare_disabled_clean").into_owned()
                         })
                         .clicked()
                     {
@@ -719,19 +791,26 @@ impl GuiApp {
                 match &panel.status {
                     Some(Ok(code)) => {
                         let status = wireless::ConnectionStatus { code: *code };
-                        let name = status.label().map(str::to_string).unwrap_or_else(|| {
-                            "o fornecedor lê este byte e nunca o interpreta; sem nome \
-                                 inventado"
-                                .to_string()
-                        });
+                        let name = status
+                            .label()
+                            .map(str::to_string)
+                            .unwrap_or_else(|| {
+                                t!("wireless.card.byte_unnamed").into_owned()
+                            });
                         ui.label(
                             RichText::new(if debug {
-                                format!(
-                                    "status 0x8F: byte de conexão {} · {name}",
-                                    status.mode_code()
+                                t!(
+                                    "wireless.card.device_status_line",
+                                    code = status.mode_code(),
+                                    name = name
                                 )
+                                .into_owned()
                             } else {
-                                format!("conexão atual: {name}")
+                                t!(
+                                    "wireless.card.current_connection_line",
+                                    name = name
+                                )
+                                .into_owned()
                             })
                             .size(theme.type_scale.micro)
                             .color(p.text_muted),
@@ -740,9 +819,10 @@ impl GuiApp {
                     Some(Err(error)) => {
                         ui.label(
                             RichText::new(if debug {
-                                format!("0x8F não respondeu: {error}")
+                                t!("wireless.status.error_line", error = error)
+                                    .into_owned()
                             } else {
-                                "a leitura de status não respondeu nesta sessão".to_string()
+                                t!("wireless.card.status_failed_clean").into_owned()
                             })
                                 .size(theme.type_scale.micro)
                                 .color(p.warn),
@@ -750,7 +830,7 @@ impl GuiApp {
                     }
                     None => {
                         ui.label(
-                            RichText::new("status: ainda não lido nesta sessão")
+                            RichText::new(t!("wireless.card.status_unread").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(p.text_faint),
                         );
@@ -783,17 +863,26 @@ impl GuiApp {
                 // 8K: control present, refusal from the codec in the tooltip.
                 ui.horizontal_wrapped(|ui| {
                     let mut off = false;
-                    ui.add_enabled(false, egui::Checkbox::new(&mut off, "8K real no 2.4 GHz"))
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(
+                            &mut off,
+                            t!("wireless.card.true_8k_label").into_owned(),
+                        ),
+                    )
                         .on_disabled_hover_text(true_8k_refusal(family));
-                    widgets::pill(ui, &theme, "ausente", PillTone::Muted);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("about.device.absent").into_owned(),
+                        PillTone::Muted,
+                    );
                 });
                 ui.label(
                     RichText::new(if debug {
                         true_8k_refusal(family)
                     } else {
-                        "8K real no 2.4 GHz: este modelo não oferece; o controle fica \
-                         visível e desligado"
-                            .to_string()
+                        t!("wireless.card.true_8k_clean_note").into_owned()
                     })
                     .size(theme.type_scale.micro)
                     .color(p.warn),
@@ -802,7 +891,7 @@ impl GuiApp {
                     RichText::new(if debug {
                         channel_switch_refusal(family, 1)
                     } else {
-                        "troca de canal por tecla: este modelo não oferece".to_string()
+                        t!("wireless.card.channel_clean_note").into_owned()
                     })
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
@@ -812,32 +901,43 @@ impl GuiApp {
                     ui.add_space(6.0);
                     ui.separator();
                     ui.label(
-                        RichText::new(format!(
-                            "última troca preparada · {} · tecla {}",
-                            plan.after_label(),
-                            plan.slot
-                        ))
+                        RichText::new(
+                            t!(
+                                "wireless.card.last_change_line",
+                                label = plan.after_label(),
+                                slot = plan.slot
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_muted),
                     );
                     let (colour, text) = match &outcome.verdict {
-                        Verdict::Simulated => {
-                            (p.accent_text, "simulado: nada foi enviado".to_string())
-                        }
+                        Verdict::Simulated => (
+                            p.accent_text,
+                            t!("wireless.card.verdict_simulated").into_owned(),
+                        ),
                         Verdict::Landed => (
                             p.ok,
-                            "read-back confere: a tecla tem os bytes 0x0E".to_string(),
+                            t!("wireless.card.verdict_landed").into_owned(),
                         ),
                         Verdict::Mismatch(mismatch) => (
                             p.danger,
-                            format!(
-                                "não confere: esperado {}, lido {}",
-                                frame::hex(&mismatch.expected),
-                                frame::hex(&mismatch.got)
-                            ),
+                            t!(
+                                "wireless.card.verdict_mismatch",
+                                expected = frame::hex(&mismatch.expected),
+                                got = frame::hex(&mismatch.got)
+                            )
+                            .into_owned(),
                         ),
-                        Verdict::Canceled => (p.warn, "cancelado; nada confirmado".to_string()),
-                        Verdict::Failed(error) => (p.danger, format!("falhou: {error}")),
+                        Verdict::Canceled => (
+                            p.warn,
+                            t!("wireless.card.verdict_canceled").into_owned(),
+                        ),
+                        Verdict::Failed(error) => (
+                            p.danger,
+                            t!("common.failed", error = error).into_owned(),
+                        ),
                     };
                     ui.label(
                         RichText::new(text)
@@ -1054,6 +1154,7 @@ mod tests {
 
     #[test]
     fn a_slot_without_the_pairing_bytes_says_the_receiver_did_not_see_it() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         // 2.4G pairing chosen, slot holds an ordinary key.
         let note = pairing_note(
             ConnectionFunction::Pair(wireless::Pairing::Wireless24G),
@@ -1095,6 +1196,7 @@ mod tests {
 
     #[test]
     fn without_a_slot_read_the_note_admits_it() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let note = pairing_note(
             ConnectionFunction::Pair(wireless::Pairing::Wireless24G),
             None,

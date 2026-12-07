@@ -22,6 +22,8 @@
 //! monta a tabela: [`recoil_pointer_note`] diz isso ao operador, sem repetir a
 //! lacuna que já foi fechada.
 
+use rust_i18n::t;
+
 use ch585_codec::buttons::{self, ButtonFunction, RemapError};
 use ch585_codec::macro_slots::MACRO_ID_MAX;
 use ch585_codec::REPORT_LEN;
@@ -40,11 +42,11 @@ impl ClickSide {
     /// Os dois lados, na ordem em que o assistente os mostra.
     pub const ALL: [ClickSide; 2] = [ClickSide::Left, ClickSide::Right];
 
-    /// Rótulo em PT-BR para o botão do assistente.
-    pub fn label(self) -> &'static str {
+    /// Rótulo para o botão do assistente.
+    pub fn label(self) -> String {
         match self {
-            ClickSide::Left => "clique esquerdo",
-            ClickSide::Right => "clique direito",
+            ClickSide::Left => t!("click_assist.side.left").into_owned(),
+            ClickSide::Right => t!("click_assist.side.right").into_owned(),
         }
     }
 
@@ -73,7 +75,7 @@ pub enum ClickBindError {
     /// O próprio codec recusou o frame (perfil fora de 0..=7, etc.).
     Refused {
         /// Lado que se tentou vincular.
-        side: &'static str,
+        side: String,
         /// Mensagem do backend, sem reescrita.
         reason: String,
     },
@@ -83,10 +85,22 @@ impl std::fmt::Display for ClickBindError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ClickBindError::ButtonOutOfRange(index) => {
-                write!(f, "botão {index} fora de 0..=15: o mouse expõe 16 teclas")
+                write!(
+                    f,
+                    "{}",
+                    t!("click_assist.error.button_out_of_range", index = index)
+                )
             }
             ClickBindError::Refused { side, reason } => {
-                write!(f, "o backend recusou o bind de {side}: {reason}")
+                write!(
+                    f,
+                    "{}",
+                    t!(
+                        "click_assist.error.bind_refused",
+                        side = side,
+                        reason = reason
+                    )
+                )
             }
         }
     }
@@ -99,7 +113,7 @@ impl From<RemapError> for ClickBindError {
         match error {
             RemapError::ButtonOutOfRange(index) => ClickBindError::ButtonOutOfRange(index),
             other => ClickBindError::Refused {
-                side: "clique",
+                side: t!("click_assist.bind.click").into_owned(),
                 reason: other.to_string(),
             },
         }
@@ -133,15 +147,24 @@ impl std::fmt::Display for MacroBindError {
         match self {
             MacroBindError::MacroIdOutOfRange(id) => write!(
                 f,
-                "macro {id} não existe: o bloco de macros grava 0..={MACRO_ID_MAX} \
-                 (ch585_codec::macro_slots::MACRO_ID_MAX)"
+                "{}",
+                t!(
+                    "click_assist.error.macro_id_out_of_range",
+                    id = id,
+                    max = MACRO_ID_MAX
+                )
             ),
             MacroBindError::MacroModeOutOfRange(mode) => write!(
                 f,
-                "modo de macro {mode} fora de 0..=2 (repeat, always, release)"
+                "{}",
+                t!("click_assist.error.macro_mode_out_of_range", mode = mode)
             ),
             MacroBindError::Refused { reason } => {
-                write!(f, "o backend recusou o vínculo de macro: {reason}")
+                write!(
+                    f,
+                    "{}",
+                    t!("click_assist.error.macro_refused", reason = reason)
+                )
             }
         }
     }
@@ -196,16 +219,15 @@ pub const RECOIL_POINTER_NOTE: &str = "Recuo por arma tem tela própria na aba R
 /// mesmo destino sem o opcode e sem o número da função.
 pub fn recoil_pointer_note(debug: bool) -> String {
     if debug {
-        return RECOIL_POINTER_NOTE.to_string();
+        return t!("click_assist.recoil_pointer_debug").into_owned();
     }
-    "O recuo por arma tem tela própria na aba Recuo: 16 armas, três métodos \
-     (sensível, segurar, alternar) e até 74 tiros por arma. Esta aba grava uma \
-     função por botão; a tabela em si se edita na aba Recuo."
-        .to_string()
+    t!("click_assist.recoil_pointer_clean").into_owned()
 }
 
 #[cfg(test)]
 mod tests {
+    use rust_i18n::t;
+
     use super::*;
 
     #[test]
@@ -223,7 +245,7 @@ mod tests {
         assert_eq!(
             click_bind(8, 0, ClickSide::Left).unwrap_err(),
             ClickBindError::Refused {
-                side: "clique",
+                side: t!("click_assist.bind.click").into_owned(),
                 reason: "perfil 8 fora de 0..=7".to_string(),
             }
         );

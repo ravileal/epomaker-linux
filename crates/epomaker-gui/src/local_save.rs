@@ -17,6 +17,8 @@
 //! ("Saved successfully…" / "save scheme failed") and the prompt shown when a
 //! scheme has unsaved changes: sync or cancel.
 
+use rust_i18n::t;
+
 use crate::localschemas::NAME_LIMIT;
 
 /// How the local scheme library saves a change.
@@ -30,10 +32,10 @@ pub enum SaveMethod {
 }
 
 impl SaveMethod {
-    pub fn label_pt(self) -> &'static str {
+    pub fn label_pt(self) -> String {
         match self {
-            SaveMethod::Auto => "automático (grava a cada mudança)",
-            SaveMethod::Manual => "manual (só no botão salvar)",
+            SaveMethod::Auto => t!("localsave.save_method.auto").into_owned(),
+            SaveMethod::Manual => t!("localsave.save_method.manual").into_owned(),
         }
     }
 
@@ -61,10 +63,10 @@ pub enum ApplyMode {
 }
 
 impl ApplyMode {
-    pub fn label_pt(self) -> &'static str {
+    pub fn label_pt(self) -> String {
         match self {
-            ApplyMode::Confirm => "confirmar antes de enviar",
-            ApplyMode::Immediate => "aplicar imediatamente",
+            ApplyMode::Confirm => t!("localsave.apply_mode.confirm").into_owned(),
+            ApplyMode::Immediate => t!("localsave.apply_mode.immediate").into_owned(),
         }
     }
 
@@ -97,19 +99,15 @@ impl ApplyDecision {
     }
 
     /// One line the page prints next to the switch.
-    pub fn line(self) -> &'static str {
+    pub fn line(self) -> String {
         match self {
-            ApplyDecision::Simulated => {
-                "dry-run ligado: nem o modo imediato envia; o plano aparece simulado"
-            }
-            ApplyDecision::Gated => {
-                "switch avançado desligado: o modo imediato não abre caminho de escrita"
-            }
-            ApplyDecision::Busy => "já existe um job em andamento: espere ele terminar",
+            ApplyDecision::Simulated => t!("localsave.decision.simulated").into_owned(),
+            ApplyDecision::Gated => t!("localsave.decision.gated").into_owned(),
+            ApplyDecision::Busy => t!("localsave.decision.busy").into_owned(),
             ApplyDecision::SendAfterValidation => {
-                "modo imediato: o plano validado é enviado sem o clique extra de confirmar"
+                t!("localsave.decision.send_after_validation").into_owned()
             }
-            ApplyDecision::NeedsConfirm => "o Confirmar continua sendo o único envio",
+            ApplyDecision::NeedsConfirm => t!("localsave.decision.needs_confirm").into_owned(),
         }
     }
 }
@@ -213,12 +211,12 @@ impl Toasts {
 /// The success line, verbatim in meaning to the vendor's
 /// "Saved successfully. You can view it in local configurations".
 pub fn saved_line(name: &str) -> String {
-    format!("esquema \"{name}\" salvo; veja em Configurações locais")
+    t!("localsave.saved_line", name = name).into_owned()
 }
 
 /// The failure line, carrying the file error instead of a generic failure.
 pub fn save_failed_line(error: &str) -> String {
-    format!("falha ao salvar o esquema: {error}")
+    t!("localsave.save_failed_line", error = error).into_owned()
 }
 
 /// The prompt the vendor shows when keys are edited with unsaved changes:
@@ -230,6 +228,11 @@ pub const UNSAVED_PROMPT: &str =
      (descarta a troca e mantém o rascunho)";
 
 /// What the operator chose in the unsaved prompt.
+/// Localized form of [`UNSAVED_PROMPT`] for the screen.
+pub fn unsaved_prompt() -> String {
+    t!("localsave.unsaved_prompt").into_owned()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnsavedChoice {
     /// Write the dirty library, then continue.
@@ -265,7 +268,13 @@ pub fn resolve_unsaved(dirty: bool, choice: Option<UnsavedChoice>) -> UnsavedRes
 /// surrounding spaces, like the store's own name check.
 pub fn unique_name(base: &str, existing: &[String]) -> String {
     let base = base.trim();
-    let base = if base.is_empty() { "Esquema" } else { base };
+    let owned_default;
+    let base = if base.is_empty() {
+        owned_default = t!("localsave.default_scheme_name").into_owned();
+        owned_default.as_str()
+    } else {
+        base
+    };
     let taken = |candidate: &str| {
         existing
             .iter()

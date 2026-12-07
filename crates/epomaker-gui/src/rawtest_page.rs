@@ -7,6 +7,8 @@
 
 #[allow(unused_imports)]
 use crate::clicksound::ClickSound;
+use rust_i18n::t;
+
 use crate::prelude::*;
 use crate::rawinput::{InputKind, InputNode, RawPanel};
 use crate::simulation;
@@ -58,16 +60,41 @@ impl RawTestPage {
     /// use this function so the words and the order can never drift apart.
     pub(crate) fn badges(&self, ui: &mut egui::Ui, theme: &Theme) {
         ui.horizontal(|ui| {
-            widgets::pill(ui, theme, "somente leitura", PillTone::Info);
-            widgets::pill(ui, theme, "sem rota de escrita", PillTone::Muted);
+            widgets::pill(
+                ui,
+                theme,
+                &t!("fn.read_only").into_owned(),
+                PillTone::Info,
+            );
+            widgets::pill(
+                ui,
+                theme,
+                &t!("rawtest.badge.no_write_route").into_owned(),
+                PillTone::Muted,
+            );
             if self.panel.is_listening() {
-                widgets::pill(ui, theme, "escutando", PillTone::Ok);
+                widgets::pill(
+                    ui,
+                    theme,
+                    &t!("mouse.mag_live_listening").into_owned(),
+                    PillTone::Ok,
+                );
             }
             if self.simulate {
-                widgets::pill(ui, theme, "simulação · linhas sintéticas", PillTone::Warn);
+                widgets::pill(
+                    ui,
+                    theme,
+                    &t!("rawtest.badge.simulation").into_owned(),
+                    PillTone::Warn,
+                );
             }
             if self.sound.enabled && self.sound.available() {
-                widgets::pill(ui, theme, "som de clique", PillTone::Info);
+                widgets::pill(
+                    ui,
+                    theme,
+                    &t!("rawtest.badge.click_sound").into_owned(),
+                    PillTone::Info,
+                );
             }
         });
     }
@@ -120,7 +147,12 @@ impl RawTestPage {
         };
         match empty {
             Some(_) if self.simulate => {
-                widgets::card(ui, &theme, "Modo de simulação", None, |ui| {
+                widgets::card(
+                    ui,
+                    &theme,
+                    &t!("rawtest.simulation_card.title").into_owned(),
+                    None,
+                    |ui| {
                     ui.label(
                         RichText::new(simulation::description(self.panel.kind))
                             .size(theme.type_scale.small)
@@ -128,17 +160,19 @@ impl RawTestPage {
                     );
                     ui.add_space(theme.spacing.xs);
                     ui.label(
-                        RichText::new(
-                            "Cada rodada entra no mesmo log e nos mesmos contadores, marcada \
-                             como sintética na coluna Origem; nada é aberto em /dev/input.",
-                        )
+                        RichText::new(t!("rawtest.simulation_card.note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
                 });
             }
             Some(reason) => {
-                widgets::card(ui, &theme, "Nada para mostrar ainda", None, |ui| {
+                widgets::card(
+                    ui,
+                    &theme,
+                    &t!("rawtest.empty_card.title").into_owned(),
+                    None,
+                    |ui| {
                     ui.label(
                         RichText::new(reason)
                             .size(theme.type_scale.small)
@@ -146,10 +180,7 @@ impl RawTestPage {
                     );
                     ui.add_space(theme.spacing.sm);
                     ui.label(
-                        RichText::new(
-                            "O estado vazio é a resposta honesta: nenhum evento é inventado para \
-                             preencher a tabela.",
-                        )
+                        RichText::new(t!("rawtest.empty_card.note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
@@ -161,13 +192,9 @@ impl RawTestPage {
         ui.add_space(theme.spacing.md);
         ui.label(
             RichText::new(if crate::debug::enabled() {
-                "Somente leitura: o nó evdev é aberto O_RDONLY e nunca é agarrado, então o \
-                 teclado continua servindo ao sistema. A camada mostrada é o perfil selecionado \
-                 na barra do topo — o evento cru do kernel não carrega camada. Ao sair da \
-                 página, a escuta para."
+                t!("rawtest.footer_debug").into_owned()
             } else {
-                "Somente leitura: o teclado continua servindo ao sistema. A camada mostrada é o \
-                 perfil selecionado na barra do topo. Ao sair da página, a escuta para."
+                t!("rawtest.footer_clean").into_owned()
             })
             .size(theme.type_scale.micro)
             .color(p.text_faint),
@@ -184,10 +211,15 @@ impl RawTestPage {
         let p = theme.palette;
         // O título do cartão não repete o título da página: a página é "Teste
         // de teclado"/"Teste de mouse" e o cartão agrupa os controles.
-        widgets::card(ui, theme, "Eventos e controles", None, |ui| {
+        widgets::card(
+            ui,
+            theme,
+            &t!("rawtest.controls.title").into_owned(),
+            None,
+            |ui| {
             ui.horizontal(|ui| {
                 ui.label(
-                    RichText::new("nó evdev")
+                    RichText::new(t!("rawtest.controls.evdev_node").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                 );
@@ -197,7 +229,7 @@ impl RawTestPage {
                     .as_ref()
                     .and_then(|path| self.panel.nodes.iter().find(|node| &node.path == path))
                     .map(node_label)
-                    .unwrap_or_else(|| "nenhum nó selecionado".to_string());
+                    .unwrap_or_else(|| t!("rawtest.controls.no_node_selected").into_owned());
                 egui::ComboBox::from_id_salt(format!("raw-node-{}", self.panel.kind.label_pt()))
                     .selected_text(RichText::new(current).size(theme.type_scale.small))
                     .width(360.0)
@@ -209,20 +241,26 @@ impl RawTestPage {
                             }
                         }
                         if self.panel.nodes.is_empty() {
-                            ui.label(RichText::new("nenhum nó desta placa").small());
+                            ui.label(
+                                RichText::new(t!("rawtest.controls.no_board_node").into_owned())
+                                    .small(),
+                            );
                         }
                     });
                 let can_scan = ctx.has_board && !ctx.demo;
                 if ui
-                    .add_enabled(can_scan, egui::Button::new("Procurar"))
-                    .on_hover_text("lê /sys/class/input; não abre dispositivo")
+                    .add_enabled(
+                        can_scan,
+                        egui::Button::new(t!("rawtest.controls.scan_button").into_owned()),
+                    )
+                    .on_hover_text(t!("rawtest.controls.scan_hover").into_owned())
                     .clicked()
                 {
                     self.panel.scan(ctx.vendor, ctx.product);
                 }
                 let can_start = !self.panel.nodes.is_empty();
                 if self.panel.is_listening() {
-                    if ui.button("Parar").clicked() {
+                    if ui.button(t!("mouse.mag_live_stop").into_owned()).clicked() {
                         self.panel.stop();
                     }
                 } else if ui
@@ -233,14 +271,25 @@ impl RawTestPage {
                         self.panel.error = Some(error);
                     }
                 }
-                if !self.panel.events.is_empty() && ui.button("Limpar").clicked() {
+                if !self.panel.events.is_empty()
+                    && ui
+                        .button(t!("macro.clear_confirm_button").into_owned())
+                        .clicked()
+                {
                     self.panel.clear();
                 }
             });
             ui.add_space(theme.spacing.xs);
             ui.horizontal_wrapped(|ui| {
                 let mut simulate = self.simulate;
-                if widgets::switch(ui, theme, &mut simulate, "simulação").changed() {
+                if widgets::switch(
+                    ui,
+                    theme,
+                    &mut simulate,
+                    &t!("rawtest.controls.simulation_switch").into_owned(),
+                )
+                .changed()
+                {
                     self.simulate = simulate;
                     if simulate {
                         // A real listener next to synthetic rows would mix two
@@ -248,7 +297,11 @@ impl RawTestPage {
                         self.panel.stop();
                     }
                 }
-                if self.simulate && ui.button("Injetar uma rodada").clicked() {
+                if self.simulate
+                    && ui
+                        .button(t!("rawtest.controls.inject_button").into_owned())
+                        .clicked()
+                {
                     simulation::inject(&mut self.panel);
                     self.sound.play(simulation::presses(self.panel.kind));
                     ui.ctx().request_repaint();
@@ -289,8 +342,8 @@ impl RawTestPage {
         widgets::card(
             ui,
             theme,
-            "Eventos crus",
-            Some("fluxo de eventos ao vivo · mais recente primeiro"),
+            &t!("rawtest.table.title").into_owned(),
+            Some(&t!("rawtest.table.subtitle").into_owned()),
             |ui| {
             egui::Grid::new(format!("raw-grid-{}", self.panel.kind.label_pt()))
                 .num_columns(6)
@@ -298,12 +351,12 @@ impl RawTestPage {
                 .spacing([24.0, 6.0])
                 .show(ui, |ui| {
                     for column in [
-                        "Tecla / eixo",
-                        "Código",
-                        "Ação",
-                        "Camada",
-                        "Instante",
-                        "Origem",
+                        t!("rawtest.table.col_key_axis").into_owned(),
+                        t!("rawtest.table.col_code").into_owned(),
+                        t!("rawtest.table.col_action").into_owned(),
+                        t!("rawtest.table.col_layer").into_owned(),
+                        t!("rawtest.table.col_instant").into_owned(),
+                        t!("rawtest.table.col_origin").into_owned(),
                     ] {
                         ui.label(
                             RichText::new(column)
@@ -351,7 +404,11 @@ impl RawTestPage {
                         // do conteúdo.
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new(if event.synthetic { "sim" } else { "evdev" })
+                                RichText::new(if event.synthetic {
+                                    t!("rawtest.table.origin_synthetic").into_owned()
+                                } else {
+                                    "evdev".to_string()
+                                })
                                     .size(theme.type_scale.micro)
                                     .color(p.text_muted),
                             );
@@ -362,10 +419,13 @@ impl RawTestPage {
                 });
             ui.add_space(theme.spacing.xs);
             ui.label(
-                RichText::new(format!(
-                    "{} evento(s) nesta sessão · nomes pela posição física (layout US)",
-                    self.panel.events.len()
-                ))
+                RichText::new(
+                    t!(
+                        "rawtest.table.footer_line",
+                        count = self.panel.events.len()
+                    )
+                    .into_owned(),
+                )
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
@@ -434,6 +494,7 @@ mod tests {
         // The simulation stops the real reader instead of mixing sources.
         assert!(source.contains("self.panel.stop()"));
         // Rows say where they came from.
-        assert!(source.contains("\"sim\"") && source.contains("\"evdev\""));
+        assert!(source.contains("rawtest.table.origin_synthetic")
+            && source.contains("\"evdev\""));
     }
 }

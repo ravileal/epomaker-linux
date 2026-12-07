@@ -2907,16 +2907,16 @@ pub(crate) fn settings_proven_note(vendor: u16, product: u16) -> String {
 }
 
 /// Title and subtitle of the Sobre "proven" card, conditioned on the pair.
-pub(crate) fn proven_card_header(vendor: u16, product: u16) -> (&'static str, &'static str) {
+pub(crate) fn proven_card_header(vendor: u16, product: u16) -> (String, String) {
     if proven_pair(vendor, product) {
         (
-            "Provado nesta placa",
-            "rodado numa HE65 V2 3151:5030, não só escrito",
+            t!("about.proven.this_board_title").into_owned(),
+            t!("about.proven.this_board_subtitle_debug").into_owned(),
         )
     } else {
         (
-            "Provado na HE65 V2 (3151:5030)",
-            "nesta placa não foi medido; os itens abaixo vêm da bancada de referência",
+            t!("about.proven.elsewhere_title").into_owned(),
+            t!("about.proven.elsewhere_subtitle").into_owned(),
         )
     }
 }
@@ -2927,16 +2927,19 @@ pub(crate) fn proven_card_header_gated(
     vendor: u16,
     product: u16,
     debug: bool,
-) -> (&'static str, &'static str) {
+) -> (String, String) {
     if debug {
         return proven_card_header(vendor, product);
     }
     if proven_pair(vendor, product) {
-        ("Provado nesta placa", "rodado na HE65 V2, não só escrito")
+        (
+            t!("about.proven.this_board_title").into_owned(),
+            t!("about.proven.this_board_subtitle").into_owned(),
+        )
     } else {
         (
-            "Provado na bancada de referência",
-            "nesta placa não foi medido; os itens abaixo vêm da bancada de referência",
+            t!("about.proven.bench_title").into_owned(),
+            t!("about.proven.elsewhere_subtitle").into_owned(),
         )
     }
 }

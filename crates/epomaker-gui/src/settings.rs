@@ -12,6 +12,8 @@
 //! that board and its write is refused (without a readable "before" there is no
 //! honest "after" to compare).
 
+use rust_i18n::t;
+
 use royuan_codec::config;
 use royuan_codec::opcodes::{Family, Os};
 use royuan_codec::read::{self, Framing, KbOption, SleepTime};
@@ -58,35 +60,52 @@ impl SettingKnob {
 
     pub fn label(&self) -> String {
         match self {
-            SettingKnob::Profile(profile) => format!("perfil ativo := {}", profile + 1),
-            SettingKnob::Debounce(ms) => format!("debounce := {ms} ms"),
-            SettingKnob::SleepTime(sleep) => format!(
-                "sleeptime := {}/{}/{}/{} min",
-                sleep.time_bt, sleep.time_24, sleep.deep_bt, sleep.deep_24
-            ),
-            SettingKnob::AutoOs(on) => {
-                format!("auto-OS := {}", if *on { "ligado" } else { "desligado" })
+            SettingKnob::Profile(profile) => {
+                t!("settings.knob_label.profile", profile = profile + 1).into_owned()
             }
-            SettingKnob::KbOption(option) => format!(
-                "kboption := os {:?} · fn {} · anti {} · rt {} ms · wasd {}",
-                option.system,
-                option.fn_index,
-                option.anti_mistouch,
-                option.rt_stab,
-                option.wasd_swap
-            ),
-            SettingKnob::ReportRate(rate) => format!("report rate := {}", rate.hz()),
+            SettingKnob::Debounce(ms) => {
+                t!("settings.knob_label.debounce", ms = ms).into_owned()
+            }
+            SettingKnob::SleepTime(sleep) => t!(
+                "settings.knob_label.sleeptime",
+                bt = sleep.time_bt,
+                wireless = sleep.time_24,
+                rest_bt = sleep.deep_bt,
+                rest_24g = sleep.deep_24
+            )
+            .into_owned(),
+            SettingKnob::AutoOs(on) => t!(
+                "settings.knob_label.auto_os",
+                state = if *on {
+                    t!("common.on").into_owned()
+                } else {
+                    t!("common.off").into_owned()
+                }
+            )
+            .into_owned(),
+            SettingKnob::KbOption(option) => t!(
+                "settings.knob_label.kboption",
+                os = format!("{:?}", option.system),
+                fn_index = option.fn_index,
+                anti = option.anti_mistouch,
+                rt = option.rt_stab,
+                wasd = option.wasd_swap
+            )
+            .into_owned(),
+            SettingKnob::ReportRate(rate) => {
+                t!("settings.knob_label.report_rate", hz = rate.hz()).into_owned()
+            }
         }
     }
 
-    pub fn field_name(&self) -> &'static str {
+    pub fn field_name(&self) -> String {
         match self {
-            SettingKnob::Profile(_) => "perfil ativo",
-            SettingKnob::Debounce(_) => "debounce",
-            SettingKnob::SleepTime(_) => "sleeptime",
-            SettingKnob::AutoOs(_) => "auto-OS",
-            SettingKnob::KbOption(_) => "KB option",
-            SettingKnob::ReportRate(_) => "report rate",
+            SettingKnob::Profile(_) => t!("settings.field.profile_active").into_owned(),
+            SettingKnob::Debounce(_) => t!("mouse.field.debounce").into_owned(),
+            SettingKnob::SleepTime(_) => t!("settings.field.sleeptime").into_owned(),
+            SettingKnob::AutoOs(_) => t!("settings.field.auto_os").into_owned(),
+            SettingKnob::KbOption(_) => t!("settings.field.kb_option").into_owned(),
+            SettingKnob::ReportRate(_) => t!("settings.field.report_rate").into_owned(),
         }
     }
 
@@ -117,13 +136,16 @@ impl SettingKnob {
         let report = match self {
             SettingKnob::Profile(profile) => {
                 if *profile > 7 {
-                    return Err(format!("perfil {profile}: o fio endereça 0..=7"));
+                    return Err(
+                        t!("wireless.error.profile_out_of_range", profile = profile)
+                            .into_owned(),
+                    );
                 }
                 config::encode_set_profile(family, *profile)
             }
             SettingKnob::Debounce(ms) => {
                 if *ms == 0 {
-                    return Err("debounce: 1..=255 ms".to_string());
+                    return Err(t!("mouse.error_debounce_range").into_owned());
                 }
                 config::encode_set_debounce(family, *ms)
             }
@@ -131,10 +153,11 @@ impl SettingKnob {
             SettingKnob::AutoOs(on) => config::encode_set_auto_os(*on),
             SettingKnob::KbOption(option) => {
                 if option.fn_index > 3 {
-                    return Err(format!(
-                        "KB option: índice Fn {} fora de 0..=3",
-                        option.fn_index
-                    ));
+                    return Err(t!(
+                        "settings.error.fn_index_out_of_range",
+                        index = option.fn_index
+                    )
+                    .into_owned());
                 }
                 config::encode_set_kboption(family, option)
             }
@@ -147,10 +170,11 @@ impl SettingKnob {
 /// `GET` frame for a field, in the family's own opcode.
 pub fn query_frame(family: Family, knob: &SettingKnob) -> Result<[u8; REPORT_LEN], String> {
     let opcode = knob.get_opcode(family).ok_or_else(|| {
-        format!(
-            "{}: esta família não tem comando de report rate (só gen2 tem 0x03/0x83)",
-            knob.field_name()
+        t!(
+            "settings.error.no_report_rate_command",
+            field = knob.field_name()
         )
+        .into_owned()
     })?;
     read::build(opcode, &[], Framing::Classic).map_err(|error| error.to_string())
 }
@@ -169,29 +193,36 @@ pub enum SettingValue {
 impl SettingValue {
     pub fn label(&self) -> String {
         match self {
-            SettingValue::Profile(profile) => format!("perfil {}", profile + 1),
+            SettingValue::Profile(profile) => {
+                t!("settings.value.profile", profile = profile + 1).into_owned()
+            }
             // O único campo byte do modelo é o debounce: o rótulo leva a
             // unidade para o "antes" do diálogo não sair como "antes 4".
             SettingValue::Byte(value) => format!("{value} ms"),
-            SettingValue::Sleep(sleep) => format!(
-                "{}/{}/{}/{} min",
-                sleep.time_bt, sleep.time_24, sleep.deep_bt, sleep.deep_24
-            ),
+            SettingValue::Sleep(sleep) => t!(
+                "settings.value.sleep",
+                bt = sleep.time_bt,
+                wireless = sleep.time_24,
+                rest_bt = sleep.deep_bt,
+                rest_24g = sleep.deep_24
+            )
+            .into_owned(),
             SettingValue::Flag(on) => {
                 if *on {
-                    "ligado".to_string()
+                    t!("common.on").into_owned()
                 } else {
-                    "desligado".to_string()
+                    t!("common.off").into_owned()
                 }
             }
-            SettingValue::KbOption(option) => format!(
-                "{:?} · fn {} · anti {} · rt {} · wasd {}",
-                option.system,
-                option.fn_index,
-                option.anti_mistouch,
-                option.rt_stab,
-                option.wasd_swap
-            ),
+            SettingValue::KbOption(option) => t!(
+                "settings.value.kboption",
+                os = format!("{:?}", option.system),
+                fn_index = option.fn_index,
+                anti = option.anti_mistouch,
+                rt = option.rt_stab,
+                wasd = option.wasd_swap
+            )
+            .into_owned(),
             SettingValue::Rate(rate) => format!("{} Hz", rate.hz()),
         }
     }
@@ -224,7 +255,9 @@ pub fn parse_value(
         }
         SettingKnob::ReportRate(_) => match read::decode_report_rate(reply) {
             Ok(Some(rate)) => Ok(SettingValue::Rate(rate)),
-            Ok(None) => Err("o índice de report rate não está na tabela do fornecedor".to_string()),
+            Ok(None) => Err(
+                t!("settings.error.rate_index_not_in_table").into_owned(),
+            ),
             Err(error) => Err(error.to_string()),
         },
     }
@@ -320,11 +353,12 @@ fn read_field(
     let request = query_frame(family, knob)?;
     let reply = io.read(&request)?;
     if reply == request {
-        return Err(format!(
-            "0x{:02x} {} voltou como eco: não suportada nesta placa (nada foi reenviado)",
-            request[0],
-            knob.field_name()
-        ));
+        return Err(t!(
+            "settings.error.echo_reply",
+            opcode = format!("{:02x}", request[0]),
+            field = knob.field_name()
+        )
+        .into_owned());
     }
     parse_value(family, knob, &reply)
 }
@@ -739,6 +773,7 @@ mod tests {
 
     #[test]
     fn an_echoed_get_refuses_the_write_and_sends_nothing() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let plan = plan(SettingKnob::AutoOs(true)).unwrap();
         let mut io = FakeSettings::new();
         io.echo = Some(0x97);

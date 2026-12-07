@@ -1,6 +1,8 @@
 //! The About screen: what the catalogue claims and what was measured.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 
 /// The three absences the About page states as decisions, not as pending work.
@@ -39,6 +41,33 @@ impl Default for AboutPage {
     }
 }
 
+/// Localized form of [`OUT_OF_SCOPE`] for the screen: the same three
+/// decisions, with the recovery entry shortened when the diagnostic gate is
+/// off, exactly as the page rendered it before.
+pub(crate) fn out_of_scope_localized(debug: bool) -> Vec<(String, String)> {
+    OUT_OF_SCOPE
+        .iter()
+        .map(|(name, _reason)| match *name {
+            "Conta e galeria" => (
+                t!("about.scope.account_name").into_owned(),
+                t!("about.scope.account_reason").into_owned(),
+            ),
+            "Modo de recuperação" => (
+                t!("about.scope.recovery_name").into_owned(),
+                if debug {
+                    t!("about.scope.recovery_reason_debug").into_owned()
+                } else {
+                    t!("about.scope.recovery_reason_clean").into_owned()
+                },
+            ),
+            _ => (
+                t!("about.scope.appearance_name").into_owned(),
+                t!("about.scope.appearance_reason").into_owned(),
+            ),
+        })
+        .collect()
+}
+
 /// A paragraph of prose capped at ~760 px (≈ 75 characters at the body size),
 /// so the About page does not run a 1000+ px line across the card.
 pub(crate) fn prose(ui: &mut egui::Ui, text: impl Into<String>, size: f32, color: Color32) {
@@ -62,7 +91,7 @@ impl GuiApp {
         let p = theme.palette;
         let debug = crate::debug::enabled();
         ui.label(
-            RichText::new("configurador Linux")
+            RichText::new(t!("about.tagline").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted),
         );
@@ -70,15 +99,18 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "EPOMAKER para Linux",
-            Some(&format!("versão {}", env!("CARGO_PKG_VERSION"))),
+            &t!("about.card.title").into_owned(),
+            Some(
+                &t!(
+                    "about.card.version_subtitle",
+                    version = env!("CARGO_PKG_VERSION")
+                )
+                .into_owned(),
+            ),
             |ui| {
                 prose(
                     ui,
-                    "Configurador desktop para as placas que este app já sabe endereçar, \
-                     construído só sobre os caminhos provados no hardware. O que não foi \
-                     provado aparece marcado e atrás do switch \"avançado\", nunca \
-                     escondido.",
+                    t!("about.card.intro").into_owned(),
                     theme.type_scale.body,
                     p.text,
                 );
@@ -87,24 +119,33 @@ impl GuiApp {
                     .num_columns(2)
                     .spacing([24.0, 8.0])
                     .show(ui, |ui| {
-                        let mut rows: Vec<(&str, &str)> = vec![
-                            ("versão do app", env!("CARGO_PKG_VERSION")),
+                        let mut rows: Vec<(String, String)> = vec![
                             (
-                                "versão de firmware",
-                                crate::settings_page::FIRMWARE_NOT_PUBLISHED,
+                                t!("about.row.app_version").into_owned(),
+                                env!("CARGO_PKG_VERSION").to_string(),
+                            ),
+                            (
+                                t!("about.row.firmware_version").into_owned(),
+                                crate::settings_page::firmware_not_published(),
                             ),
                         ];
                         if debug {
-                            rows.push(("interface", "egui 0.31 + eframe (glow)"));
-                            rows.push(("fonte de UI", theme.fonts.ui));
                             rows.push((
-                                "paleta",
-                                "tema claro do app oficial (re/analysis/ui/DESIGN.md)",
+                                t!("about.row.interface").into_owned(),
+                                "egui 0.31 + eframe (glow)".to_string(),
+                            ));
+                            rows.push((
+                                t!("about.row.ui_font").into_owned(),
+                                theme.fonts.ui.to_string(),
+                            ));
+                            rows.push((
+                                t!("about.row.palette").into_owned(),
+                                t!("about.row.palette_value_debug").into_owned(),
                             ));
                         }
                         rows.push((
-                            "caminho verificado",
-                            "uma tecla por vez, com releitura comparada",
+                            t!("about.row.verified_path").into_owned(),
+                            t!("about.row.verified_path_value").into_owned(),
                         ));
                         for (key, value) in rows {
                             ui.label(
@@ -122,7 +163,7 @@ impl GuiApp {
                     });
                 prose(
                     ui,
-                    crate::settings_page::FIRMWARE_ABSENT_REASON,
+                    crate::settings_page::firmware_absent_reason(),
                     theme.type_scale.micro,
                     p.text_muted,
                 );
@@ -134,27 +175,23 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Fora de escopo (por decisão)",
-            Some("três ausências que não são esquecimento"),
+            &t!("about.scope_card.title").into_owned(),
+            Some(&t!("about.scope_card.subtitle").into_owned()),
             |ui| {
-                for (name, reason) in OUT_OF_SCOPE {
+                for (name, reason) in out_of_scope_localized(debug) {
                     ui.horizontal(|ui| {
-                        widgets::pill(ui, &theme, "fora de escopo", PillTone::Muted);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("about.scope_pill").into_owned(),
+                            PillTone::Muted,
+                        );
                         ui.label(
                             RichText::new(name)
                                 .size(theme.type_scale.small)
                                 .color(p.text),
                         );
                     });
-                    let reason = if debug {
-                        reason
-                    } else if name == "Modo de recuperação" {
-                        "seria entrar no bootloader da placa; um erro nesse caminho deixa a \
-                         placa sem firmware — risco de brick. Não oferecemos esse modo, nem \
-                         escondido atrás do switch avançado."
-                    } else {
-                        reason
-                    };
                     prose(ui, reason, theme.type_scale.small, p.text_muted);
                     ui.add_space(theme.spacing.sm);
                 }
@@ -172,32 +209,38 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Dispositivo",
-                Some("os detalhes técnicos que a sidebar não mostra"),
+                &t!("about.device_card.title").into_owned(),
+                Some(&t!("about.device_card.subtitle").into_owned()),
                 |ui| {
                 egui::Grid::new("sobre-dispositivo")
                     .num_columns(2)
                     .spacing([24.0, 6.0])
                     .show(ui, |ui| {
-                        let mut rows: Vec<(&str, String)> = Vec::new();
+                        let mut rows: Vec<(String, String)> = Vec::new();
                         // A linha dedicada que o fornecedor mostra
                         // ("Current device VID/PID:"). O par vem da seleção da
                         // sessão, não de uma constante do catálogo.
                         rows.push((
-                            "VID/PID (par selecionado)",
+                            t!("about.device.vid_pid_label").into_owned(),
                             match self.selected_vid_pid() {
                                 Some((vendor, product)) => {
                                     format!("{vendor:04x}:{product:04x}")
                                 }
-                                None => "— (nenhum par selecionado)".to_string(),
+                                None => t!("about.device.no_pair").into_owned(),
                             },
                         ));
                         match &board {
                             Some(board) => {
-                                rows.push(("modelo", board.model.clone()));
-                                rows.push(("família", board.family.clone()));
                                 rows.push((
-                                    "interfaces",
+                                    t!("about.device.model_label").into_owned(),
+                                    board.model.clone(),
+                                ));
+                                rows.push((
+                                    t!("light.row.family").into_owned(),
+                                    board.family.clone(),
+                                ));
+                                rows.push((
+                                    t!("about.device.interfaces_label").into_owned(),
                                     if board.interfaces == 0 {
                                         "—".to_string()
                                     } else {
@@ -205,34 +248,41 @@ impl GuiApp {
                                     },
                                 ));
                                 rows.push((
-                                    "coleção 0xFFFF/2",
+                                    t!("about.device.collection_label").into_owned(),
                                     if board.config_collection {
-                                        "presente".to_string()
+                                        t!("about.device.present").into_owned()
                                     } else {
-                                        "ausente".to_string()
+                                        t!("about.device.absent").into_owned()
                                     },
                                 ));
                                 rows.push((
-                                    "registros no catálogo",
-                                    format!(
-                                        "{}{}",
-                                        board.records,
-                                        if board.is_unique() {
-                                            ""
-                                        } else {
-                                            " (par ambíguo)"
-                                        }
-                                    ),
+                                    t!("about.device.records_label").into_owned(),
+                                    if board.is_unique() {
+                                        board.records.to_string()
+                                    } else {
+                                        t!(
+                                            "about.device.records_ambiguous",
+                                            records = board.records
+                                        )
+                                        .into_owned()
+                                    },
                                 ));
                             }
-                            None => rows.push(("estado", "nenhuma placa selecionada".into())),
+                            None => rows.push((
+                                t!("about.device.state_label").into_owned(),
+                                t!("common.no_board_selected").into_owned(),
+                            )),
                         }
                         if let Some(layer) = &self.pages.keyboard.layer {
                             rows.push((
-                                "origem da grade",
+                                t!("about.device.grid_origin_label").into_owned(),
                                 match layer.source {
-                                    Source::Device => "leitura HID".to_string(),
-                                    Source::Capture => "captura real embutida".to_string(),
+                                    Source::Device => {
+                                        t!("about.device.grid_origin_hid").into_owned()
+                                    }
+                                    Source::Capture => {
+                                        t!("keyboard.other.source_capture_debug").into_owned()
+                                    }
                                 },
                             ));
                         }
@@ -264,20 +314,20 @@ impl GuiApp {
             .as_ref()
             .map(|board| proven_pair(board.vendor_id, board.product_id))
             .unwrap_or(false);
-        widgets::card(ui, &theme, proven_title, Some(proven_subtitle), |ui| {
+        widgets::card(ui, &theme, &proven_title, Some(&proven_subtitle), |ui| {
             let proven = if debug {
                 [
-                    "leitura do keymap (8 páginas de 64 bytes) e decodificação dos 128 slots",
-                    "escrita de um slot com o frame 0a perfil slot 00 00 01 00 ck",
-                    "backup por regiões (schema 2), com a recusa anotada no arquivo",
-                    "leitura de Ajustes por 0x84 / 0x86 / 0x89 / 0x91",
+                    t!("about.proven.debug_1").into_owned(),
+                    t!("about.proven.debug_2").into_owned(),
+                    t!("about.proven.debug_3").into_owned(),
+                    t!("about.proven.debug_4").into_owned(),
                 ]
             } else {
                 [
-                    "leitura do mapa de teclas",
-                    "escrita de uma tecla com releitura de conferência",
-                    "backup completo em arquivo, com a recusa anotada",
-                    "leitura dos ajustes do teclado",
+                    t!("about.proven.clean_1").into_owned(),
+                    t!("about.proven.clean_2").into_owned(),
+                    t!("about.proven.clean_3").into_owned(),
+                    t!("about.proven.clean_4").into_owned(),
                 ]
             };
             for line in proven {
@@ -285,7 +335,11 @@ impl GuiApp {
                     widgets::pill(
                         ui,
                         &theme,
-                        if proven_here { "ok" } else { "na bancada" },
+                        &if proven_here {
+                            "ok".to_string()
+                        } else {
+                            t!("about.proven.pill_bench").into_owned()
+                        },
                         if proven_here {
                             PillTone::Ok
                         } else {
@@ -305,8 +359,8 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Ainda não provado",
-            Some("o switch \"avançado\" da barra do topo é o que libera"),
+            &t!("about.unproven_card.title").into_owned(),
+            Some(&t!("about.unproven_card.subtitle").into_owned()),
             |ui| {
                 self.advanced_inventory(ui);
             },
@@ -330,17 +384,14 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Sistema e limites",
-            Some("o que a janela faz com a sessão do desktop — e o que ela recusa"),
+            &t!("about.system_card.title").into_owned(),
+            Some(&t!("about.system_card.subtitle").into_owned()),
             |ui| {
                 // Os dois switches de inicialização mudaram para Ajustes
                 // ("Opções de inicialização"), onde o original os põe; aqui
                 // fica só o que é desta página.
                 ui.label(
-                    RichText::new(
-                        "iniciar com o sistema e minimizar ao fechar ficam em Ajustes, em \
-                         \"Opções de inicialização\"",
-                    )
+                    RichText::new(t!("about.system.startup_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -351,25 +402,27 @@ impl GuiApp {
                     notify_ready,
                     egui::Checkbox::new(
                         &mut notifications,
-                        "notificações do desktop quando algo falha",
+                        t!("about.system.notifications_label").into_owned(),
                     ),
                 );
                 if response.changed() {
                     let _ = system.set_notifications(notifications);
                 }
                 if notify_ready {
-                    response.on_hover_text("usa notify-send; o app não embute servidor de aviso");
+                    response.on_hover_text(t!("about.system.notify_send_hover").into_owned());
                 } else {
-                    response.on_disabled_hover_text(crate::sysmenu::NOTIFY_ABSENT);
+                    response.on_disabled_hover_text(crate::sysmenu::notify_absent());
                     ui.label(
-                        RichText::new(crate::sysmenu::NOTIFY_ABSENT)
+                        RichText::new(crate::sysmenu::notify_absent())
                             .size(theme.type_scale.micro)
                             .color(p.warn),
                     );
                 }
                 if let Some(error) = &system.save_error {
                     ui.label(
-                        RichText::new(format!("o switch não foi salvo: {error}"))
+                        RichText::new(
+                            t!("about.system.switch_not_saved", error = error).into_owned(),
+                        )
                             .size(theme.type_scale.micro)
                             .color(p.danger),
                     );
@@ -384,8 +437,8 @@ impl GuiApp {
                 ui.add_space(theme.spacing.sm);
                 if debug {
                     for line in [
-                        crate::sysmenu::TRAY_ABSENT,
-                        crate::sysmenu::PREVIEW_STATES_ABSENT,
+                        crate::sysmenu::tray_absent(),
+                        crate::sysmenu::preview_states_absent(),
                     ] {
                         ui.label(
                             RichText::new(line)
@@ -410,7 +463,7 @@ impl GuiApp {
                 );
                 ui.add_space(theme.spacing.sm);
                 if ui
-                    .button("Ver a recusa do reset e o caminho seguro…")
+                    .button(t!("about.system.factory_reset_button").into_owned())
                     .clicked()
                 {
                     open_factory_reset = true;
@@ -421,7 +474,13 @@ impl GuiApp {
                     if crate::debug::enabled() {
                         ui.add_space(theme.spacing.xs);
                         ui.label(
-                            RichText::new(format!("contagem regressiva · {}", absent.reason))
+                            RichText::new(
+                                t!(
+                                    "about.system.countdown_line",
+                                    reason = absent.reason
+                                )
+                                .into_owned(),
+                            )
                                 .size(theme.type_scale.micro)
                                 .color(p.text_faint),
                         );
@@ -531,6 +590,7 @@ mod measure_tests {
 
     #[test]
     fn the_about_paragraphs_keep_a_760_px_measure() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let mut app = GuiApp::for_test();
         app.debug = false;
         let texts = painted(&mut app, 1136.0);

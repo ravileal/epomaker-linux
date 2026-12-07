@@ -6,6 +6,8 @@
 //! import validation explains what the page can and cannot execute. No HID is
 //! opened by this module.
 
+use rust_i18n::t;
+
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -25,19 +27,19 @@ pub enum BackupFormat {
 }
 
 impl BackupFormat {
-    pub fn label_pt(self) -> &'static str {
+    pub fn label_pt(self) -> String {
         match self {
-            BackupFormat::Region => "backup por região (JSON)",
-            BackupFormat::Sealed => "container selado (.epbak)",
-            BackupFormat::Unknown => "formato não reconhecido",
+            BackupFormat::Region => t!("localstore.format.region").into_owned(),
+            BackupFormat::Sealed => t!("localstore.format.sealed").into_owned(),
+            BackupFormat::Unknown => t!("localstore.format.unknown").into_owned(),
         }
     }
 
-    pub fn short_pt(self) -> &'static str {
+    pub fn short_pt(self) -> String {
         match self {
-            BackupFormat::Region => "região",
-            BackupFormat::Sealed => "selado",
-            BackupFormat::Unknown => "?",
+            BackupFormat::Region => t!("localstore.format_short.region").into_owned(),
+            BackupFormat::Sealed => t!("localstore.format_short.sealed").into_owned(),
+            BackupFormat::Unknown => "?".to_string(),
         }
     }
 }
@@ -92,10 +94,12 @@ pub fn list_dir(dir: &Path) -> Result<Vec<LocalFile>, String> {
         return Ok(Vec::new());
     }
     let entries = fs::read_dir(dir).map_err(|error| {
-        format!(
-            "não consigo listar {}: {error} (o diretório precisa ser legível pelo seu usuário)",
-            dir.display()
+        t!(
+            "localstore.error.list_failed",
+            dir = dir.display().to_string(),
+            error = error.to_string()
         )
+        .into_owned()
     })?;
     let mut files = Vec::new();
     for entry in entries.flatten() {
@@ -178,37 +182,64 @@ pub struct ExportReport {
 /// UI only sets from an explicit checkbox — there is no implicit path.
 pub fn export_copy(src: &Path, dst: &Path, overwrite: bool) -> Result<ExportReport, String> {
     if src == dst {
-        return Err("origem e destino são o mesmo arquivo; nada foi gravado".to_string());
+        return Err(t!("localstore.error.same_file").into_owned());
     }
-    let text = fs::read_to_string(src)
-        .map_err(|error| format!("não consigo ler {}: {error}", src.display()))?;
+    let text = fs::read_to_string(src).map_err(|error| {
+        t!(
+            "localstore.error.read_failed",
+            path = src.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
     let format = detect_format(&text);
     if format == BackupFormat::Unknown {
-        return Err(format!(
-            "{} não é um container nosso (nem .epbak selado nem JSON por região); nada foi gravado",
-            src.display()
-        ));
+        return Err(t!(
+            "localstore.error.not_a_container",
+            path = src.display().to_string()
+        )
+        .into_owned());
     }
     if let Some(parent) = dst.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("não consigo criar {}: {error}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|error| {
+                t!(
+                    "localstore.error.create_failed",
+                    path = parent.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?;
         }
     }
-    let mut source =
-        File::open(src).map_err(|error| format!("não consigo abrir {}: {error}", src.display()))?;
+    let mut source = File::open(src).map_err(|error| {
+        t!(
+            "localstore.error.open_failed",
+            path = src.display().to_string(),
+            error = error.to_string()
+        )
+        .into_owned()
+    })?;
     let mut target = if dst.exists() {
         if !overwrite {
-            return Err(format!(
-                "{} já existe; nada foi gravado (marque \"sobrescrever\" para confirmar)",
-                dst.display()
-            ));
+            return Err(t!(
+                "localstore.error.already_exists",
+                path = dst.display().to_string()
+            )
+            .into_owned());
         }
         OpenOptions::new()
             .write(true)
             .truncate(true)
             .open(dst)
-            .map_err(|error| format!("não consigo abrir {}: {error}", dst.display()))?
+            .map_err(|error| {
+                t!(
+                    "localstore.error.open_failed",
+                    path = dst.display().to_string(),
+                    error = error.to_string()
+                )
+                .into_owned()
+            })?
     } else {
         OpenOptions::new()
             .write(true)
@@ -216,18 +247,31 @@ pub fn export_copy(src: &Path, dst: &Path, overwrite: bool) -> Result<ExportRepo
             .open(dst)
             .map_err(|error| {
                 if error.kind() == io::ErrorKind::AlreadyExists {
-                    format!(
-                        "{} apareceu durante a exportação; nada foi sobrescrito",
-                        dst.display()
+                    t!(
+                        "localstore.error.appeared",
+                        path = dst.display().to_string()
                     )
+                    .into_owned()
                 } else {
-                    format!("não consigo criar {}: {error}", dst.display())
+                    t!(
+                        "localstore.error.create_failed",
+                        path = dst.display().to_string(),
+                        error = error.to_string()
+                    )
+                    .into_owned()
                 }
             })?
     };
     let bytes = io::copy(&mut source, &mut target)
         .and_then(|bytes| target.flush().map(|_| bytes))
-        .map_err(|error| format!("falha ao gravar {}: {error}", dst.display()))?;
+        .map_err(|error| {
+            t!(
+                "localstore.error.write_failed",
+                path = dst.display().to_string(),
+                error = error.to_string()
+            )
+            .into_owned()
+        })?;
     Ok(ExportReport {
         path: dst.to_path_buf(),
         bytes,
@@ -258,24 +302,18 @@ pub fn import_availability(
     demo: bool,
 ) -> Result<(), String> {
     match format {
-        BackupFormat::Unknown => Err(
-            "formato não reconhecido: só entram o .epbak selado e o JSON por região do nosso \
-             formato"
-                .to_string(),
-        ),
-        BackupFormat::Sealed => Err(
-            "o container selado confere (hash e seções), mas esta página não o executa: a \
-             importação para a placa usa o caminho por região. Nada foi escrito."
-                .to_string(),
-        ),
+        BackupFormat::Unknown => Err(t!("localstore.import.unknown").into_owned()),
+        BackupFormat::Sealed => {
+            Err(t!("localstore.import.sealed_not_executed").into_owned())
+        }
         BackupFormat::Region => {
             if !has_board {
-                Err("selecione a placa de destino no painel antes de importar".to_string())
+                Err(t!("localstore.import.pick_board").into_owned())
             } else if demo {
                 Err(if crate::debug::enabled() {
-                    "modo captura real: sem HID para importar nesta sessão".to_string()
+                    t!("localstore.import.demo_debug").into_owned()
                 } else {
-                    "nenhuma placa conectada nesta sessão: não há para onde importar".to_string()
+                    t!("localstore.import.demo_clean").into_owned()
                 })
             } else {
                 Ok(())

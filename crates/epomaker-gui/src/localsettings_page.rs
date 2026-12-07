@@ -10,6 +10,8 @@
 //! pretending otherwise would be a new write path.
 
 #[allow(unused_imports)]
+use rust_i18n::t;
+
 use crate::prelude::*;
 use crate::localstore::{self, BackupFormat, LocalFile};
 use crate::session;
@@ -186,28 +188,32 @@ impl LocalSettingsPage {
                         .filter(|region| region.status.is_supported())
                         .count();
                     self.detail = Some(if crate::debug::enabled() {
-                        format!(
-                            "schema {} · {} · {}:{:04x} {} · {} região(ões), {} suportada(s)",
-                            backup.schema,
-                            backup.family.label(),
-                            backup.identity.vendor_id,
-                            backup.identity.product_id,
-                            backup.identity.model,
-                            backup.regions.len(),
-                            supported
+                        t!(
+                            "localsettings.inspect.region_debug",
+                            schema = backup.schema,
+                            family = backup.family.label(),
+                            vid = format!("{:04x}", backup.identity.vendor_id),
+                            pid = format!("{:04x}", backup.identity.product_id),
+                            model = backup.identity.model.clone(),
+                            regions = backup.regions.len(),
+                            supported = supported
                         )
+                        .into_owned()
                     } else {
-                        format!(
-                            "{} · {} de {} região(ões) suportada(s)",
-                            backup.identity.model,
-                            supported,
-                            backup.regions.len()
+                        t!(
+                            "localsettings.inspect.region_clean",
+                            model = backup.identity.model.clone(),
+                            supported = supported,
+                            total = backup.regions.len()
                         )
+                        .into_owned()
                     });
                     self.detail_ok = true;
                 }
                 Err(error) => {
-                    self.detail = Some(format!("o arquivo não carrega: {error}"));
+                    self.detail = Some(
+                        t!("localsettings.inspect.load_failed", error = error).into_owned(),
+                    );
                     self.detail_ok = false;
                 }
             },
@@ -223,31 +229,33 @@ impl LocalSettingsPage {
                         .filter(|mac| !mac.is_empty())
                         .map(|mac| mac.line())
                         .collect();
-                    self.detail = Some(format!(
-                        "schema {} · {} · {} perfil(is), {} macro(s) · hash do arquivo e das \
-                         seções conferem{}",
-                        backup.schema_version,
-                        backup.device.variant.as_str(),
-                        backup.profiles.len(),
-                        backup.macros.len(),
-                        if readable.is_empty() {
-                            String::new()
-                        } else {
-                            format!("\n{}", readable.join("\n"))
-                        }
-                    ));
+                    self.detail = Some(
+                        t!(
+                            "localsettings.inspect.sealed_ok",
+                            schema = backup.schema_version,
+                            variant = backup.device.variant.as_str(),
+                            profiles = backup.profiles.len(),
+                            macros = backup.macros.len(),
+                            readable = if readable.is_empty() {
+                                String::new()
+                            } else {
+                                format!("\n{}", readable.join("\n"))
+                            }
+                        )
+                        .into_owned(),
+                    );
                     self.detail_ok = true;
                 }
                 Err(error) => {
-                    self.detail = Some(format!("o container não abre: {error}"));
+                    self.detail = Some(
+                        t!("localsettings.inspect.open_failed", error = error).into_owned(),
+                    );
                     self.detail_ok = false;
                 }
             },
             BackupFormat::Unknown => {
-                self.detail = Some(
-                    "formato não reconhecido: não é o JSON por região nem o .epbak selado"
-                        .to_string(),
-                );
+                self.detail =
+                    Some(t!("localsettings.inspect.unknown_format").into_owned());
                 self.detail_ok = false;
             }
         }
@@ -260,23 +268,24 @@ impl LocalSettingsPage {
     /// Export the selected file as a create-only copy.
     pub(crate) fn export_selected(&mut self) {
         let Some(source) = self.selected.clone() else {
-            self.note(false, "nenhum arquivo selecionado; nada foi gravado");
+            self.note(false, t!("localsettings.export.no_file").into_owned());
             return;
         };
         let target = PathBuf::from(self.export_path.trim());
         if target.as_os_str().is_empty() {
-            self.note(false, "informe o caminho de destino; nada foi gravado");
+            self.note(false, t!("localsettings.export.no_destination").into_owned());
             return;
         }
         match localstore::export_copy(&source, &target, self.overwrite) {
             Ok(report) => {
                 self.note(
                     true,
-                    format!(
-                        "exportado para {} ({} bytes, cópia nova)",
-                        report.path.display(),
-                        report.bytes
-                    ),
+                    t!(
+                        "localsettings.exported_line",
+                        path = report.path.display().to_string(),
+                        bytes = report.bytes
+                    )
+                    .into_owned(),
                 );
                 self.refresh();
             }
@@ -346,13 +355,15 @@ impl LocalSettingsPage {
             Ok(()) => {
                 // "Saved successfully. You can view it in local configurations",
                 // no vocabulário de uma linha da barra.
-                let line = crate::local_save::saved_line("biblioteca");
+                let line = crate::local_save::saved_line(
+                    &t!("localsettings.library_name").into_owned(),
+                );
                 self.schema_status = Some(
                     crate::notice::Notice::saved(
                         crate::notice::Domain::Settings,
                         1,
-                        "esquema",
-                        "veja em Configurações locais",
+                        t!("localsettings.notice_scheme_noun").into_owned(),
+                        t!("localsettings.notice_see_local").into_owned(),
                     )
                     .line(),
                 );
@@ -435,69 +446,75 @@ impl LocalSettingsPage {
         widgets::card(
             ui,
             theme,
-            "Esquemas nomeados",
-            Some("Rename e nome até 20 caracteres · nome + descrição + rascunho · auto-save"),
+            &t!("localsettings.schemas.title").into_owned(),
+            Some(&t!("localsettings.schemas.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Novo esquema").clicked() {
+                    if ui.button(t!("keyboard.scheme.new").into_owned()).clicked() {
                         create = true;
                     }
                     ui.label(
-                        RichText::new(format!(
-                            "{} esquema(s) · {}",
-                            self.schemas.schemas.len(),
-                            self.schemas.path.display()
-                        ))
+                        RichText::new(
+                            t!(
+                                "localsettings.schemas.count_line",
+                                count = self.schemas.schemas.len(),
+                                path = self.schemas.path.display().to_string()
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
-                        RichText::new("método de salvamento:")
+                        RichText::new(t!("localsettings.schemas.save_method_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     if ui
                         .button(RichText::new(self.save_method.label_pt()).small())
-                        .on_hover_text(
-                            "Salvamento automático: ligado grava a cada mudança; desligado \
-                             espera o botão \"Salvar agora\"",
-                        )
+                        .on_hover_text(t!("localsettings.schemas.save_method_hover").into_owned())
                         .clicked()
                     {
                         toggle_save_method = true;
                     }
                     if ui
                         .button(RichText::new(self.apply_mode.label_pt()).small())
-                        .on_hover_text(
-                            "Aplicação imediata: o modo imediato envia o plano validado sem o \
-                             clique extra — nunca com dry-run, avançado desligado ou job em \
-                             andamento",
-                        )
+                        .on_hover_text(t!("localsettings.schemas.apply_hover").into_owned())
                         .clicked()
                     {
                         toggle_apply_mode = true;
                     }
                     if !self.save_method.autosaves() && self.schemas.is_dirty() {
-                        widgets::pill(ui, theme, "mudanças pendentes", PillTone::Warn);
-                        if ui.small_button("Salvar agora").clicked() {
+                        widgets::pill(
+                            ui,
+                            theme,
+                            &t!("localsettings.schemas.pending_pill").into_owned(),
+                            PillTone::Warn,
+                        );
+                        if ui.small_button(t!("localsettings.schemas.save_now_button").into_owned()).clicked() {
                             save_now = true;
                         }
                     }
                 });
                 if self.unsaved_switch.is_some() {
                     ui.horizontal_wrapped(|ui| {
-                        widgets::pill(ui, theme, "não salvo", PillTone::Warn);
+                        widgets::pill(
+                            ui,
+                            theme,
+                            &t!("localsettings.schemas.unsaved_pill").into_owned(),
+                            PillTone::Warn,
+                        );
                         ui.label(
-                            RichText::new(crate::local_save::UNSAVED_PROMPT)
+                            RichText::new(crate::local_save::unsaved_prompt())
                                 .size(theme.type_scale.micro)
                                 .color(p.text_muted),
                         );
-                        if ui.small_button("Sincronizar").clicked() {
+                        if ui.small_button(t!("localsettings.schemas.sync_button").into_owned()).clicked() {
                             unsaved_sync = true;
                         }
-                        if ui.small_button("Cancelar").clicked() {
+                        if ui.small_button(t!("common.cancel").into_owned()).clicked() {
                             unsaved_cancel = true;
                         }
                     });
@@ -514,10 +531,7 @@ impl LocalSettingsPage {
                 ui.add_space(theme.spacing.xs);
                 if self.schemas.schemas.is_empty() {
                     ui.label(
-                        RichText::new(
-                            "Nenhum esquema ainda. \"Novo esquema\" cria um com nome provisório; \
-                             renomeie até 20 caracteres e o rascunho é salvo sozinho.",
-                        )
+                        RichText::new(t!("localsettings.schemas.empty").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -541,17 +555,24 @@ impl LocalSettingsPage {
                         }
                         if delete_confirmed(self.schema_remove_armed, schema.id) {
                             ui.label(
-                                RichText::new("apagar este esquema? não há desfazer")
+                                RichText::new(t!("localsettings.schemas.remove_prompt").into_owned())
                                     .size(theme.type_scale.micro)
                                     .color(p.danger),
                             );
-                            if ui.small_button("Confirmar exclusão").clicked() {
+                            if ui.small_button(
+                                t!("localsettings.schemas.confirm_delete_button").into_owned(),
+                            )
+                            .clicked()
+                            {
                                 remove = Some(schema.id);
                             }
-                            if ui.small_button("Cancelar").clicked() {
+                            if ui.small_button(t!("common.cancel").into_owned()).clicked() {
                                 cancel_remove = true;
                             }
-                        } else if ui.small_button("remover").clicked() {
+                        } else if ui
+                            .small_button(t!("localsettings.schemas.remove_button").into_owned())
+                            .clicked()
+                        {
                             arm_remove = Some(schema.id);
                         }
                     });
@@ -574,7 +595,11 @@ impl LocalSettingsPage {
             self.resolve_unsaved_switch(Some(crate::local_save::UnsavedChoice::Cancel));
         }
         if create {
-            let base = format!("Esquema {}", self.schemas.schemas.len() + 1);
+            let base = t!(
+                "localsettings.schemas.default_name_numbered",
+                number = self.schemas.schemas.len() + 1
+            )
+            .into_owned();
             let existing: Vec<String> = self
                 .schemas
                 .schemas
@@ -598,7 +623,10 @@ impl LocalSettingsPage {
         }
         if cancel_remove {
             self.schema_remove_armed = None;
-            self.schema_status = Some((true, "exclusão cancelada: nada foi apagado".to_string()));
+            self.schema_status = Some((
+                true,
+                t!("localsettings.schemas.deletion_canceled").into_owned(),
+            ));
         }
         if let Some(id) = remove {
             self.schema_remove_armed = None;
@@ -607,7 +635,9 @@ impl LocalSettingsPage {
                 .schemas
                 .schema(id)
                 .map(|schema| schema.name.clone())
-                .unwrap_or_else(|| format!("esquema {id}"));
+                .unwrap_or_else(|| {
+                    t!("localsettings.schemas.fallback_name", id = id).into_owned()
+                });
             if self.schemas.remove(id) {
                 self.autosave_schemas();
                 if was_selected {
@@ -622,15 +652,24 @@ impl LocalSettingsPage {
                 let (ok, text) = crate::notice::Notice::deleted(
                     crate::notice::Domain::Settings,
                     1,
-                    "esquema",
-                    format!("\"{name}\" saiu da biblioteca local {}", self.schemas.path.display()),
+                    t!("localsettings.notice_scheme_noun").into_owned(),
+                    t!(
+                        "localsettings.delete.left_library",
+                        name = name,
+                        path = self.schemas.path.display().to_string()
+                    )
+                    .into_owned(),
                 )
                 .line();
                 self.schema_status = Some((ok, text));
             } else {
                 let (ok, text) = crate::notice::Notice::file_failed(
                     crate::notice::Domain::Settings,
-                    format!("não foi possível apagar \"{name}\" da biblioteca local"),
+                    t!(
+                        "localsettings.delete.failed_detail",
+                        name = name
+                    )
+                    .into_owned(),
                 )
                 .line();
                 self.schema_status = Some((ok, text));
@@ -652,12 +691,12 @@ impl LocalSettingsPage {
         widgets::card(
             ui,
             theme,
-            &format!("Editar \"{}\"", schema.name),
-            Some("o nome é gravado ao sair do campo; o rascunho, a cada mudança"),
+            &t!("localsettings.edit.title", name = schema.name.clone()).into_owned(),
+            Some(&t!("localsettings.edit.subtitle").into_owned()),
             |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("nome")
+                        RichText::new(t!("macro.header.name").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -686,7 +725,7 @@ impl LocalSettingsPage {
                 });
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("descrição")
+                        RichText::new(t!("localsettings.edit.description_label").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -694,7 +733,7 @@ impl LocalSettingsPage {
                         .add(
                             egui::TextEdit::singleline(&mut description_buf)
                                 .desired_width(ui.available_width() - 8.0)
-                                .hint_text("para que serve este esquema"),
+                                .hint_text(t!("localsettings.edit.description_hint").into_owned()),
                         )
                         .changed()
                     {
@@ -704,20 +743,24 @@ impl LocalSettingsPage {
                 ui.add_space(theme.spacing.xs);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("perfil")
+                        RichText::new(t!("magnetic.confirm.row_profile").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
                     let mut shown = i32::from(draft.profile) + 1;
                     if ui
-                        .add(egui::DragValue::new(&mut shown).range(1..=8).prefix("perfil "))
+                        .add(
+                            egui::DragValue::new(&mut shown)
+                                .range(1..=8)
+                                .prefix(t!("mouse.profile_prefix").into_owned()),
+                        )
                         .changed()
                     {
                         draft.profile = (shown - 1).clamp(0, 7) as u8;
                         changed = true;
                     }
                     ui.label(
-                        RichText::new("debounce")
+                        RichText::new(t!("mouse.field.debounce").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                     );
@@ -764,10 +807,7 @@ impl LocalSettingsPage {
                 });
                 ui.add_space(theme.spacing.xs);
                 ui.label(
-                    RichText::new(
-                        "O rascunho é local: nada aqui é enviado à placa. O limite de 20 \
-                         caracteres vale no campo e na gravação.",
-                    )
+                    RichText::new(t!("localsettings.edit.draft_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_faint),
                 );
@@ -819,18 +859,15 @@ impl LocalSettingsPage {
         ui.add_space(theme.spacing.sm);
         ui.horizontal(|ui| {
             if ui
-                .button("Gravar este esquema na placa…")
-                .on_hover_text(
-                    "monta um plano por campo que o esquema muda, relê o antes e abre a \
-                     confirmação única; nada sai antes do diálogo",
-                )
+                .button(t!("localsettings.edit.write_button").into_owned())
+                .on_hover_text(t!("localsettings.edit.write_hover").into_owned())
                 .clicked()
             {
                 write = true;
             }
             if crate::debug::enabled() {
                 ui.label(
-                    RichText::new("um frame por campo, na ordem do esquema")
+                    RichText::new(t!("localsettings.edit.write_debug_note").into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.text_faint),
                 );
@@ -848,22 +885,26 @@ impl LocalSettingsPage {
     /// One line with the six areas the complete save stores, so the operator
     /// sees exactly what leaves the per-area cards behind.
     pub(crate) fn schema_draft_line(&self, draft: &crate::localschemas::SchemaDraft) -> String {
-        format!(
-            "perfil {} · debounce {} ms · sleep BT {}/2.4G {}/repouso BT {}/repouso 2.4G {} min · \
-             auto-OS {} · KB option {:?} · report rate {}",
-            draft.profile + 1,
-            draft.debounce,
-            draft.sleep.time_bt,
-            draft.sleep.time_24,
-            draft.sleep.deep_bt,
-            draft.sleep.deep_24,
-            if draft.auto_os { "ligado" } else { "desligado" },
-            draft.kboption.system,
-            draft
+        t!(
+            "localsettings.draft_line",
+            profile = draft.profile + 1,
+            debounce = draft.debounce,
+            bt = draft.sleep.time_bt,
+            wireless = draft.sleep.time_24,
+            rest_bt = draft.sleep.deep_bt,
+            rest_24g = draft.sleep.deep_24,
+            auto_os = if draft.auto_os {
+                t!("common.on").into_owned()
+            } else {
+                t!("common.off").into_owned()
+            },
+            os = format!("{:?}", draft.kboption.system),
+            rate = draft
                 .report_rate
                 .map(|index| index.to_string())
-                .unwrap_or_else(|| "—".to_string()),
+                .unwrap_or_else(|| "—".to_string())
         )
+        .into_owned()
     }
 
     /// The one button that saves the **complete** schema — all six areas the
@@ -886,15 +927,12 @@ impl LocalSettingsPage {
         widgets::card(
             ui,
             theme,
-            "Salvar esquema completo",
-            Some("as seis áreas do modelo no mesmo SchemaStore · confirmação em dois gestos"),
+            &t!("localsettings.global_save.title").into_owned(),
+            Some(&t!("localsettings.global_save.subtitle").into_owned()),
             |ui| {
                 let Some(draft) = draft else {
                     ui.label(
-                        RichText::new(
-                            "sem rascunho de ajustes: abra a aba Ajustes e leia os campos antes \
-                             de salvar o esquema completo",
-                        )
+                        RichText::new(t!("localsettings.global_save.no_draft").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
@@ -902,10 +940,7 @@ impl LocalSettingsPage {
                 };
                 if !read_ready {
                     ui.label(
-                        RichText::new(
-                            "nada lido da placa: o esquema completo só grava valores que vieram \
-                             de uma leitura; use \"Ler ajustes\" antes",
-                        )
+                        RichText::new(t!("localsettings.global_save.not_read").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
@@ -914,8 +949,7 @@ impl LocalSettingsPage {
                 let Some(id) = self.schema_selected else {
                     ui.label(
                         RichText::new(
-                            "crie ou selecione um esquema nomeado acima: o esquema completo é \
-                             gravado no mesmo arquivo da biblioteca",
+                            t!("localsettings.global_save.no_schema_selected").into_owned(),
                         )
                         .size(theme.type_scale.small)
                         .color(p.warn),
@@ -925,7 +959,7 @@ impl LocalSettingsPage {
                 let Some(schema_name) = self.schemas.schema(id).map(|schema| schema.name.clone())
                 else {
                     ui.label(
-                        RichText::new("o esquema selecionado não existe mais; selecione outro")
+                        RichText::new(t!("localsettings.global_save.schema_missing").into_owned())
                             .size(theme.type_scale.small)
                             .color(p.warn),
                     );
@@ -939,36 +973,40 @@ impl LocalSettingsPage {
                 );
                 if others {
                     ui.label(
-                        RichText::new(format!(
-                            "\"{schema_name}\" já tem outro rascunho: o segundo gesto o substitui",
-                        ))
+                        RichText::new(
+                            t!(
+                                "localsettings.global_save.other_draft",
+                                name = schema_name
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.warn),
                     );
                 } else {
                     ui.label(
-                        RichText::new(format!(
-                            "\"{schema_name}\" já tem exatamente este rascunho: o segundo gesto \
-                             regrava o arquivo",
-                        ))
+                        RichText::new(
+                            t!(
+                                "localsettings.global_save.same_draft",
+                                name = schema_name
+                            )
+                            .into_owned(),
+                        )
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
                 }
                 let armed = self.global_arm == Some(id);
                 let label = if armed {
-                    "Confirmar: gravar o esquema completo (2/2)…".to_string()
+                    t!("localsettings.global_save.confirm_button").into_owned()
                 } else if others {
-                    "Salvar esquema completo… (1/2, substitui o rascunho atual)".to_string()
+                    t!("localsettings.global_save.replace_button").into_owned()
                 } else {
-                    "Salvar esquema completo… (1/2)".to_string()
+                    t!("localsettings.global_save.save_button").into_owned()
                 };
                 if ui
                     .button(label)
-                    .on_hover_text(
-                        "grava perfil, debounce, sleep, auto-OS, KB option e report rate no \
-                         mesmo esquema nomeado; nada é enviado à placa",
-                    )
+                    .on_hover_text(t!("localsettings.global_save.hover").into_owned())
                     .clicked()
                 {
                     wrote = self.global_save_step(id, draft);
@@ -1001,7 +1039,7 @@ impl LocalSettingsPage {
             self.global_arm = None;
             self.schema_status = Some((
                 false,
-                "o esquema selecionado não existe mais; selecione outro".to_string(),
+                t!("localsettings.global_save.schema_missing").into_owned(),
             ));
             return false;
         };
@@ -1009,9 +1047,11 @@ impl LocalSettingsPage {
             self.global_arm = Some(id);
             self.schema_status = Some((
                 true,
-                format!(
-                    "primeiro gesto: clique de novo para gravar as seis áreas em \"{schema_name}\""
-                ),
+                t!(
+                    "localsettings.global_save.armed_status",
+                    name = schema_name
+                )
+                .into_owned(),
             ));
             return false;
         }
@@ -1030,16 +1070,16 @@ impl LocalSettingsPage {
                     self.schema_status = Some(if changed {
                         (
                             true,
-                            format!(
-                                "esquema completo gravado em \"{schema_name}\": seis áreas no \
-                                 mesmo arquivo"
-                            ),
+                            t!(
+                                "localsettings.global_save.done_changed",
+                                name = schema_name
+                            )
+                            .into_owned(),
                         )
                     } else {
                         (
                             true,
-                            "o esquema já tinha exatamente este rascunho; nada mudou no arquivo"
-                                .to_string(),
+                            t!("localsettings.global_save.done_unchanged").into_owned(),
                         )
                     });
                     changed
@@ -1088,10 +1128,25 @@ impl GuiApp {
         let page = &mut self.pages.localsettings;
 
         ui.horizontal(|ui| {
-            widgets::pill(ui, &theme, "local, sem nuvem", PillTone::Info);
-            widgets::pill(ui, &theme, "exportar = cópia nova", PillTone::Muted);
+            widgets::pill(
+                ui,
+                &theme,
+                &t!("localsettings.pill_local_no_cloud").into_owned(),
+                PillTone::Info,
+            );
+            widgets::pill(
+                ui,
+                &theme,
+                &t!("localsettings.pill_export_new_copy").into_owned(),
+                PillTone::Muted,
+            );
             if dry_run && crate::debug::enabled() {
-                widgets::pill(ui, &theme, "dry-run padrão", PillTone::Info);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("localsettings.pill_dry_run_default").into_owned(),
+                    PillTone::Info,
+                );
             }
         });
         // O menu "Mais" manda para cá já sabendo o que o operador quer: uma
@@ -1100,12 +1155,14 @@ impl GuiApp {
         if std::mem::take(&mut page.focus_global_save) {
             ui.add_space(theme.spacing.sm);
             ui.horizontal(|ui| {
-                widgets::pill(ui, &theme, "vindo do menu Mais", PillTone::Info);
+                widgets::pill(
+                    ui,
+                    &theme,
+                    &t!("localsettings.focus_pill").into_owned(),
+                    PillTone::Info,
+                );
                 ui.label(
-                    RichText::new(
-                        "o cartão \"Salvar esquema completo\" está abaixo: ele grava as seis \
-                         áreas num esquema nomeado, em dois gestos",
-                    )
+                    RichText::new(t!("localsettings.focus_note").into_owned())
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -1113,34 +1170,33 @@ impl GuiApp {
         }
         ui.add_space(theme.spacing.sm);
         ui.label(
-            RichText::new(
-                "Os containers deste computador: o JSON por região que a aba Backup grava e o \
-                 .epbak selado do nosso formato. Nada sai da máquina — não há conta, login, \
-                 upload nem galeria.",
-            )
+            RichText::new(t!("localsettings.intro").into_owned())
             .size(theme.type_scale.small)
             .color(p.text_muted),
         );
         ui.add_space(theme.spacing.md);
 
-        widgets::card(ui, &theme, "Diretório", None, |ui| {
+        widgets::card(
+            ui,
+            &theme,
+            &t!("localsettings.directory.title").into_owned(),
+            None,
+            |ui| {
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut page.dir)
                         .desired_width(ui.available_width() - 120.0),
                 );
-                if ui.button("Atualizar").clicked() {
+                if ui.button(t!("localsettings.refresh_button").into_owned()).clicked() {
                     page.refresh();
                 }
             });
             ui.add_space(theme.spacing.xs);
             ui.label(
                 RichText::new(if crate::debug::enabled() {
-                    "O padrão é ~/epomaker-backups (ou EPOMAKER_BACKUP_DIR). Só nomes .json e \
-                     .epbak entram na lista; o formato é lido do conteúdo, não da extensão."
+                    t!("localsettings.directory.note_debug").into_owned()
                 } else {
-                    "O padrão é ~/epomaker-backups. Só nomes .json e .epbak entram na lista; o \
-                     formato é lido do conteúdo, não da extensão."
+                    t!("localsettings.directory.note_clean").into_owned()
                 })
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
@@ -1158,16 +1214,18 @@ impl GuiApp {
         widgets::card(
             ui,
             &theme,
-            "Arquivos encontrados",
-            Some(&format!("{} arquivo(s)", page.files.len())),
+            &t!("localsettings.files.title").into_owned(),
+            Some(
+                &t!(
+                    "localsettings.files.count_subtitle",
+                    count = page.files.len()
+                )
+                .into_owned(),
+            ),
             |ui| {
                 if page.files.is_empty() {
                     ui.label(
-                        RichText::new(
-                            "Nenhum container ainda. A primeira captura da aba Backup cria o \
-                             diretório e o primeiro .json; copie um .epbak para cá para vê-lo \
-                             listado.",
-                        )
+                        RichText::new(t!("localsettings.files.empty").into_owned())
                         .size(theme.type_scale.small)
                         .color(p.text_muted),
                     );
@@ -1190,10 +1248,13 @@ impl GuiApp {
                     .spacing([spacing, 6.0])
                     .show(ui, |ui| {
                         for (column, width) in [
-                            ("Arquivo", name_w),
-                            ("Formato", format_w),
-                            ("Tamanho", size_w),
-                            ("Modificado", modified_w),
+                            (t!("localsettings.files.col_file").into_owned(), name_w),
+                            (t!("localsettings.files.col_format").into_owned(), format_w),
+                            (t!("localsettings.files.col_size").into_owned(), size_w),
+                            (
+                                t!("localsettings.files.col_modified").into_owned(),
+                                modified_w,
+                            ),
                         ] {
                             table_cell(ui, width, |ui| {
                                 ui.label(
@@ -1282,12 +1343,12 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Exportar cópia",
-                Some("grava um arquivo novo; nunca sobrescreve sem confirmação"),
+                &t!("localsettings.export_card.title").into_owned(),
+                Some(&t!("localsettings.export_card.subtitle").into_owned()),
                 |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("destino")
+                            RichText::new(t!("localsettings.export_card.destination_label").into_owned())
                                 .size(theme.type_scale.small)
                                 .color(p.text_muted),
                         );
@@ -1299,27 +1360,35 @@ impl GuiApp {
                     let state = localstore::export_state(Path::new(page.export_path.trim()));
                     ui.horizontal(|ui| {
                         if state == localstore::ExportState::Exists {
-                            widgets::pill(ui, &theme, "destino já existe", PillTone::Warn);
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("localsettings.export_card.destination_exists").into_owned(),
+                                PillTone::Warn,
+                            );
                         } else {
-                            widgets::pill(ui, &theme, "destino livre", PillTone::Ok);
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("localsettings.export_card.destination_free").into_owned(),
+                                PillTone::Ok,
+                            );
                         }
                         ui.checkbox(
                             &mut page.overwrite,
-                            "sobrescrever se o destino já existir (confirmação explícita)",
+                            t!("localsettings.export_card.overwrite_label").into_owned(),
                         );
                     });
                     ui.add_space(theme.spacing.xs);
                     let free = page.selected.is_some() && file.format != BackupFormat::Unknown;
                     let label = if page.overwrite {
-                        "Exportar e sobrescrever"
+                        t!("localsettings.export_card.overwrite_button").into_owned()
                     } else {
-                        "Exportar (cria arquivo novo)"
+                        t!("localsettings.export_card.create_button").into_owned()
                     };
                     if ui
                         .add_enabled(free, egui::Button::new(label))
-                        .on_hover_text(
-                        "cria uma cópia do arquivo no destino escolhido; nada é enviado à placa",
-                    )
+                        .on_hover_text(t!("localsettings.export_card.hover").into_owned())
                         .clicked()
                     {
                         page.export_selected();
@@ -1336,26 +1405,23 @@ impl GuiApp {
             widgets::card(
                 ui,
                 &theme,
-                "Importar para a placa",
+                &t!("localsettings.import_card.title").into_owned(),
                 crate::debug::only(
                     crate::debug::enabled(),
-                    "mesmo motor de escrita da aba Backup, com confirmação e dry-run padrão",
-                ),
+                    t!("localsettings.import_card.subtitle_debug").into_owned(),
+                )
+                .as_deref(),
                 |ui| {
                     ui.label(
                         RichText::new(match file.format {
                             BackupFormat::Region => {
-                                "O arquivo entra como plano de restauração: releitura das regiões, \
-                                 confirmação com o número de regiões e, sem dry-run, o motor de \
-                                 escrita com backup pré-restore."
+                                t!("localsettings.import_card.region_note").into_owned()
                             }
                             BackupFormat::Sealed => {
-                                "O container selado é conferido pelo hash, mas a execução fica no \
-                                 caminho por região: esta página não converte nem inventa um \
-                                 executor novo."
+                                t!("localsettings.import_card.sealed_note").into_owned()
                             }
                             BackupFormat::Unknown => {
-                                "Formato não reconhecido: nada pode ser importado."
+                                t!("localsettings.import_card.unknown_note").into_owned()
                             }
                         })
                         .size(theme.type_scale.small)
@@ -1365,14 +1431,24 @@ impl GuiApp {
                     match &availability {
                         Ok(()) => {
                             if ui
-                                .add_enabled(!job_busy, egui::Button::new("Importar para a placa…"))
+                                .add_enabled(
+                                    !job_busy,
+                                    egui::Button::new(
+                                        t!("localsettings.import_card.button").into_owned(),
+                                    ),
+                                )
                                 .clicked()
                             {
                                 do_import = true;
                             }
                         }
                         Err(reason) => {
-                            ui.add_enabled(false, egui::Button::new("Importar para a placa…"));
+                            ui.add_enabled(
+                                false,
+                                egui::Button::new(
+                                    t!("localsettings.import_card.button").into_owned(),
+                                ),
+                            );
                             ui.label(
                                 RichText::new(reason)
                                     .size(theme.type_scale.small)
@@ -1383,12 +1459,15 @@ impl GuiApp {
                     if let Some(preview) = &page.preview {
                         ui.add_space(theme.spacing.xs);
                         ui.label(
-                            RichText::new(format!(
-                                "plano: {} região(ões) gravável(is) de {} presente(s) · {}",
-                                preview.writable_regions().len(),
-                                preview.regions.len(),
-                                preview.path.display()
-                            ))
+                            RichText::new(
+                                t!(
+                                    "localsettings.import_card.preview_line",
+                                    writable = preview.writable_regions().len(),
+                                    present = preview.regions.len(),
+                                    path = preview.path.display().to_string()
+                                )
+                                .into_owned(),
+                            )
                             .size(theme.type_scale.small)
                             .color(p.text_muted),
                         );
@@ -1413,15 +1492,18 @@ impl GuiApp {
         }
         if crate::debug::enabled() {
             ui.label(
-                RichText::new(format!(
-                    "dry-run {} · {}",
-                    crate::app::sim(dry_run),
-                    if advanced {
-                        "avançado ligado: a importação real ainda exige a confirmação"
-                    } else {
-                        "a importação real também exige o switch avançado"
-                    }
-                ))
+                RichText::new(
+                    t!(
+                        "localsettings.debug_line",
+                        state = crate::app::sim(dry_run),
+                        message = if advanced {
+                            t!("localsettings.debug_line.advanced_on").into_owned()
+                        } else {
+                            t!("localsettings.debug_line.advanced_off").into_owned()
+                        }
+                    )
+                    .into_owned(),
+                )
                 .size(theme.type_scale.micro)
                 .color(p.text_faint),
             );
@@ -1439,7 +1521,7 @@ impl GuiApp {
     /// the one confirmation that leads to the write engine.
     pub(crate) fn import_local_backup(&mut self) {
         let Some(file) = self.pages.localsettings.selected_file().cloned() else {
-            self.note(false, "nenhum arquivo selecionado; nada foi enviado");
+            self.note(false, t!("localsettings.import.no_file").into_owned());
             return;
         };
         if let Err(reason) = localstore::import_availability(
@@ -1453,7 +1535,10 @@ impl GuiApp {
         let preview = match session::preview_restore(&file.path) {
             Ok(preview) => preview,
             Err(error) => {
-                self.note(false, format!("não consigo ler o backup: {error}"));
+                self.note(
+                    false,
+                    t!("localsettings.import.read_failed", error = error).into_owned(),
+                );
                 return;
             }
         };
@@ -1462,10 +1547,11 @@ impl GuiApp {
         if self.dry_run {
             self.note(
                 true,
-                format!(
-                    "dry-run: importação simulada ({writable} região(ões) gravável(is)); nada foi \
-                     enviado"
-                ),
+                t!(
+                    "localsettings.import.dry_run_note",
+                    writable = writable
+                )
+                .into_owned(),
             );
             return;
         }
@@ -1488,10 +1574,11 @@ impl GuiApp {
         ));
         self.note(
             true,
-            format!(
-                "importação preparada: {writable} região(ões); a confirmação ainda pode ser \
-                 cancelada"
-            ),
+            t!(
+                "localsettings.import.prepared_note",
+                writable = writable
+            )
+            .into_owned(),
         );
     }
 }
@@ -1514,11 +1601,24 @@ mod tests {
     /// técnico do gravador: a frase antiga não pode voltar ao texto visível.
     #[test]
     fn a_copia_exportada_nao_usa_o_termo_create_only() {
+        use rust_i18n::t;
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let source = include_str!("localsettings_page.rs");
-        assert!(!source.contains("\"cópia create-only\""));
-        assert!(!source.contains("\"exportar = create-only\""));
-        assert!(source.contains("\"exportado para {} ({} bytes, cópia nova)\""));
-        assert!(source.contains("\"exportar = cópia nova\""));
+        assert!(!source.contains(&format!("{}create-only", "cópia ")));
+        assert!(!source.contains(&format!("{}create-only", "exportar = ")));
+        for key in [
+            "localsettings.exported_line",
+            "localsettings.pill_export_new_copy",
+        ] {
+            assert!(source.contains(key), "chave ausente: {key}");
+        }
+        let resolved = t!(
+            "localsettings.exported_line",
+            path = "destino.json",
+            bytes = 12
+        );
+        assert!(resolved.contains("cópia nova"), "{resolved}");
+        assert!(!resolved.contains("create-only"), "{resolved}");
     }
 
     #[test]
@@ -1534,6 +1634,7 @@ mod tests {
     /// o segundo grava as seis áreas no mesmo SchemaStore.
     #[test]
     fn the_save_method_holds_the_file_and_the_unsaved_prompt_guards_the_switch() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("save-method");
         let path = dir.join("schemas.json");
         let mut page = LocalSettingsPage::default();
@@ -1577,6 +1678,7 @@ mod tests {
 
     #[test]
     fn the_global_save_needs_two_gestures_and_writes_every_area() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = scratch("global-save");
         let path = dir.join("schemas.json");
         let mut page = LocalSettingsPage::default();
@@ -1752,6 +1854,7 @@ mod layout_tests {
 
     #[test]
     fn the_file_band_reaches_the_card_edge_and_the_export_button_keeps_bottom_padding() {
+        crate::i18n::set(crate::i18n::Locale::PtBr);
         let dir = std::env::temp_dir().join(format!(
             "epomaker-gui-local-layout-{}",
             std::process::id()
