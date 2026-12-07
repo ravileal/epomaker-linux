@@ -7,6 +7,7 @@
 //! plan.
 
 use egui::{Align2, Color32, Order, RichText, Sense, Vec2};
+use rust_i18n::t;
 
 use crate::app::{ConfirmAction, GuiApp};
 use crate::widgets;
@@ -144,7 +145,7 @@ pub fn bytes_summary(bytes: &[u8]) -> String {
     const HEAD: usize = 8;
     const TAIL: usize = 4;
     if bytes.is_empty() {
-        return "0 byte(s)".to_string();
+        return t!("confirm.bytes_empty").into_owned();
     }
     let hex = |slice: &[u8]| {
         slice
@@ -154,15 +155,17 @@ pub fn bytes_summary(bytes: &[u8]) -> String {
             .join(" ")
     };
     if bytes.len() <= HEAD + TAIL {
-        return format!("{} byte(s) · {}", bytes.len(), hex(bytes));
+        return t!("confirm.bytes_list", count = bytes.len(), hex = hex(bytes)).into_owned();
     }
     let omitted = bytes.len() - HEAD - TAIL;
-    format!(
-        "{} byte(s) · {} … (+{omitted} byte(s)) … {}",
-        bytes.len(),
-        hex(&bytes[..HEAD]),
-        hex(&bytes[bytes.len() - TAIL..])
+    t!(
+        "confirm.bytes_truncated",
+        count = bytes.len(),
+        head = hex(&bytes[..HEAD]),
+        omitted = omitted,
+        tail = hex(&bytes[bytes.len() - TAIL..])
     )
+    .into_owned()
 }
 
 impl ConfirmView {
@@ -174,11 +177,11 @@ impl ConfirmView {
 }
 
 /// The primary button label. A dry-run plan must never offer "Enviar".
-pub fn confirm_send_label(dry_run: bool) -> &'static str {
+pub fn confirm_send_label(dry_run: bool) -> String {
     if dry_run {
-        "Simular (nada é enviado)"
+        t!("confirm.send_simulate").into_owned()
     } else {
-        "Enviar frame"
+        t!("confirm.send_frame").into_owned()
     }
 }
 
@@ -188,14 +191,7 @@ pub fn confirm_send_label(dry_run: bool) -> &'static str {
 /// showing frames.
 fn diagnostic_row(key: &str, value: &str) -> bool {
     const KEYS: &[&str] = &[
-        "placa",
-        "opcode",
-        "comando",
-        "frame",
-        "slot",
-        "bytes",
-        "tamanho",
-        "origem",
+        "board", "placa", "opcode", "comando", "frame", "slot", "bytes", "tamanho", "origem",
     ];
     let key = key.trim().to_ascii_lowercase();
     if KEYS
@@ -233,7 +229,7 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
 
     scrim(ctx, "confirmar-escrita");
 
-    egui::Window::new("Confirmar escrita")
+    egui::Window::new(t!("confirm.title").into_owned())
         .order(Order::Foreground)
         .collapsible(false)
         .resizable(true)
@@ -245,11 +241,7 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
             } else {
                 view.subtitle.replace(" — captura real", "")
             };
-            ui.label(
-                RichText::new(subtitle)
-                    .small()
-                    .color(p.text_muted),
-            );
+            ui.label(RichText::new(subtitle).small().color(p.text_muted));
             ui.add_space(6.0);
             let rows: Vec<&(String, String)> = view
                 .rows
@@ -297,7 +289,7 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
                 let note = view
                     .dry_run_note
                     .clone()
-                    .unwrap_or_else(|| "dry-run ligado: nada disto será enviado".to_string());
+                    .unwrap_or_else(|| t!("confirm.dry_run_note_default").into_owned());
                 ui.label(RichText::new(note).strong().color(p.accent_text));
             }
             if let Some(note) = &view.note {
@@ -311,7 +303,7 @@ pub fn show(app: &mut GuiApp, ctx: &egui::Context) {
                 if widgets::primary_button(ui, &theme, &view.primary).clicked() {
                     action = Some(confirm.action().clone());
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(t!("common.cancel").into_owned()).clicked() {
                     action = Some(ConfirmAction::Cancel);
                 }
             });
@@ -330,7 +322,10 @@ mod tests {
     #[test]
     fn bytes_summary_states_the_exact_length_and_both_ends() {
         assert_eq!(bytes_summary(&[]), "0 byte(s)");
-        assert_eq!(bytes_summary(&[0x0a, 0x01, 0x00, 0x00]), "4 byte(s) · 0a 01 00 00");
+        assert_eq!(
+            bytes_summary(&[0x0a, 0x01, 0x00, 0x00]),
+            "4 byte(s) · 0a 01 00 00"
+        );
 
         let mut image = vec![0u8; 512];
         image[0] = 0xaa;
@@ -345,7 +340,10 @@ mod tests {
     #[test]
     fn the_generic_modal_has_a_byte_row() {
         let view = ConfirmView::new("esquema Fn", "Salvar").bytes_row("imagem", &[1, 2, 3]);
-        assert_eq!(view.rows, vec![("imagem".to_string(), "3 byte(s) · 01 02 03".to_string())]);
+        assert_eq!(
+            view.rows,
+            vec![("imagem".to_string(), "3 byte(s) · 01 02 03".to_string())]
+        );
     }
 
     #[test]

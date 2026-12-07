@@ -16,6 +16,9 @@
 //! Este módulo não abre transporte, não monta frame e não escreve nada: recebe
 //! o rótulo do trabalho e devolve texto.
 
+use rust_i18n::t;
+
+
 use crate::notice::{Domain, Notice, WaitStep};
 
 /// A etapa que o rótulo do trabalho descreve.
@@ -28,10 +31,15 @@ pub fn step_for_label(label: &str) -> WaitStep {
     let label = label.to_ascii_lowercase();
     let first = label.split_whitespace().next().unwrap_or("");
     match first {
-        "procurando" | "enumerando" => WaitStep::Connecting,
-        "lendo" | "capturando" | "abrindo" => WaitStep::ReadingConfig,
-        "planejando" | "dividindo" | "transferindo" => WaitStep::Transferring,
-        "decodificando" | "carregando" | "importando" => WaitStep::Loading,
+        "procurando" | "enumerando" | "searching" | "enumerating" | "buscando" => {
+            WaitStep::Connecting
+        }
+        "lendo" | "capturando" | "abrindo" | "reading" | "capturing" | "opening" | "leyendo"
+        | "abriendo" => WaitStep::ReadingConfig,
+        "planejando" | "dividindo" | "transferindo" | "planning" | "splitting" | "transferring"
+        | "planificando" | "dividiendo" | "transfiriendo" => WaitStep::Transferring,
+        "decodificando" | "carregando" | "importando" | "decoding" | "loading" | "importing"
+        | "cargando" => WaitStep::Loading,
         _ => WaitStep::Working,
     }
 }
@@ -120,7 +128,7 @@ pub fn draw_wait(
                     }
                     if cancellable {
                         ui.add_space(theme.spacing.xs);
-                        if ui.button("Cancelar").clicked() {
+                        if ui.button(t!("common.cancel").into_owned()).clicked() {
                             cancel = true;
                         }
                     }
@@ -149,7 +157,7 @@ pub fn draw_error(ctx: &egui::Context, theme: &crate::theme::Theme, line: &str) 
                 .show(ui, |ui| {
                     ui.set_max_width(480.0);
                     ui.horizontal(|ui| {
-                        crate::widgets::pill(ui, theme, "aviso", crate::widgets::PillTone::Danger);
+                        crate::widgets::pill(ui, theme, &t!("overlay.warning").into_owned(), crate::widgets::PillTone::Danger);
                         ui.label(
                             egui::RichText::new(line)
                                 .size(theme.type_scale.small)
@@ -157,7 +165,7 @@ pub fn draw_error(ctx: &egui::Context, theme: &crate::theme::Theme, line: &str) 
                         );
                     });
                     ui.horizontal(|ui| {
-                        if ui.button("Fechar").clicked() {
+                        if ui.button(t!("overlay.close").into_owned()).clicked() {
                             dismissed = true;
                         }
                     });

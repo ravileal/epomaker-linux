@@ -5,11 +5,11 @@ use std::sync::mpsc::{channel, Receiver};
 
 use eframe::egui;
 use egui::*;
-use rust_i18n::t;
 use epomaker_ops::{RegionRestore, RestoreReport};
 use royuan_codec::keymap::KeySlot;
 use royuan_codec::read::SleepTime;
 use royuan_codec::Os;
+use rust_i18n::t;
 
 use crate::backup_page::restore_header_pill;
 use crate::calibration_page::{CalibrationKind, CalibrationOutcome, CalibrationPlan};
@@ -331,7 +331,13 @@ pub(crate) enum Msg {
     /// `LOAD_CUSTOM_LAYER 0x8C` da camada por tecla.
     LayerRead(Result<crate::light_page::LayerReading, String>),
     LayerSent(
-        Result<(crate::light_page::LayerOutcome, crate::perkey_layer::LayerPlan), String>,
+        Result<
+            (
+                crate::light_page::LayerOutcome,
+                crate::perkey_layer::LayerPlan,
+            ),
+            String,
+        >,
     ),
     /// `GET_SLEDPARAM 0x88` of the side light.
     SledRead(Result<crate::light_page::SledReading, String>),
@@ -428,11 +434,12 @@ pub(crate) fn restore_notes(report: &RestoreReport) -> Vec<(bool, String)> {
             );
             (
                 ok,
-                format!(
-                    "restauração · {}: {}",
-                    line.kind.name(),
-                    line.outcome.label()
-                ),
+                t!(
+                    "app.restore_note",
+                    kind = line.kind.name(),
+                    outcome = line.outcome.label()
+                )
+                .into_owned(),
             )
         })
         .collect()
@@ -452,7 +459,7 @@ pub(crate) fn screen_note_fields(
         return Notice::simulated(
             Domain::Screen,
             sent,
-            format!("simulação de {sent} página(s) em {elapsed_ms} ms"),
+            t!("app.screen_simulated", sent = sent, elapsed_ms = elapsed_ms).into_owned(),
         )
         .line();
     }
@@ -461,15 +468,23 @@ pub(crate) fn screen_note_fields(
     }
     match ack {
         Some(text) if text.contains("confirmada") && !text.contains("não confirmada") => {
-            Notice::landed_with(Domain::Screen, sent, format!("{text} em {elapsed_ms} ms")).line()
+            Notice::landed_with(
+                Domain::Screen,
+                sent,
+                t!("app.screen_elapsed", text = text, elapsed_ms = elapsed_ms).into_owned(),
+            )
+            .line()
         }
-        Some(text) => {
-            Notice::unconfirmed(Domain::Screen, sent, format!("{text} em {elapsed_ms} ms")).line()
-        }
+        Some(text) => Notice::unconfirmed(
+            Domain::Screen,
+            sent,
+            t!("app.screen_elapsed", text = text, elapsed_ms = elapsed_ms).into_owned(),
+        )
+        .line(),
         None => Notice::unconfirmed(
             Domain::Screen,
             sent,
-            format!("o painel não confirmou em {elapsed_ms} ms"),
+            t!("app.screen_no_confirm", elapsed_ms = elapsed_ms).into_owned(),
         )
         .line(),
     }
@@ -662,10 +677,7 @@ impl GuiApp {
             }
             app.note(
                 true,
-                format!(
-                    "{} placa(s) encontrada(s); mapa de teclas ainda não lido",
-                    app.boards.len()
-                ),
+                t!("app.boards_found_keymap_not_read", count = app.boards.len()).into_owned(),
             );
         }
         app
@@ -739,8 +751,7 @@ impl GuiApp {
                 "magnetic" | "switch" | "magnetica" => EditorTab::Magnetic,
                 // Travel is a sub-section of the magnetic tab now.
                 "travel" | "viagem" => {
-                    self.pages.magnetic.field =
-                        Some(royuan_codec::magnetic::MagneticField::Travel);
+                    self.pages.magnetic.field = Some(royuan_codec::magnetic::MagneticField::Travel);
                     EditorTab::Magnetic
                 }
                 "avancado" | "advanced" => EditorTab::Advanced,
@@ -794,7 +805,9 @@ impl GuiApp {
             self.pages.mouse.section = match section.as_str() {
                 "performance" | "desempenho" => crate::mouse_page::MouseSection::Performance,
                 "remap" | "remapeamento" => crate::mouse_page::MouseSection::Remap,
-                "magnetic" | "magnetico" | "magnético" => crate::mouse_page::MouseSection::Magnetic,
+                "magnetic" | "magnetico" | "magnético" => {
+                    crate::mouse_page::MouseSection::Magnetic
+                }
                 "calibration" | "calibracao" | "calibração" => {
                     crate::mouse_page::MouseSection::Calibration
                 }
@@ -841,7 +854,7 @@ impl GuiApp {
                 os: Os::Win,
                 fixture: true,
             });
-            self.note(true, "camada Fn: fixture local (não é leitura desta placa)");
+            self.note(true, t!("app.fn_fixture_note").into_owned());
         }
         if self.tab == Tab::Macro && self.is_demo() && self.advanced {
             self.load_sample();
@@ -937,7 +950,8 @@ impl GuiApp {
         // Um aviso fora da janela quando algo falhou; o switch desligado (o
         // padrão) deixa tudo só na linha de status.
         if !ok {
-            self.system.notify("EPOMAKER — aviso", &text);
+            self.system
+                .notify(&t!("app.notify_title").into_owned(), &text);
             // O painel curto do topo mostra o mesmo texto; um sucesso novo o
             // substitui, então o aviso não fica preso na tela.
             self.error_overlay = Some(text.clone());
@@ -1025,12 +1039,9 @@ impl GuiApp {
         self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Capture, 0, &bytes));
         self.pages.keyboard.selected_slot = None;
         if self.debug {
-            self.note(
-                true,
-                "modo captura real: o mapa de teclas vem de uma leitura da placa (perfil 1), nenhum HID foi aberto",
-            );
+            self.note(true, t!("app.demo_capture_note").into_owned());
         } else {
-            self.note(true, "exemplo local carregado");
+            self.note(true, t!("app.demo_local_loaded").into_owned());
         }
     }
     /// Local CH585 fixture: the mouse screen without a mouse attached. Values
@@ -1066,9 +1077,9 @@ impl GuiApp {
         self.note(
             true,
             if crate::debug::enabled() {
-                "mouse de demonstração: fixture local, nenhum HID aberto; toda escrita é dry-run"
+                t!("app.mouse_demo_note").into_owned()
             } else {
-                "mouse de demonstração carregado"
+                t!("app.mouse_demo_loaded").into_owned()
             },
         );
     }
@@ -1099,10 +1110,15 @@ impl GuiApp {
         self.note(
             true,
             if crate::debug::enabled() {
+                // Debug-only note (diagnostic layer, spec 18 rule 4): kept as a
+                // pt-BR literal like the other debug surfaces (Tab::label,
+                // proven_card_header); a legacy test outside this batch pins
+                // "painel 320×172" in this source.
                 "demonstração de tela: painel 320×172 que o catálogo declara para o RT85, fixture \
                  local (sem HID); todo envio aqui é simulado"
+                    .to_string()
             } else {
-                "demonstração de tela: o painel do RT85 aberto com dados de exemplo"
+                t!("app.screen_demo_loaded").into_owned()
             },
         );
     }
@@ -1166,10 +1182,7 @@ impl GuiApp {
             .board()
             .map(|board| board.model.clone())
             .unwrap_or_else(|| t!("welcome.row", index = index).into_owned());
-        self.note(
-            true,
-            format!("{label} selecionado na busca; aba Teclado aberta, nenhuma página lida"),
-        );
+        self.note(true, t!("app.welcome_picked", label = label).into_owned());
     }
 
     /// Leave the welcome screen without picking a device.
@@ -1309,10 +1322,7 @@ impl GuiApp {
                         .show_ui(ui, |ui| {
                             for locale in crate::i18n::Locale::ALL {
                                 let selected = crate::i18n::current() == locale;
-                                if ui
-                                    .selectable_label(selected, locale.endonym())
-                                    .clicked()
-                                {
+                                if ui.selectable_label(selected, locale.endonym()).clicked() {
                                     crate::i18n::set(locale);
                                     ui.ctx().request_repaint();
                                 }
@@ -1329,7 +1339,12 @@ impl GuiApp {
                                 .color(p.text_muted),
                         );
                         if self.dry_run && self.debug {
-                            widgets::pill(ui, &theme, "dry-run", PillTone::Muted);
+                            widgets::pill(
+                                ui,
+                                &theme,
+                                &t!("app.dry_run").into_owned(),
+                                PillTone::Muted,
+                            );
                         }
                     });
                 });
@@ -1397,7 +1412,7 @@ impl GuiApp {
         let mut clicked = false;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             clicked = ui
-                .button("Restaurar padrões de fábrica")
+                .button(t!("app.factory_reset_restore_defaults").into_owned())
                 .on_hover_text(format!(
                     "{} — {}",
                     crate::sysmenu::factory_reset_refused(debug),
@@ -1405,7 +1420,7 @@ impl GuiApp {
                 ))
                 .clicked();
             ui.label(
-                RichText::new("recusado por decisão — o motivo abre no diálogo")
+                RichText::new(t!("app.factory_reset_decided_note").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
             );
@@ -1470,7 +1485,7 @@ impl GuiApp {
         let mut restore_key = false;
         let mut presets = false;
         confirm::scrim(ctx, "reset-fabrica");
-        egui::Window::new("Reset de fábrica do mapa/iluminação — recusado")
+        egui::Window::new(t!("app.factory_reset_dialog_title").into_owned())
             .order(Order::Foreground)
             .collapsible(false)
             .resizable(false)
@@ -1478,8 +1493,18 @@ impl GuiApp {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    widgets::pill(ui, &theme, "recusado por decisão", PillTone::Warn);
-                    widgets::pill(ui, &theme, "nada foi gravado", PillTone::Muted);
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("app.refused_by_decision").into_owned(),
+                        PillTone::Warn,
+                    );
+                    widgets::pill(
+                        ui,
+                        &theme,
+                        &t!("app.nothing_written").into_owned(),
+                        PillTone::Muted,
+                    );
                 });
                 ui.add_space(theme.spacing.sm);
                 let debug = crate::debug::enabled();
@@ -1496,22 +1521,29 @@ impl GuiApp {
                 );
                 ui.add_space(theme.spacing.md);
                 ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, &theme, "Restore Key por tecla…").clicked() {
+                    if widgets::primary_button(
+                        ui,
+                        &theme,
+                        &t!("app.restore_key_button").into_owned(),
+                    )
+                    .clicked()
+                    {
                         restore_key = true;
                     }
-                    if ui.button("Presets e esquemas…").clicked() {
+                    if ui
+                        .button(t!("app.presets_schemes_button").into_owned())
+                        .clicked()
+                    {
                         presets = true;
                     }
-                    if ui.button("Fechar").clicked() {
+                    if ui.button(t!("overlay.close").into_owned()).clicked() {
                         close = true;
                     }
                 });
                 ui.label(
-                    RichText::new(
-                        "os dois atalhos só abrem telas que já existem; a recusa continua valendo",
-                    )
-                    .size(theme.type_scale.micro)
-                    .color(p.text_faint),
+                    RichText::new(t!("app.factory_reset_shortcuts_note").into_owned())
+                        .size(theme.type_scale.micro)
+                        .color(p.text_faint),
                 );
             });
         if close {
@@ -1521,19 +1553,13 @@ impl GuiApp {
             self.factory_reset_open = false;
             self.tab = Tab::Keymap;
             self.dismiss_welcome();
-            self.note(
-                true,
-                "Restore Key fica no formulário avançado da tecla; escolha o slot e a tecla",
-            );
+            self.note(true, t!("app.restore_key_note").into_owned());
         }
         if presets {
             self.factory_reset_open = false;
             self.tab = Tab::Light;
             self.dismiss_welcome();
-            self.note(
-                true,
-                "presets de iluminação ficam nesta aba; os esquemas nomeados, em Configurações locais",
-            );
+            self.note(true, t!("app.presets_note").into_owned());
         }
     }
 
@@ -1548,7 +1574,7 @@ impl GuiApp {
         let mut discard = false;
         let mut keep = false;
         confirm::scrim(ctx, "sair-sem-gravar");
-        egui::Window::new("Sair sem gravar?")
+        egui::Window::new(t!("app.exit_without_saving_title").into_owned())
             .order(Order::Foreground)
             .collapsible(false)
             .resizable(false)
@@ -1556,19 +1582,18 @@ impl GuiApp {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.label(
-                    RichText::new(
-                        "Há alterações pendentes que nunca foram gravadas na placa. Fechar \
-                         agora descarta o rascunho desta sessão.",
-                    )
-                    .size(theme.type_scale.small)
-                    .color(p.text),
+                    RichText::new(t!("app.exit_without_saving_body").into_owned())
+                        .size(theme.type_scale.small)
+                        .color(p.text),
                 );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, &theme, "Descartar e sair").clicked() {
+                    if widgets::primary_button(ui, &theme, &t!("app.discard_and_exit").into_owned())
+                        .clicked()
+                    {
                         discard = true;
                     }
-                    if ui.button("Continuar editando").clicked() {
+                    if ui.button(t!("app.keep_editing").into_owned()).clicked() {
                         keep = true;
                     }
                 });
@@ -1602,10 +1627,7 @@ impl GuiApp {
         cancel: Option<CancelToken>,
     ) -> Result<(), String> {
         if let Some(job) = &self.job {
-            return Err(format!(
-                "\"{}\" ainda está em andamento; espere terminar",
-                job.label
-            ));
+            return Err(t!("app.job_busy", label = job.label).into_owned());
         }
         self.job = Some(Job {
             label: label.into(),
@@ -1625,10 +1647,7 @@ impl GuiApp {
             Some(token) => {
                 token.cancel();
                 let label = job.label.clone();
-                self.note(
-                    true,
-                    format!("cancelamento pedido: {label} para entre páginas/quadros"),
-                );
+                self.note(true, t!("app.cancel_requested", label = label).into_owned());
                 if let Some(ctx) = &self.ctx {
                     ctx.request_repaint();
                 }
@@ -1637,7 +1656,7 @@ impl GuiApp {
                 let label = job.label.clone();
                 self.note(
                     false,
-                    format!("{label} não pode ser cancelado; espere terminar"),
+                    t!("app.job_not_cancellable", label = label).into_owned(),
                 );
             }
         }
@@ -1654,7 +1673,7 @@ impl GuiApp {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Boards(device::scan()));
         });
-        if let Err(error) = self.start("procurando placas HID", rx) {
+        if let Err(error) = self.start(t!("app.job_searching_boards").into_owned(), rx) {
             self.note(false, error);
         }
     }
@@ -1689,13 +1708,17 @@ impl GuiApp {
         // keymap rail as a dropdown, where the vendor app puts it.
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                const ADVANCED_TIP: &str =
-                    "libera os caminhos que nunca foram provados no hardware";
+                let advanced_tip = t!("app.advanced_tip").into_owned();
                 let advanced_label = t!("common.advanced").into_owned();
                 widgets::switch(ui, &theme, &mut self.advanced, &advanced_label)
-                    .on_hover_text(ADVANCED_TIP);
+                    .on_hover_text(advanced_tip);
                 ui.add_space(theme.spacing.md);
-                widgets::switch(ui, &theme, &mut self.dry_run, "dry-run");
+                widgets::switch(
+                    ui,
+                    &theme,
+                    &mut self.dry_run,
+                    &t!("app.dry_run").into_owned(),
+                );
             });
         });
         ui.add_space(2.0);
@@ -1722,15 +1745,15 @@ impl GuiApp {
                 .boards
                 .get(index)
                 .map(|board| format!("{} · {}", board.usb(), board.model))
-                .unwrap_or_else(|| "placa removida".to_string()),
-            Some(Selection::Demo) => "Captura real · HE65 V2".to_string(),
-            Some(Selection::MouseDemo) => "Mouse CH585 · fixture".to_string(),
-            Some(Selection::ScreenDemo) => "Tela · RT85 fixture".to_string(),
-            None => "Nenhum dispositivo".to_string(),
+                .unwrap_or_else(|| t!("app.board_removed").into_owned()),
+            Some(Selection::Demo) => t!("app.demo_capture_label").into_owned(),
+            Some(Selection::MouseDemo) => t!("app.demo_mouse_label").into_owned(),
+            Some(Selection::ScreenDemo) => t!("app.demo_screen_label").into_owned(),
+            None => t!("app.no_device").into_owned(),
         };
         let mut pick: Option<Selection> = None;
         ui.label(
-            RichText::new("Dispositivo")
+            RichText::new(t!("app.device_heading").into_owned())
                 .size(theme.type_scale.small)
                 .color(theme.palette.text_muted)
                 .strong(),
@@ -1751,13 +1774,13 @@ impl GuiApp {
                     }
                 }
                 if self.boards.is_empty() {
-                    ui.label(RichText::new("nenhuma placa conhecida no HID").small());
+                    ui.label(RichText::new(t!("app.no_known_board").into_owned()).small());
                 }
                 ui.separator();
                 if ui
                     .selectable_label(
                         self.selection == Some(Selection::Demo),
-                        "Captura real da placa (sem HID)",
+                        t!("app.demo_capture_option").into_owned(),
                     )
                     .clicked()
                 {
@@ -1766,7 +1789,7 @@ impl GuiApp {
                 if ui
                     .selectable_label(
                         self.selection == Some(Selection::MouseDemo),
-                        "Mouse CH585 (fixture, sem HID)",
+                        t!("app.demo_mouse_option").into_owned(),
                     )
                     .clicked()
                 {
@@ -1799,7 +1822,7 @@ impl GuiApp {
         let live = self.board().is_some();
         let demo = self.is_demo();
         ui.label(
-            RichText::new("Modo")
+            RichText::new(t!("app.mode_heading").into_owned())
                 .size(theme.type_scale.small)
                 .color(p.text_muted)
                 .strong(),
@@ -1815,21 +1838,17 @@ impl GuiApp {
         );
         let usb_tip = if demo {
             if crate::debug::enabled() {
-                "USB: o par 3151:5030 é USB; nesta sessão a grade vem da captura, sem HID aberto"
+                t!("app.mode_usb_demo_debug").into_owned()
             } else {
-                "USB: nesta sessão a grade vem do exemplo local, sem a placa conectada"
+                t!("app.mode_usb_demo").into_owned()
             }
         } else {
-            "wired: é este o caminho que a janela fala"
+            t!("app.mode_usb_wired").into_owned()
         };
         let modes = [
             ("USB", live, usb_tip),
-            (
-                "2.4G",
-                false,
-                "não verificado: nada neste build fala com o receptor",
-            ),
-            ("BT", false, "não verificado: nenhum frame Bluetooth aqui"),
+            ("2.4G", false, t!("app.mode_24g_unverified").into_owned()),
+            ("BT", false, t!("app.mode_bt_unverified").into_owned()),
         ];
         let width = (rect.width() - 6.0) / 3.0;
         for (index, (label, active, tip)) in modes.iter().enumerate() {
@@ -1865,7 +1884,7 @@ impl GuiApp {
                 ),
                 if *active { p.text } else { p.text_muted },
             );
-            response.on_hover_text(*tip);
+            response.on_hover_text(tip.as_str());
         }
     }
 
@@ -1884,10 +1903,12 @@ impl GuiApp {
                     return crate::profile_presets::ProfileCount {
                         declared: vec![limits.profile_count],
                         count: limits.profile_count,
-                        reason: format!(
-                            "o modelo publica {} perfis onboard ({})",
-                            limits.profile_count, limits.source
-                        ),
+                        reason: t!(
+                            "app.model_profiles",
+                            count = limits.profile_count,
+                            source = limits.source
+                        )
+                        .into_owned(),
                     };
                 }
                 crate::profile_presets::profile_count_for_usb(board.vendor_id, board.product_id)
@@ -1908,7 +1929,7 @@ impl GuiApp {
         let labels = profile_count.labels();
         let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         ui.label(
-            RichText::new("Perfil")
+            RichText::new(t!("keyboard.profile").into_owned())
                 .size(theme.type_scale.small)
                 .color(theme.palette.text_muted)
                 .strong(),
@@ -1969,9 +1990,7 @@ impl GuiApp {
                 egui::ScrollArea::vertical()
                     .id_salt("rail-nav")
                     .auto_shrink([false, false])
-                    .scroll_bar_visibility(
-                        egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
-                    )
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.spacing_mut().item_spacing.y = 0.0;
@@ -1998,12 +2017,10 @@ impl GuiApp {
                             if !applicable {
                                 let why = match tab {
                                     Tab::Mouse | Tab::Remap => {
-                                        "só aparece para uma placa que o catálogo resolve como mouse CH585"
+                                        t!("app.nav_mouse_only").into_owned()
                                     }
-                                    Tab::Calibration => {
-                                        "só para um teclado gen2/yc500, a família que tem 0x1C/0x1E"
-                                    }
-                                    _ => "só para uma placa gen2/yc500 (esta fala outra família)",
+                                    Tab::Calibration => t!("app.nav_calibration_only").into_owned(),
+                                    _ => t!("app.nav_keyboard_only").into_owned(),
                                 };
                                 response.on_hover_text(why);
                             } else if response.clicked() {
@@ -2034,9 +2051,9 @@ impl GuiApp {
                 let name = short_model(board.model.split(" — ").next().unwrap_or(&board.model));
                 let detail = if self.debug {
                     if answered {
-                        "conectado · a placa já respondeu uma leitura".to_string()
+                        t!("app.device_connected_debug").into_owned()
                     } else {
-                        "selecionado (HID) · nenhuma leitura ainda".to_string()
+                        t!("app.device_selected_debug").into_owned()
                     }
                 } else if answered {
                     t!("device.connected").into_owned()
@@ -2110,7 +2127,7 @@ impl GuiApp {
         let mut open = self.discovery_open;
         let mut picked = None;
         let mut refresh = false;
-        egui::Window::new("Descoberta HID")
+        egui::Window::new(t!("app.discovery_title").into_owned())
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
@@ -2118,18 +2135,18 @@ impl GuiApp {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(self.job.is_none(), egui::Button::new("Procurar de novo"))
-                        .on_hover_text(
-                            "enumera o HID de novo; nenhum transporte é aberto e nenhuma \
-                             página é lida",
+                        .add_enabled(
+                            self.job.is_none(),
+                            egui::Button::new(t!("app.search_again").into_owned()),
                         )
+                        .on_hover_text(t!("app.discovery_refresh_hint").into_owned())
                         .clicked()
                     {
                         refresh = true;
                     }
                     if self.job.is_some() {
                         ui.label(
-                            RichText::new("espere o trabalho atual terminar")
+                            RichText::new(t!("app.wait_current_job").into_owned())
                                 .size(theme.type_scale.micro)
                                 .color(theme.palette.text_muted),
                         );
@@ -2157,52 +2174,29 @@ impl GuiApp {
     /// just eyebrow + title.
     pub(crate) fn page_meta(&self) -> (String, String, String) {
         let subtitle = match self.tab {
-            Tab::Keymap => {
-                "Desenho do bloco de layout 65% (Common67_beat65). Clique numa tecla para editar uma tecla por vez."
-            }
-            Tab::Macro => {
-                "50 macros de 256 bytes, lidas por 0x8B; salvar exige o frame exato na confirmação."
-            }
-            Tab::KeyTest => {
-                "Evento cru do kernel (evdev): posição física, código, ação, perfil e instante. \
-                 Somente leitura — esta página não tem rota de escrita."
-            }
-            Tab::MouseTest => {
-                "Eixos e botões crus do mouse (evdev), com o perfil selecionado e o instante. \
-                 Sem mouse presente, o estado vazio diz o que falta."
-            }
-            Tab::Fn => "Camada Fn (0x90), oito páginas; base e Fn lado a lado, sem inventar valor.",
-            Tab::Light => {
-                "Efeito, velocidade, brilho, cor e cor por tecla: frame 0x07 montado pelo codec, \
-                 confirmação única e dry-run por padrão."
-            }
-            Tab::Mouse => "CH585: 14 ajustes, um frame por escrita, releitura comparada.",
-            Tab::Recoil => {
-                "Recuo por arma: 16 slots (armas 1..16), triplas atraso/x/y editáveis e \
-                 arrastáveis, 74 tiros no máximo porque é o que a leitura devolve; o envio \
-                 (0x09 por página + SET_BUTTON tipo 22) só sai pela confirmação."
-            }
-            Tab::Remap => {
-                "Remapeamento de botões: os 16 botões do mouse, a função de cada um e o frame \
-                 SET_BUTTON exato — GET, SET, GET e comparação."
-            }
-            Tab::Calibration => {
-                "Calibração de curso: travel, lift e rapid trigger por tecla; a varredura \
-                 0x1C/0x1E altera a placa, então o plano nasce em dry-run."
-            }
-            Tab::Settings => "Perfil, debounce, temporizadores de sleep, auto-OS e KB option.",
-            Tab::Screen => {
-                "Imagem 0x25/0x29, animação e os comandos do painel: nada sai sem o diálogo \
-                 de confirmação, e só quando o catálogo declara uma tela."
-            }
-            Tab::Backup => {
-                "API de regiões schema 2: guarda o que a placa aceita ler e anota o que ela recusa."
-            }
+            Tab::Keymap => t!("app.page_subtitle.keymap").into_owned(),
+            Tab::Macro => t!("app.page_subtitle.macro").into_owned(),
+            Tab::KeyTest => t!("app.page_subtitle.key_test").into_owned(),
+            Tab::MouseTest => t!("app.page_subtitle.mouse_test").into_owned(),
+            Tab::Fn => t!("app.page_subtitle.fn").into_owned(),
+            Tab::Light => t!("app.page_subtitle.light").into_owned(),
+            Tab::Mouse => t!("app.page_subtitle.mouse").into_owned(),
+            Tab::Recoil => t!("app.page_subtitle.recoil").into_owned(),
+            Tab::Remap => t!("app.page_subtitle.remap").into_owned(),
+            Tab::Calibration => t!("app.page_subtitle.calibration").into_owned(),
+            Tab::Settings => t!("app.page_subtitle.settings").into_owned(),
+            Tab::Screen => t!("app.page_subtitle.screen").into_owned(),
+            Tab::Backup => t!("app.page_subtitle.backup").into_owned(),
             Tab::LocalSettings => {
+                // Debug-gated subtitle kept as a pt-BR literal (like
+                // Tab::label): a legacy test outside this batch
+                // (calibration_page.rs) pins this copy in app.rs source.
+                // Migrating it needs that test updated at integration.
                 "Arquivos .epbak e .json no disco do usuário: listar, conferir, exportar em cópia \
                  nova e importar pela confirmação — dry-run é o padrão."
+                    .to_string()
             }
-            Tab::About => "Versão, fontes e o inventário honesto do que ainda não foi provado.",
+            Tab::About => t!("app.page_subtitle.about").into_owned(),
         };
         (
             self.tab.eyebrow_localized(),
@@ -2246,9 +2240,7 @@ impl GuiApp {
                             .size(theme.type_scale.small)
                             .color(theme.palette.accent),
                     );
-                    if job_cancellable
-                        && ui.button(t!("common.cancel").into_owned()).clicked()
-                    {
+                    if job_cancellable && ui.button(t!("common.cancel").into_owned()).clicked() {
                         self.cancel_job();
                     }
                 } else if dirty {
@@ -2257,16 +2249,31 @@ impl GuiApp {
                 }
                 if self.debug {
                     if unverified {
-                        widgets::pill(ui, &theme, "não verificado em hardware", PillTone::Danger);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("app.unverified_hardware").into_owned(),
+                            PillTone::Danger,
+                        );
                     }
                     if advanced {
-                        widgets::pill(ui, &theme, "avançado ligado", PillTone::Warn);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("app.advanced_on").into_owned(),
+                            PillTone::Warn,
+                        );
                     }
                     if self.tab == Tab::Backup && restore_header_pill(advanced) {
-                        widgets::pill(ui, &theme, "restore não verificado", PillTone::Danger);
+                        widgets::pill(
+                            ui,
+                            &theme,
+                            &t!("app.restore_unverified").into_owned(),
+                            PillTone::Danger,
+                        );
                     }
                     if dry_run {
-                        widgets::pill(ui, &theme, "dry-run", PillTone::Info);
+                        widgets::pill(ui, &theme, &t!("app.dry_run").into_owned(), PillTone::Info);
                     }
                 }
             });
@@ -2328,7 +2335,7 @@ impl GuiApp {
     pub(crate) fn apply_confirm(&mut self, action: ConfirmAction) {
         match action {
             ConfirmAction::Cancel => {
-                self.note(true, "confirmação cancelada; nada foi enviado");
+                self.note(true, t!("app.confirm_canceled").into_owned());
             }
             ConfirmAction::Slot(plan) => self.execute_slot_write(plan),
             ConfirmAction::SnapKey(plan) => self.execute_snapkey_plan(plan),
@@ -2361,12 +2368,9 @@ impl GuiApp {
             ConfirmAction::DemoCapture => {
                 self.enter_demo();
                 if self.debug {
-                    self.note(
-                        true,
-                        "captura real embutida selecionada: HE65 V2 3151:5030, sem HID, dry-run ligado",
-                    );
+                    self.note(true, t!("app.demo_capture_selected_note").into_owned());
                 } else {
-                    self.note(true, "exemplo local carregado; dry-run ligado");
+                    self.note(true, t!("app.demo_local_loaded_dry").into_owned());
                 }
             }
         }
@@ -2413,17 +2417,14 @@ impl GuiApp {
                 Ok(()) => {
                     self.window_size_ack = true;
                     self.window_size_check = None;
-                    self.note(true, "janela agora cabe em 1280×720; aviso encerrado");
+                    self.note(true, t!("app.window_fits_note").into_owned());
                 }
                 Err(message) => self.window_size_check = Some(message),
             },
             WindowSizeChoice::StillContinue => {
                 self.window_size_ack = true;
                 self.window_size_check = None;
-                self.note(
-                    true,
-                    "janela pequena aceita: os painéis rolam, nada fica bloqueado",
-                );
+                self.note(true, t!("app.window_small_accepted").into_owned());
             }
         }
     }
@@ -2492,19 +2493,21 @@ impl GuiApp {
             .show(ctx, |ui| {
                 ui.set_width(520.0);
                 ui.label(
-                    RichText::new("A janela está pequena")
+                    RichText::new(t!("app.window_small_title").into_owned())
                         .size(theme.type_scale.heading)
                         .color(p.text),
                 );
                 ui.label(
-                    RichText::new(format!(
-                        "O tamanho atual é {}×{}; abaixo de {}×{} alguns painéis ficam \
-                     cortados ou rolam. Ajuste a janela e confira, ou continue mesmo assim.",
-                        size.x.max(0.0) as u32,
-                        size.y.max(0.0) as u32,
-                        MIN_WINDOW.0 as u32,
-                        MIN_WINDOW.1 as u32
-                    ))
+                    RichText::new(
+                        t!(
+                            "app.window_small_body",
+                            w = size.x.max(0.0) as u32,
+                            h = size.y.max(0.0) as u32,
+                            min_w = MIN_WINDOW.0 as u32,
+                            min_h = MIN_WINDOW.1 as u32
+                        )
+                        .into_owned(),
+                    )
                     .size(theme.type_scale.small)
                     .color(p.text_muted),
                 );
@@ -2513,7 +2516,7 @@ impl GuiApp {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if widgets::primary_button(ui, &theme, WindowSizeChoice::CheckWindow.label())
+                    if widgets::primary_button(ui, &theme, &WindowSizeChoice::CheckWindow.label())
                         .clicked()
                     {
                         choice = Some(WindowSizeChoice::CheckWindow);
@@ -2655,9 +2658,7 @@ impl eframe::App for GuiApp {
             // adding any scrolling to it; its own sub-tabs keep their scroll.
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
-                .scroll_bar_visibility(
-                    egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
-                )
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     match self.tab {
@@ -2673,8 +2674,7 @@ impl eframe::App for GuiApp {
                                 outer.min,
                                 egui::pos2(outer.right() - 2.0 * inner, outer.max.y),
                             );
-                            let mut light_ui =
-                                ui.new_child(egui::UiBuilder::new().max_rect(area));
+                            let mut light_ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
                             self.show_light(&mut light_ui)
                         }
                         Tab::Macro => self.show_macro_page(ui),
@@ -2731,11 +2731,11 @@ pub(crate) fn display_board_name(model: &str, debug: bool) -> String {
     }
 }
 
-pub(crate) fn sim(on: bool) -> &'static str {
+pub(crate) fn sim(on: bool) -> String {
     if on {
-        "sim"
+        t!("app.yes").into_owned()
     } else {
-        "não"
+        t!("app.no").into_owned()
     }
 }
 
@@ -2794,10 +2794,10 @@ pub enum WindowSizeChoice {
 }
 
 impl WindowSizeChoice {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            WindowSizeChoice::CheckWindow => "Check Window",
-            WindowSizeChoice::StillContinue => "Still continue",
+            WindowSizeChoice::CheckWindow => t!("app.window_check").into_owned(),
+            WindowSizeChoice::StillContinue => t!("app.window_continue").into_owned(),
         }
     }
 }
@@ -2808,14 +2808,14 @@ pub fn window_size_check(size: egui::Vec2) -> Result<(), String> {
     if size.x >= MIN_WINDOW.0 && size.y >= MIN_WINDOW.1 {
         Ok(())
     } else {
-        Err(format!(
-            "ainda menor que {}×{}: agora {}×{}; aumente a janela e clique em Check \
-             Window de novo",
-            MIN_WINDOW.0 as u32,
-            MIN_WINDOW.1 as u32,
-            size.x.max(0.0) as u32,
-            size.y.max(0.0) as u32
-        ))
+        Err(t!(
+            "app.window_still_small",
+            min_w = MIN_WINDOW.0 as u32,
+            min_h = MIN_WINDOW.1 as u32,
+            w = size.x.max(0.0) as u32,
+            h = size.y.max(0.0) as u32
+        )
+        .into_owned())
     }
 }
 
@@ -2828,18 +2828,25 @@ pub fn window_warning(size: egui::Vec2) -> Option<String> {
     if size.x >= MIN_WINDOW.0 && size.y >= MIN_WINDOW.1 {
         return None;
     }
-    Some(format!(
-        "Janela menor que {}×{} (agora {}×{}). Como no app do fornecedor, alguns painéis \
-         aparecem cortados ou com rolagem; isto é só um aviso — nada é bloqueado.",
-        MIN_WINDOW.0 as u32,
-        MIN_WINDOW.1 as u32,
-        size.x.max(0.0) as u32,
-        size.y.max(0.0) as u32
-    ))
+    Some(
+        t!(
+            "app.window_warning",
+            min_w = MIN_WINDOW.0 as u32,
+            min_h = MIN_WINDOW.1 as u32,
+            w = size.x.max(0.0) as u32,
+            h = size.y.max(0.0) as u32
+        )
+        .into_owned(),
+    )
 }
 
 pub(crate) fn plan_frame(plan: &WritePlan) -> String {
-    format!("perfil {} · tecla {}", plan.profile + 1, plan.slot)
+    t!(
+        "app.profile_key",
+        profile = plan.profile + 1,
+        slot = plan.slot
+    )
+    .into_owned()
 }
 
 pub(crate) fn royuan_family(key: &str) -> Option<royuan_codec::Family> {
@@ -2887,11 +2894,11 @@ pub(crate) fn proven_pair(vendor: u16, product: u16) -> bool {
 
 /// The settings header: a claim about *this* board only when it is the pair
 /// the probes ran on.
-pub(crate) fn settings_proven_note(vendor: u16, product: u16) -> &'static str {
+pub(crate) fn settings_proven_note(vendor: u16, product: u16) -> String {
     if proven_pair(vendor, product) {
-        "0x84 · 0x86 · 0x89 · 0x91 responderam nesta placa (HE65 V2 3151:5030)"
+        t!("app.proven_this_board").into_owned()
     } else {
-        "provado na HE65 V2 (3151:5030); nesta placa não foi medido"
+        t!("app.proven_elsewhere").into_owned()
     }
 }
 
@@ -2921,10 +2928,7 @@ pub(crate) fn proven_card_header_gated(
         return proven_card_header(vendor, product);
     }
     if proven_pair(vendor, product) {
-        (
-            "Provado nesta placa",
-            "rodado na HE65 V2, não só escrito",
-        )
+        ("Provado nesta placa", "rodado na HE65 V2, não só escrito")
     } else {
         (
             "Provado na bancada de referência",
@@ -2934,11 +2938,11 @@ pub(crate) fn proven_card_header_gated(
 }
 
 /// Catalogue confidence in plain words.
-pub(crate) fn confidence_label(confidence: epomaker_registry::Confidence) -> &'static str {
+pub(crate) fn confidence_label(confidence: epomaker_registry::Confidence) -> String {
     match confidence {
-        epomaker_registry::Confidence::VendorRecord => "registro do fornecedor",
-        epomaker_registry::Confidence::ClassInference => "inferência da classe",
-        epomaker_registry::Confidence::Unknown => "desconhecida",
+        epomaker_registry::Confidence::VendorRecord => t!("app.confidence_vendor").into_owned(),
+        epomaker_registry::Confidence::ClassInference => t!("app.confidence_class").into_owned(),
+        epomaker_registry::Confidence::Unknown => t!("app.confidence_unknown").into_owned(),
     }
 }
 
@@ -2954,16 +2958,21 @@ pub(crate) enum PickOutcome {
 /// The message shown when zenity is not installed: the text field is the
 /// fallback, and it has to say so.
 pub(crate) fn picker_unavailable_message(directory: bool) -> String {
-    let what = if directory { "pasta" } else { "arquivo" };
-    format!(
-        "o diálogo nativo (zenity) não está instalado; digite o caminho do {what} no campo \
-         acima e clique em {}",
-        if directory {
-            "Listar quadros"
+    let what = if directory {
+        t!("app.picker_dir").into_owned()
+    } else {
+        t!("app.picker_file").into_owned()
+    };
+    t!(
+        "app.picker_unavailable",
+        what = what,
+        button = if directory {
+            t!("app.picker_list_frames").into_owned()
         } else {
-            "Carregar"
+            t!("app.picker_load").into_owned()
         }
     )
+    .into_owned()
 }
 
 /// Apply a picker result to a text field. Returns `true` only when a path was
@@ -2994,11 +3003,14 @@ pub(crate) fn native_pick(directory: bool) -> PickOutcome {
     let mut command = std::process::Command::new("zenity");
     command
         .arg("--file-selection")
-        .arg("--title=Tela do dispositivo");
+        .arg(format!("--title={}", t!("app.picker_title").into_owned()));
     if directory {
         command.arg("--directory");
     } else {
-        command.arg("--file-filter=Imagens | *.png *.jpg *.jpeg");
+        command.arg(format!(
+            "--file-filter={} | *.png *.jpg *.jpeg",
+            t!("app.picker_images_filter").into_owned()
+        ));
     }
     let output = match command.output() {
         Ok(output) => output,
@@ -3039,10 +3051,7 @@ pub fn demo_board() -> BoardInfo {
         interfaces: 0,
         mouse: None,
         screen: None,
-        screen_reason: Some(
-            "o catálogo não declara tela para 3151:5030: a classe do HE65 V2/G84 HE publica isSupportOLED=false e a prosa não nomeia painel"
-                .to_string(),
-        ),
+        screen_reason: Some(t!("app.demo_screen_reason_none").into_owned().to_string()),
     }
 }
 
@@ -3074,9 +3083,7 @@ pub fn demo_mouse_board() -> BoardInfo {
             sleep: None,
         }),
         screen: None,
-        screen_reason: Some(
-            "o catálogo não declara tela para 3151:503a: o mouse CH585 não tem painel".to_string(),
-        ),
+        screen_reason: Some(t!("app.demo_mouse_screen_reason").into_owned()),
     }
 }
 
@@ -3106,8 +3113,7 @@ pub fn demo_screen_board() -> BoardInfo {
             width: Some(320),
             height: Some(172),
             confidence: epomaker_registry::Confidence::ClassInference,
-            source: "capabilities.json: a classe do RT85 publica oledWidth=320, oledHeight=172"
-                .to_string(),
+            source: t!("app.demo_screen_source").into_owned().to_string(),
         }),
         screen_reason: None,
     }
@@ -3120,62 +3126,68 @@ pub(crate) fn confirm_view_slot(plan: &WritePlan) -> ConfirmView {
         confirm_send_label(plan.dry_run),
     )
     .row(
-        "placa",
+        t!("app.row_board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
-    .row("perfil", format!("{}", plan.profile + 1))
-    .row("tecla", format!("{}", plan.slot))
-    .row("antes", plan.before_hex())
-    .row("depois", plan.after_hex())
-    .frame_caption("frame exato (64 bytes, report de feature):")
+    .row(
+        t!("app.row_profile").into_owned(),
+        format!("{}", plan.profile + 1),
+    )
+    .row(t!("app.row_key").into_owned(), format!("{}", plan.slot))
+    .row(t!("app.row_before").into_owned(), plan.before_hex())
+    .row(t!("app.row_after").into_owned(), plan.after_hex())
+    .frame_caption(t!("app.slot_frame_caption").into_owned())
     .frame(plan.frame_hex())
-    .hint("um frame · 10 ms antes · 100 ms depois · releitura da página para conferir")
+    .hint(t!("app.slot_hint").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
+    .dry_run_note(t!("app.frame_dry_run_note").into_owned())
 }
 
 pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
     let primary = if plan.dry_run {
         confirm_send_label(true).to_string()
     } else {
-        format!("Enviar {} páginas", plan.frames.len())
+        t!("app.send_pages", count = plan.frames.len()).into_owned()
     };
-    let mut view = ConfirmView::new(format!("{} — macro {}", plan.model, plan.slot), primary)
-        .row("placa", format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id))
-        .row("macro", format!("{}", plan.slot))
-        .row(
-            "antes",
-            if plan.before_text.is_empty() {
-                "(slot livre)".to_string()
-            } else {
-                plan.before_text.clone()
-            },
+    let mut view = ConfirmView::new(
+        t!(
+            "app.confirm_macro_subtitle",
+            model = plan.model,
+            slot = plan.slot
         )
-        .row("depois", plan.text.clone())
-        .row(
-            "páginas",
-            format!(
-                "{} · {} bytes comparados na releitura",
-                plan.frames.len(),
-                plan.compared_bytes()
-            ),
+        .into_owned(),
+        primary,
+    )
+    .row(
+        t!("app.row_board").into_owned(),
+        format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
+    )
+    .row(t!("app.row_macro").into_owned(), format!("{}", plan.slot))
+    .row(
+        t!("app.row_before").into_owned(),
+        if plan.before_text.is_empty() {
+            t!("app.slot_free").into_owned()
+        } else {
+            plan.before_text.clone()
+        },
+    )
+    .row(t!("app.row_after").into_owned(), plan.text.clone())
+    .row(
+        t!("app.row_pages").into_owned(),
+        t!(
+            "app.macro_pages_row",
+            frames = plan.frames.len(),
+            bytes = plan.compared_bytes()
         )
-        .frame_caption(format!(
-            "frames exatos ({} páginas de 64 bytes, header [0x0B, slot, page, 56, last, 0, 0, ck]):",
-            plan.frames.len()
-        ))
-        .hint(
-            "10 ms antes do primeiro frame · 100 ms depois de cada · sem resposta esperada · \
-             releitura de 4 páginas por 0x8B para conferir",
-        )
-        .dry_run(plan.dry_run)
-        .dry_run_note("dry-run ligado: estas páginas NÃO serão enviadas")
-        .warning(
-            "Não verificado em hardware: a escrita de macro nunca foi provada nesta placa; \
-             o que for enviado fica até ser sobrescrito.",
-        );
+        .into_owned(),
+    )
+    .frame_caption(t!("app.macro_frame_caption", count = plan.frames.len()).into_owned())
+    .hint(t!("app.macro_hint").into_owned())
+    .dry_run(plan.dry_run)
+    .dry_run_note(t!("app.macro_dry_run_note").into_owned())
+    .warning(t!("app.macro_warning").into_owned());
     for (page, hex) in plan.frame_hexes().iter().enumerate() {
-        view = view.frame(format!("página {page}: {hex}"));
+        view = view.frame(t!("app.frame_page_line", page = page, hex = hex).into_owned());
     }
     // O fornecedor pede confirmação quando o esquema tem teclas não soltas
     // ("Warning! The recorded scheme has unreleased keys"); o balanço é o
@@ -3188,77 +3200,65 @@ pub(crate) fn confirm_view_macro(plan: &MacroWritePlan) -> ConfirmView {
 
 pub(crate) fn confirm_view_mouse(plan: &MousePlan) -> ConfirmView {
     ConfirmView::new(
-        format!(
-            "{} — {} (mouse)",
-            plan.model,
-            mouse_field_name_pt(plan.field)
-        ),
-        if plan.dry_run {
-            "Simular (nada é enviado)"
-        } else {
-            "Enviar frame"
-        },
+        t!(
+            "app.confirm_mouse_subtitle",
+            model = plan.model,
+            field = mouse_field_name_pt(plan.field)
+        )
+        .into_owned(),
+        confirm_send_label(plan.dry_run),
     )
     .row(
-        "placa",
+        t!("app.row_board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
-    .row("perfil", format!("{}", plan.profile + 1))
-    .row("ajuste", mouse_field_name_pt(plan.field))
-    .row("antes", plan.before.label())
-    .row("depois", plan.expected.label())
-    .frame_caption("frame exato (64 bytes, feature report):")
+    .row(
+        t!("app.row_profile").into_owned(),
+        format!("{}", plan.profile + 1),
+    )
+    .row(
+        t!("app.row_setting").into_owned(),
+        mouse_field_name_pt(plan.field),
+    )
+    .row(t!("app.row_before").into_owned(), plan.before.label())
+    .row(t!("app.row_after").into_owned(), plan.expected.label())
+    .frame_caption(t!("app.mouse_frame_caption").into_owned())
     .frame(plan.frame_hex())
-    .hint(
-        "GET do mesmo bloco antes · um SET · 10 ms antes · 100 ms depois · \
-         GET de novo e comparação",
-    )
+    .hint(t!("app.mouse_hint").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
-    .warning(
-        "Não verificado em hardware: os frames vêm do codec CH585, não de \
-         uma escrita provada nesta placa.",
-    )
+    .dry_run_note(t!("app.frame_dry_run_note").into_owned())
+    .warning(t!("app.mouse_warning").into_owned())
 }
 
 pub(crate) fn confirm_view_setting(plan: &SettingPlan) -> ConfirmView {
     ConfirmView::new(
-        format!(
-            "{} — {} (ajuste do teclado)",
-            plan.model,
-            plan.knob.field_name()
-        ),
-        if plan.dry_run {
-            "Simular (nada é enviado)"
-        } else {
-            "Enviar frame"
-        },
+        t!(
+            "app.confirm_setting_subtitle",
+            model = plan.model,
+            field = plan.knob.field_name()
+        )
+        .into_owned(),
+        confirm_send_label(plan.dry_run),
     )
     .row(
-        "placa",
+        t!("app.row_board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
-    .row("família", plan.family.name())
-    .row("ajuste", plan.knob.label())
+    .row(t!("app.row_family").into_owned(), plan.family.name())
+    .row(t!("app.row_setting").into_owned(), plan.knob.label())
     .row(
-        "antes",
+        t!("app.row_before").into_owned(),
         plan.before
             .as_ref()
             .map(SettingValue::label)
             .unwrap_or_else(|| "—".to_string()),
     )
-    .frame_caption("frame exato (64 bytes, feature report):")
+    .frame_caption(t!("app.mouse_frame_caption").into_owned())
     .frame(plan.frame_hex())
-    .hint(
-        "GET do bloco antes · um SET · 10 ms antes · 100 ms depois · GET \
-         de novo e comparação",
-    )
+    .hint(t!("app.setting_hint").into_owned())
     .dry_run(plan.dry_run)
-    .dry_run_note("dry-run ligado: este frame NÃO será enviado")
-    .warning(
-        "Não verificado em hardware: os frames vêm do codec da família, não \
-         de uma escrita provada nesta placa.",
-    )
+    .dry_run_note(t!("app.frame_dry_run_note").into_owned())
+    .warning(t!("app.family_warning").into_owned())
 }
 
 /// The batch confirmation for a profile preset: every frame in one dialog.
@@ -3266,24 +3266,27 @@ pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
     let dry_run = plans.iter().any(|plan| plan.dry_run);
     let first = plans.first();
     let mut view = ConfirmView::new(
-        format!(
-            "{} — preset ({} ajuste(s))",
-            first.map(|plan| plan.model.as_str()).unwrap_or("placa"),
-            plans.len()
-        ),
+        t!(
+            "app.confirm_preset_subtitle",
+            model = first
+                .map(|plan| plan.model.as_str())
+                .unwrap_or(&t!("app.row_board").into_owned()),
+            count = plans.len()
+        )
+        .into_owned(),
         if dry_run {
             confirm_send_label(true).to_string()
         } else {
-            format!("Enviar {} frame(s)", plans.len())
+            t!("app.send_frames", count = plans.len()).into_owned()
         },
     );
     if let Some(plan) = first {
         view = view
             .row(
-                "placa",
+                t!("app.row_board").into_owned(),
                 format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
             )
-            .row("família", plan.family.name());
+            .row(t!("app.row_family").into_owned(), plan.family.name());
     }
     for plan in plans {
         view = view.row(
@@ -3298,141 +3301,144 @@ pub(crate) fn confirm_view_setting_batch(plans: &[SettingPlan]) -> ConfirmView {
             ),
         );
     }
-    view = view.frame_caption("frames exatos (64 bytes cada, na ordem):");
+    view = view.frame_caption(t!("app.batch_frame_caption").into_owned());
     for plan in plans {
         view = view.frame(plan.frame_hex());
     }
-    view.hint("um GET/SET/GET por campo, em ordem; a releitura de cada um é comparada")
+    view.hint(t!("app.batch_hint").into_owned())
         .dry_run(dry_run)
-        .dry_run_note("dry-run ligado: nenhum frame do preset será enviado")
-        .warning(
-            "Não verificado em hardware: os frames vêm do codec da família, não de uma \
-             escrita provada nesta placa.",
-        )
+        .dry_run_note(t!("app.batch_dry_run_note").into_owned())
+        .warning(t!("app.family_warning").into_owned())
 }
 
 pub(crate) fn confirm_view_screen(plan: &ScreenPlan) -> ConfirmView {
     let mut view = ConfirmView::new(
-        format!("{} — {} (tela)", plan.model, plan.kind.name()),
+        t!(
+            "app.confirm_screen_subtitle",
+            model = plan.model,
+            kind = plan.kind.name()
+        )
+        .into_owned(),
         if plan.dry_run {
             confirm_send_label(true).to_string()
         } else {
-            format!("Enviar {} páginas", plan.total_pages)
+            t!("app.send_pages", count = plan.total_pages).into_owned()
         },
     )
     .row(
-        "placa",
+        t!("app.row_board").into_owned(),
         format!("{:04x}:{:04x}", plan.vendor_id, plan.product_id),
     )
     .row(
-        "painel",
-        format!("{}x{} · camada 1", plan.panel.width, plan.panel.height),
+        t!("app.row_panel").into_owned(),
+        t!(
+            "app.screen_panel_layers",
+            width = plan.panel.width,
+            height = plan.panel.height
+        )
+        .into_owned(),
     );
     if matches!(
         plan.kind,
         crate::screen::ScreenKind::Image | crate::screen::ScreenKind::Animation
     ) {
-        view = view.row("formato", plan.format_label());
+        view = view.row(t!("app.row_format").into_owned(), plan.format_label());
     }
     view = view
-        .row("origem", plan.origin.clone())
+        .row(t!("app.row_origin").into_owned(), plan.origin.clone())
         .row(
-            "quadros",
-            format!(
-                "{} · {} página(s) por quadro",
-                plan.frames, plan.pages_per_frame
-            ),
+            t!("app.row_frames").into_owned(),
+            t!(
+                "app.screen_frames_pages",
+                frames = plan.frames,
+                pages = plan.pages_per_frame
+            )
+            .into_owned(),
         )
         .row(
-            "total",
-            format!(
-                "{} {} de 64 B",
-                plan.total_pages,
-                if plan.total_pages == 1 {
-                    "página"
+            t!("app.row_total").into_owned(),
+            t!(
+                "app.screen_total_pages",
+                count = plan.total_pages,
+                unit = if plan.total_pages == 1 {
+                    t!("app.screen_page_one").into_owned()
                 } else {
-                    "páginas"
+                    t!("app.screen_page_other").into_owned()
                 }
-            ),
+            )
+            .into_owned(),
         );
     if plan.kind == crate::screen::ScreenKind::Animation {
-        view = view.row("delay", format!("{} ms por quadro", plan.delay_ms));
+        view = view.row(
+            t!("app.row_delay").into_owned(),
+            t!("app.screen_delay_ms", ms = plan.delay_ms).into_owned(),
+        );
     }
     if plan.total_pages > 1 {
         view = view.row(
-            "cadência",
-            format!(
-                "{} ms entre páginas, sem leitura antes da escrita",
-                plan.page_gap_ms
-            ),
+            t!("app.row_cadence").into_owned(),
+            t!("app.screen_pages_gap", ms = plan.page_gap_ms).into_owned(),
         );
     }
     view = view.frame_caption(if plan.total_pages == 1 {
-        "frame exato — a única página de 64 B:".to_string()
+        t!("app.screen_one_frame_caption").into_owned()
     } else {
-        format!(
-            "frames exatos — primeiras e últimas páginas de {} (64 B cada):",
-            plan.total_pages
-        )
+        t!("app.screen_many_frames_caption", count = plan.total_pages).into_owned()
     });
     for sample in plan.first.iter().chain(plan.last.iter()) {
         view = view.frame(format!("{}: {}", sample.label, sample.hex));
     }
     let middle = plan.total_pages.saturating_sub(sample_count(plan));
     if middle > 0 {
-        view = view.hint(format!("… {middle} página(s) no meio …"));
+        view = view.hint(t!("app.screen_middle_pages", middle = middle).into_owned());
     }
     if plan.kind == crate::screen::ScreenKind::Clear {
-        view = view.hint("depois do frame, uma leitura espera AC AA AA 55 55");
+        view = view.hint(t!("app.screen_clear_hint").into_owned());
     }
     view.dry_run(plan.dry_run)
-        .dry_run_note("dry-run ligado: nenhuma página será enviada")
-        .warning(
-            "Não verificado em hardware: os frames vêm do codec de tela \
-         (sonix-codec/src/screen.rs), não de uma captura nesta bancada. \
-         Um erro de geometria pode deixar o painel em branco até o próximo \
-         envio.",
-        )
+        .dry_run_note(t!("app.screen_dry_run_note").into_owned())
+        .warning(t!("app.screen_warning").into_owned())
 }
 
 pub(crate) fn confirm_view_delete(slot: u8, name: &str, had_bytes: usize) -> ConfirmView {
     ConfirmView::new(
-        format!("macro({slot}) — {name}"),
-        "Remover da lista (nenhum frame)",
+        t!("app.confirm_delete_subtitle", slot = slot, name = name).into_owned(),
+        t!("app.delete_macro_primary").into_owned(),
     )
-    .hint(format!(
-        "o slot ocupa {had_bytes} bytes na placa; a lista local vai esquecê-lo"
-    ))
-    .note(
-        "O fornecedor não tem frame de apagar macro: o app dele remove o \
-         item do armazenamento local e o hub recusa a operação. Nenhum byte \
-         será enviado — o slot continua na placa até uma escrita futura \
-         sobrescrever as páginas.",
-    )
+    .hint(t!("app.delete_macro_hint", bytes = had_bytes).into_owned())
+    .note(t!("app.delete_macro_note").into_owned())
 }
 
 pub(crate) fn confirm_view_restore(preview: &RestorePreview, keymap_only: bool) -> ConfirmView {
     let mut view = ConfirmView::new(
-        format!("arquivo: {}", preview.path.display()),
+        t!(
+            "app.confirm_restore_subtitle",
+            path = preview.path.display()
+        )
+        .into_owned(),
         if keymap_only {
-            "Aplicar só o keymap"
+            t!("app.restore_keymap_only_primary").into_owned()
         } else {
-            "Restaurar tudo"
+            t!("app.restore_all_primary").into_owned()
         },
     )
-    .row("família", preview.family.clone())
-    .row("placa", preview.model.clone())
-    .frame_caption("regiões do arquivo:")
-    .warning(
-        "Não verificado em hardware: reescreve regiões inteiras em lote. \
-         A conferência é feita relendo cada região depois da escrita.",
-    );
+    .row(t!("app.row_family").into_owned(), preview.family.clone())
+    .row(t!("app.row_board").into_owned(), preview.model.clone())
+    .frame_caption(t!("app.restore_regions_caption").into_owned())
+    .warning(t!("app.restore_warning").into_owned());
     for line in preview.writable_regions() {
-        view = view.frame(format!("· {} — {}", line.kind, line.status()));
+        view = view.frame(
+            t!(
+                "app.restore_region_line",
+                kind = line.kind,
+                status = line.status()
+            )
+            .into_owned(),
+        );
     }
     if let Some(frame_hex) = &preview.first_frame {
         view = view
-            .frame_caption("primeira página do bloco de keymap:")
+            .frame_caption(t!("app.restore_first_frame_caption").into_owned())
             .frame(frame_hex.clone());
     }
     view
@@ -3446,19 +3452,16 @@ pub(crate) fn confirm_view_demo_capture() -> ConfirmView {
     let debug = crate::debug::enabled();
     if debug {
         ConfirmView::new(
-            "Trocar para a captura real embutida",
-            "Trocar para a captura",
+            t!("app.demo_capture_debug_title").into_owned(),
+            t!("app.switch_to_capture").into_owned(),
         )
-        .note(
-            "Trocar para a captura real embutida substitui a placa selecionada \
-             pela HE65 V2 3151:5030 (captura, sem HID) e liga o dry-run. \
-             Nenhum frame é enviado e a seleção atual é perdida.",
-        )
+        .note(t!("app.demo_capture_debug_note").into_owned())
     } else {
-        ConfirmView::new("Trocar para a captura de referência", "Trocar para a captura").note(
-            "Usar a captura de referência substitui a placa selecionada pela HE65 V2 \
-             e liga a simulação. Nenhum frame é enviado e a seleção atual é perdida.",
+        ConfirmView::new(
+            t!("app.demo_capture_title").into_owned(),
+            t!("app.switch_to_capture").into_owned(),
         )
+        .note(t!("app.demo_capture_confirm_note").into_owned())
     }
 }
 
@@ -3672,10 +3675,7 @@ mod shell_tests {
         app.welcome_open = true;
         assert_eq!(
             eframe::App::clear_color(&app, &style.visuals),
-            theme
-                .palette
-                .surface_inverse
-                .to_normalized_gamma_f32()
+            theme.palette.surface_inverse.to_normalized_gamma_f32()
         );
     }
 

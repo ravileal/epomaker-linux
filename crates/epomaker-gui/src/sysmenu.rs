@@ -25,6 +25,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use rust_i18n::t;
+
+
 use crate::prelude::*;
 
 /// Bandeja do sistema: ausente por decisão, com o motivo que a tela mostra.
@@ -38,43 +41,36 @@ pub const PREVIEW_STATES_ABSENT: &str = "editor de estados do preview (default/h
     extrator lê só o primeiro estado (`layout_builtin.rs`, regra 1); não existe keycode nem \
     opcode por estado, então o editor não teria o que gravar";
 
-/// Reset de fábrica do mapa/iluminação: recusado, não escondido.
-pub const FACTORY_RESET_REFUSED: &str = "reset de fábrica do mapa/iluminação · recusado: não \
-    existe blob de padrões de fábrica para layouts e camadas arbitrários — o próprio app do \
-    fornecedor responde `noDefaultKeycodeForLayer` (\"sem código de fábrica para esta camada\") \
-    e só oferece \"resetar tudo\"; refazer o mapa e a iluminação inteiros seria uma escrita de \
-    região que esta GUI nunca provou, e uma interrupção no meio deixaria a camada pela metade, \
-    sem leitura por tecla que a recupere";
-
-/// O caminho seguro que a recusa oferece no lugar.
-pub const SAFE_RESET_PATH: &str = "o caminho seguro é por tecla e por preset: Restore Key \
-    (keycode do fornecedor, no formulário avançado) devolve uma tecla ao padrão com releitura \
-    comparada, e os presets/esquemas nomeados reaplicam valores lidos, um frame por campo";
-
 /// A recusa do reset de fábrica com o portão de diagnóstico aplicado.
 ///
 /// Ligado, o texto medido volta inteiro (inclusive o nome que o app do
 /// fornecedor devolve). Desligado, a recusa continua dita por inteiro sem
 /// citar API do fornecedor.
-pub fn factory_reset_refused(debug: bool) -> &'static str {
+pub fn factory_reset_refused(debug: bool) -> String {
     if debug {
-        return FACTORY_RESET_REFUSED;
+        return t!("sysmenu.factory_reset_refused_debug").into_owned();
     }
-    "reset de fábrica do mapa/iluminação · recusado: não existe conjunto de padrões \
-     de fábrica para layouts e camadas inteiras — o app do fornecedor só oferece \
-     \"resetar tudo\"; refazer o mapa e a iluminação inteiros seria uma escrita de \
-     região que esta janela nunca provou, e uma interrupção no meio deixaria a camada \
-     pela metade, sem leitura por tecla que a recupere"
+    t!("sysmenu.factory_reset_refused").into_owned()
+}
+
+pub fn tray_absent() -> String {
+    t!("sysmenu.tray_absent").into_owned()
+}
+
+pub fn preview_states_absent() -> String {
+    t!("sysmenu.preview_states_absent").into_owned()
+}
+
+pub fn notify_absent() -> String {
+    t!("sysmenu.notify_absent").into_owned()
 }
 
 /// O caminho seguro da recusa, com o mesmo portão.
-pub fn safe_reset_path(debug: bool) -> &'static str {
+pub fn safe_reset_path(debug: bool) -> String {
     if debug {
-        return SAFE_RESET_PATH;
+        return t!("sysmenu.safe_reset_path_debug").into_owned();
     }
-    "o caminho seguro é por tecla e por preset: \"Restaurar tecla\" no formulário \
-     avançado devolve uma tecla ao padrão com releitura comparada, e os presets e \
-     esquemas nomeados reaplicam valores lidos, um valor por vez"
+    t!("sysmenu.safe_reset_path").into_owned()
 }
 
 /// Nome do arquivo XDG que liga o app na sessão.
@@ -159,13 +155,13 @@ pub fn update_prefs(path: &Path, key: &str, value: bool) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)
-                .map_err(|error| format!("não consigo criar {}: {error}", parent.display()))?;
+                .map_err(|error| t!("sysmenu.error_create_dir", path = parent.display(), error = error).into_owned())?;
         }
     }
     let text = serde_json::to_string_pretty(&serde_json::Value::Object(prefs))
         .map_err(|error| error.to_string())?;
     std::fs::write(path, text)
-        .map_err(|error| format!("não consigo gravar {}: {error}", path.display()))
+        .map_err(|error| t!("sysmenu.error_write", path = path.display(), error = error).into_owned())
 }
 
 /// O valor de um `Exec=` do `.desktop`: o caminho entre aspas, com os escapes
@@ -186,11 +182,13 @@ pub fn autostart_entry(exec: &Path) -> String {
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=EPOMAKER — configuração\n\
-         Comment=Configurador desktop para as placas EPOMAKER\n\
+         Name={}\n\
+         Comment={}\n\
          Exec={}\n\
          Terminal=false\n\
          X-GNOME-Autostart-enabled=true\n",
+        t!("sysmenu.desktop_name").into_owned(),
+        t!("sysmenu.desktop_comment").into_owned(),
         exec_value(exec)
     )
 }
@@ -200,10 +198,10 @@ pub fn autostart_entry(exec: &Path) -> String {
 pub fn write_autostart(path: &Path, exec: &Path) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
-            .map_err(|error| format!("não consigo criar {}: {error}", parent.display()))?;
+            .map_err(|error| t!("sysmenu.error_create_dir", path = parent.display(), error = error).into_owned())?;
     }
     std::fs::write(path, autostart_entry(exec))
-        .map_err(|error| format!("não consigo gravar {}: {error}", path.display()))
+        .map_err(|error| t!("sysmenu.error_write", path = path.display(), error = error).into_owned())
 }
 
 /// Remove o arquivo. Ausente já é o estado desejado.
@@ -211,7 +209,7 @@ pub fn remove_autostart(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("não consigo remover {}: {error}", path.display())),
+        Err(error) => Err(t!("sysmenu.error_remove", path = path.display(), error = error).into_owned()),
     }
 }
 
@@ -297,7 +295,7 @@ impl SystemMenu {
     pub fn set_notifications(&mut self, value: bool) -> Result<(), String> {
         if value && self.notify_bin.is_none() {
             self.notifications = false;
-            let reason = NOTIFY_ABSENT.to_string();
+            let reason = notify_absent();
             self.last = Some((false, reason.clone()));
             return Err(reason);
         }
@@ -310,8 +308,7 @@ impl SystemMenu {
     pub fn set_autostart_from(&mut self, enabled: bool, exec: &Path) -> Result<(), String> {
         let Some(path) = self.autostart_path.clone() else {
             self.autostart = false;
-            let reason = "sem XDG_CONFIG_HOME nem HOME: não há diretório de autostart para \
-                          escrever"
+            let reason = t!("sysmenu.no_autostart_dir").into_owned()
                 .to_string();
             self.last = Some((false, reason.clone()));
             return Err(reason);
@@ -327,9 +324,9 @@ impl SystemMenu {
                 self.last = Some((
                     true,
                     if enabled {
-                        format!("inicia com a sessão: {}", path.display())
+                        t!("sysmenu.autostart_started", path = path.display()).into_owned()
                     } else {
-                        "autostart removido; a sessão não abre mais a janela sozinha".to_string()
+                        t!("sysmenu.autostart_removed").into_owned()
                     },
                 ));
                 Ok(())
@@ -345,7 +342,7 @@ impl SystemMenu {
     /// O caminho real, com o binário desta execução.
     pub fn set_autostart(&mut self, enabled: bool) -> Result<(), String> {
         let exec = std::env::current_exe()
-            .map_err(|error| format!("não sei o caminho do próprio executável: {error}"));
+            .map_err(|error| t!("sysmenu.error_current_exe", error = error).into_owned());
         match exec {
             Ok(exec) => self.set_autostart_from(enabled, &exec),
             Err(error) => {
@@ -412,54 +409,54 @@ pub(crate) fn draw(
 ) -> MenuSignals {
     let p = theme.palette;
     let mut signals = MenuSignals::default();
-    let button = ui.menu_button("Mais  ", |ui| {
+    let button = ui.menu_button(t!("sysmenu.more").into_owned(), |ui| {
         ui.set_min_width(300.0);
         ui.label(
-            RichText::new("as ações que ficavam espalhadas pelas abas")
+            RichText::new(t!("sysmenu.more_hint").into_owned())
                 .size(theme.type_scale.micro)
                 .color(p.text_muted),
         );
         ui.separator();
         // The one switch for the diagnostic layer: off is the product, on is
         // the protocol view. The value lives in memory for the session.
-        ui.checkbox(debug, "Diagnóstico")
-            .on_hover_text("mostra opcodes, frames em hex, orçamentos e as notas de captura");
+        ui.checkbox(debug, t!("sysmenu.diagnostic").into_owned())
+            .on_hover_text(t!("sysmenu.diagnostic_hint").into_owned());
         ui.separator();
         if ui
-            .button("Salvar esquema completo…")
+            .button(t!("sysmenu.save_scheme").into_owned())
             .on_hover_text(
-                "abre Configurações locais no cartão que grava as seis áreas num esquema nomeado",
+                t!("sysmenu.save_scheme_hint").into_owned(),
             )
             .clicked()
         {
             signals.global_save = true;
         }
         if ui
-            .button("Importar / exportar…")
-            .on_hover_text("abre Configurações locais: arquivos .json e .epbak do seu disco")
+            .button(t!("sysmenu.import_export").into_owned())
+            .on_hover_text(t!("sysmenu.import_export_hint").into_owned())
             .clicked()
         {
             signals.import_export = true;
         }
         ui.separator();
-        ui.menu_button("Mouse", |ui| {
+        ui.menu_button(t!("nav.mouse").into_owned(), |ui| {
             ui.set_min_width(320.0);
             ui.label(
-                RichText::new("as duas rotas do fornecedor caem na mesma aba Mouse")
+                RichText::new(t!("sysmenu.mouse_hint").into_owned())
                     .size(theme.type_scale.micro)
                     .color(p.text_muted),
             );
             if ui
-                .button("Ponteiro…")
-                .on_hover_text("abre a aba Mouse e aponta o bloco DPI/polling/LOD")
+                .button(t!("sysmenu.pointer").into_owned())
+                .on_hover_text(t!("sysmenu.pointer_hint").into_owned())
                 .clicked()
             {
                 signals.mouse_pointer = true;
                 ui.close_menu();
             }
             if ui
-                .button("Desempenho…")
-                .on_hover_text("abre a aba Mouse e aponta o Painel de desempenho")
+                .button(t!("sysmenu.performance").into_owned())
+                .on_hover_text(t!("sysmenu.performance_hint").into_owned())
                 .clicked()
             {
                 signals.mouse_performance = true;
@@ -467,32 +464,32 @@ pub(crate) fn draw(
             }
         });
         if ui
-            .button("Descoberta HID…")
-            .on_hover_text("enumera os aparelhos; não abre transporte nem lê página")
+            .button(t!("sysmenu.discovery").into_owned())
+            .on_hover_text(t!("sysmenu.discovery_hint").into_owned())
             .clicked()
         {
             signals.discovery = true;
         }
-        if ui.button("Sobre").clicked() {
+        if ui.button(t!("nav.about").into_owned()).clicked() {
             signals.about = true;
         }
         ui.separator();
-        ui.menu_button("Sistema", |ui| {
+        ui.menu_button(t!("sysmenu.system").into_owned(), |ui| {
             ui.set_min_width(360.0);
             let mut minimize = system.minimize_on_close;
             if ui
-                .checkbox(&mut minimize, "minimizar ao fechar")
-                .on_hover_text("o X esconde a janela em vez de encerrar; Sair fecha de verdade")
+                .checkbox(&mut minimize, t!("sysmenu.minimize_on_close").into_owned())
+                .on_hover_text(t!("sysmenu.minimize_hint").into_owned())
                 .changed()
             {
                 let _ = system.set_minimize_on_close(minimize);
             }
             let mut autostart = system.autostart;
             if ui
-                .checkbox(&mut autostart, "iniciar com a sessão")
+                .checkbox(&mut autostart, t!("sysmenu.autostart").into_owned())
                 .on_hover_text(match &system.autostart_path {
-                    Some(path) => format!("escreve {}", path.display()),
-                    None => "sem XDG_CONFIG_HOME nem HOME".to_string(),
+                    Some(path) => t!("sysmenu.autostart_write_hint", path = path.display()).into_owned(),
+                    None => t!("sysmenu.autostart_no_dir").into_owned(),
                 })
                 .changed()
             {
@@ -502,35 +499,35 @@ pub(crate) fn draw(
             let mut notifications = system.notifications;
             let response = ui.add_enabled(
                 notify_ready,
-                egui::Checkbox::new(&mut notifications, "notificações do desktop"),
+                egui::Checkbox::new(&mut notifications, t!("sysmenu.notifications").into_owned()),
             );
             if response.changed() {
                 let _ = system.set_notifications(notifications);
             }
             if !notify_ready {
-                response.on_disabled_hover_text(NOTIFY_ABSENT);
+                response.on_disabled_hover_text(notify_absent());
                 ui.label(
-                    RichText::new(NOTIFY_ABSENT)
+                    RichText::new(notify_absent())
                         .size(theme.type_scale.micro)
                         .color(p.warn),
                 );
             }
             ui.add_space(4.0);
             ui.label(
-                RichText::new(TRAY_ABSENT)
+                RichText::new(tray_absent())
                     .size(theme.type_scale.micro)
                     .color(p.warn),
             );
             ui.add_space(2.0);
             ui.label(
-                RichText::new(PREVIEW_STATES_ABSENT)
+                RichText::new(preview_states_absent())
                     .size(theme.type_scale.micro)
                     .color(p.warn),
             );
             ui.add_space(6.0);
             if ui
-                .button("Reset de fábrica do mapa/iluminação…")
-                .on_hover_text("recusado: mostra o motivo e o caminho seguro, sem gravar nada")
+                .button(t!("sysmenu.factory_reset_button").into_owned())
+                .on_hover_text(t!("sysmenu.factory_reset_hint").into_owned())
                 .clicked()
             {
                 signals.factory_reset = true;
@@ -544,14 +541,14 @@ pub(crate) fn draw(
             }
             if let Some(error) = &system.save_error {
                 ui.label(
-                    RichText::new(format!("o switch não foi salvo: {error}"))
+                    RichText::new(t!("sysmenu.save_error", error = error).into_owned())
                         .size(theme.type_scale.micro)
                         .color(p.danger),
                 );
             }
         });
         ui.separator();
-        if ui.button("Sair").clicked() {
+        if ui.button(t!("sysmenu.quit").into_owned()).clicked() {
             signals.quit = true;
         }
     });

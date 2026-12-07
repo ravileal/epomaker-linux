@@ -26,6 +26,9 @@ use royuan_codec::magnetic::{MagneticField, MagneticModel};
 use royuan_codec::read::{encode_multi_magnetism, is_echo, Framing};
 use royuan_codec::{Family, Os};
 
+use rust_i18n::t;
+
+
 use crate::frame::{self, Outcome, SlotIo, WritePlan};
 use crate::macros::{self, ConfirmedMacro, MacroIo, MacroOutcome, MacroRow};
 use crate::calibration_page::{CalibrationOutcome, CalibrationPlan, MagnetOutcome, MagnetPlan};
@@ -74,9 +77,13 @@ pub fn read_layer(vendor_id: u16, product_id: u16, profile: u8) -> Result<Vec<u8
             .exchange_raw(request, 25)
             .map_err(|error| error.to_string())?;
         if reply == request {
-            return Err(format!(
-                "página {page} voltou como eco: a placa não respondeu (pode precisar de replug)"
-            ));
+            return Err(
+                t!(
+                    "session.page_echo",
+                    page = page
+                )
+                .into_owned()
+            );
         }
         image.extend_from_slice(&reply);
     }
@@ -112,7 +119,7 @@ impl SlotIo for HidSlotIo {
             .exchange_raw(request, 30)
             .map_err(|error| error.to_string())?;
         if reply == request {
-            return Err("a leitura de volta voltou como eco; nada foi confirmado".to_string());
+            return Err(t!("session.readback_echo").into_owned());
         }
         let offset = (slot as usize % 16) * 4;
         let mut out = [0u8; 4];
@@ -167,10 +174,13 @@ fn read_keymap_slot_on(
         .exchange_raw(request, 25)
         .map_err(|error| format!("0x{:02x}: {error}", request[0]))?;
     if reply == request {
-        return Err(format!(
-            "0x{:02x} voltou como eco: esta placa não devolveu a página do keymap",
-            request[0]
-        ));
+        return Err(
+            t!(
+                "session.keymap_echo",
+                opcode = format!("0x{:02x}", request[0])
+            )
+            .into_owned()
+        );
     }
     let offset = (slot as usize % 16) * 4;
     let mut out = [0u8; 4];
@@ -206,7 +216,7 @@ pub fn write_snapkey(plan: &SnapKeyPlan) -> Result<SnapKeyOutcome, String> {
                 sent: plan.frames.len(),
                 path: plan.path,
                 verdict: SnapVerdict::Unconfirmed {
-                    reason: "o caminho 0x65 não devolve o par; o vendor também não relê o grupo"
+                    reason: t!("session.snapkey_unconfirmed").into_owned()
                         .to_string(),
                 },
                 read_back: Vec::new(),
@@ -229,9 +239,13 @@ pub fn write_snapkey(plan: &SnapKeyPlan) -> Result<SnapKeyOutcome, String> {
                     .exchange_raw(request, 30)
                     .map_err(|error| format!("0x8A: {error}"))?;
                 if reply == request {
-                    return Err(format!(
-                        "a leitura de volta da tecla {slot} voltou como eco; nada foi confirmado"
-                    ));
+                    return Err(
+                        t!(
+                            "session.key_readback_echo",
+                            slot = slot
+                        )
+                        .into_owned()
+                    );
                 }
                 let offset = (*slot as usize % 16) * 4;
                 let mut got = [0u8; 4];
@@ -286,7 +300,7 @@ pub fn read_wireless_status(vendor_id: u16, product_id: u16) -> Result<u8, Strin
         .map_err(|error| format!("0x8F: {error}"))?;
     if reply == request {
         return Err(
-            "0x8F voltou como o próprio pedido (eco): a placa não devolveu o status".to_string(),
+            t!("session.wireless_status_echo").into_owned(),
         );
     }
     royuan_codec::wireless::decode_status(&reply)
@@ -367,7 +381,7 @@ pub fn read_macros(
                 .map_err(|error| error.to_string())?;
             let reply = transport
                 .exchange_raw(request, 25)
-                .map_err(|error| format!("macro({slot}) página {page}: {error}"))?;
+                .map_err(|error| t!("session.macro_page_error", slot = slot, page = page, error = error).into_owned())?;
             let all_zero = reply.iter().all(|byte| *byte == 0);
             replies.push(reply);
             if page == 0 && all_zero {
@@ -384,7 +398,7 @@ pub fn read_macros(
         if read.bytes.is_empty() {
             continue;
         }
-        match Macro::decode(&read.bytes, format!("Macro {}", slot + 1)) {
+        match Macro::decode(&read.bytes, t!("session.macro_name", n = slot + 1).into_owned()) {
             Ok(mac) if !mac.is_empty() => {
                 let mut bytes = [0u8; SLOT_BYTES];
                 let copied = read.bytes.len().min(SLOT_BYTES);
@@ -399,7 +413,7 @@ pub fn read_macros(
                 });
             }
             Ok(_) => {}
-            Err(error) => report.skipped.push(format!("macro({slot}): {error}")),
+            Err(error) => report.skipped.push(t!("session.macro_skipped", slot = slot, error = error).into_owned()),
         }
     }
     Ok(report)
@@ -438,11 +452,16 @@ impl MacroIo for HidMacroIo {
             let reply = self
                 .transport
                 .exchange_raw(request, 30)
-                .map_err(|error| format!("releitura de macro({slot}) página {page}: {error}"))?;
+                .map_err(|error| t!("session.macro_reread_error", slot = slot, page = page, error = error).into_owned())?;
             if reply == request {
-                return Err(format!(
-                    "releitura de macro({slot}) página {page} voltou como eco; nada confirmado"
-                ));
+                return Err(
+                    t!(
+                        "session.macro_reread_echo",
+                        slot = slot,
+                        page = page
+                    )
+                    .into_owned()
+                );
             }
             replies.push(reply);
         }
@@ -499,11 +518,13 @@ pub fn read_fn(
     os: Os,
 ) -> Result<FnReadResult, String> {
     if !matches!(family, Family::Gen2) {
-        return Err(format!(
-            "a leitura Fn desta GUI monta o pedido do gen2 (os, perfil, 0xFF, página); \
-             esta placa fala {}",
-            family.name()
-        ));
+        return Err(
+            t!(
+                "session.fn_family",
+                family = family.name()
+            )
+            .into_owned()
+        );
     }
     let transport = Transport::open(vendor_id, product_id).map_err(|error| error.to_string())?;
     let _ = transport.get(op::IDENTIFY, &[]);
@@ -513,7 +534,7 @@ pub fn read_fn(
     for (page, request) in frames.iter().enumerate() {
         let reply = transport
             .exchange_raw(*request, 25)
-            .map_err(|error| format!("página {page} de 0x90: {error}"))?;
+            .map_err(|error| t!("session.fn_page_error", page = page, error = error).into_owned())?;
         if reply[0] == 0x90 {
             echoed_pages += 1;
         }
@@ -525,15 +546,22 @@ pub fn read_fn(
     }
     let answered = echoed_pages < FN_PAGES;
     let reason = if !answered {
-        Some(format!(
-            "as {FN_PAGES} páginas voltaram como o próprio pedido (eco de 0x90): \
-             a placa não respondeu à camada Fn nesta sessão"
-        ))
+        Some(
+            t!(
+                "session.fn_all_echoed",
+                pages = FN_PAGES
+            )
+            .into_owned()
+        )
     } else if echoed_pages > 0 {
-        Some(format!(
-            "{echoed_pages} de {FN_PAGES} páginas voltaram como eco; \
-             esses 64 bytes da grade são o pedido, não a camada"
-        ))
+        Some(
+            t!(
+                "session.fn_some_echoed",
+                echoed = echoed_pages,
+                pages = FN_PAGES
+            )
+            .into_owned()
+        )
     } else {
         None
     };
@@ -638,10 +666,12 @@ pub fn read_mouse_magnetic(
     let params = crate::mouse_magnetic::read_params(&mut io).map_err(|error| error.to_string())?;
     if !crate::mouse_magnetic::MouseMagneticReading::is_magnetic(&params) {
         return Err(crate::mouse_magnetic::MagneticRefusal::NotMagnetic {
-            reason: format!(
-                "press esquerdo {} e direito {} vieram fora de 1..=10",
-                params.press_left, params.press_right
-            ),
+            reason: t!(
+                "session.mouse_press_out_of_range",
+                left = params.press_left,
+                right = params.press_right
+            )
+            .into_owned(),
         }
         .to_string());
     }
@@ -777,9 +807,9 @@ pub fn read_sled(
     std::thread::sleep(Duration::from_millis(10));
     let param = read_sled_on(&transport, family)?;
     let note = if param.is_some() {
-        "lido de GET_SLEDPARAM 0x88".to_string()
+        t!("session.sled_read_note").into_owned()
     } else {
-        "0x88 voltou como o próprio pedido (eco): a placa não devolveu o estado da luz lateral"
+        t!("session.sled_echo").into_owned()
             .to_string()
     };
     Ok(SledReading {
@@ -790,17 +820,22 @@ pub fn read_sled(
 }
 
 fn sled_text(param: &SledParam) -> String {
-    format!(
-        "{} velocidade {} brilho {} opção {} {} cor {:02x}{:02x}{:02x}",
-        param.effect.key(),
-        param.speed,
-        param.brightness,
-        param.option,
-        if param.dazzle { "dazzle" } else { "fixa" },
-        param.rgb.r,
-        param.rgb.g,
-        param.rgb.b
+    t!(
+        "session.sled_text",
+        effect = param.effect.key(),
+        speed = param.speed,
+        brightness = param.brightness,
+        option = param.option,
+        dazzle = if param.dazzle {
+            t!("session.sled_dazzle").into_owned()
+        } else {
+            t!("session.sled_fixed").into_owned()
+        },
+        r = format!("{:02x}", param.rgb.r),
+        g = format!("{:02x}", param.rgb.g),
+        b = format!("{:02x}", param.rgb.b)
     )
+    .into_owned()
 }
 
 /// Send one `SET_SLEDPARAM` frame and read `0x88` back in the same session.
@@ -852,13 +887,13 @@ pub fn read_per_key_layer(
     family: Family,
 ) -> Result<LayerReading, String> {
     let mut region = epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
-        .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+        .map_err(|error| t!("session.error_open_hid", error = error).into_owned())?;
     let layer = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
         .map_err(|error| format!("0x8C: {error}"))?;
     Ok(LayerReading {
         family,
         layer,
-        note: "camada por tecla lida da placa (0x8C)".to_string(),
+        note: t!("session.perkey_read_note").into_owned(),
     })
 }
 
@@ -870,16 +905,16 @@ pub fn send_per_key_layer(plan: &LayerPlan) -> Result<LayerOutcome, String> {
     }
     let mut region =
         epomaker_cli::royuan_region::RoyuanRegion::open(plan.vendor_id, plan.product_id, plan.family)
-            .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+            .map_err(|error| t!("session.error_open_hid", error = error).into_owned())?;
     // A leitura antes não é decoração: é o snapshot que a tabela de LEDs não
     // toca, e é o que mostra na tela o que a placa tinha.
     let _before = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
-        .map_err(|error| format!("0x8C antes da escrita: {error}"))?;
+        .map_err(|error| t!("session.perkey_before_write", error = error).into_owned())?;
     RegionBackend::write_region(&mut region, RegionKind::PerKeyLighting, &plan.layer)
         .map_err(|error| format!("0x0C: {error}"))?;
     std::thread::sleep(Duration::from_millis(100));
     let after = RegionBackend::read_region(&mut region, RegionKind::PerKeyLighting)
-        .map_err(|error| format!("0x8C depois da escrita: {error}"))?;
+        .map_err(|error| t!("session.perkey_after_write", error = error).into_owned())?;
     let verdict = if after == plan.layer {
         LightVerdict::Verified
     } else {
@@ -889,8 +924,8 @@ pub fn send_per_key_layer(plan: &LayerPlan) -> Result<LayerOutcome, String> {
             .filter(|(seen, wanted)| seen != wanted)
             .count();
         LightVerdict::Mismatch {
-            expected: format!("{} bytes", plan.layer.len()),
-            got: format!("{diff} byte(s) diferentes na releitura"),
+            expected: t!("session.bytes_count", count = plan.layer.len()).into_owned(),
+            got: t!("session.bytes_diff", diff = diff).into_owned(),
         }
     };
     Ok(LayerOutcome {
@@ -922,7 +957,7 @@ pub fn read_power_save(
                 .map_err(|error| format!("0x85: {error}"))?;
             if reply == request {
                 return Err(
-                    "0x85 voltou como o próprio pedido (eco): a placa não devolveu o power save"
+                    t!("session.power_save_echo_85").into_owned()
                         .to_string(),
                 );
             }
@@ -945,7 +980,7 @@ pub fn read_power_save(
                 .map_err(|error| format!("0x86: {error}"))?;
             if reply == request {
                 return Err(
-                    "0x86 voltou como o próprio pedido (eco): a placa não devolveu o bloco KB option"
+                    t!("session.power_save_echo_86").into_owned()
                         .to_string(),
                 );
             }
@@ -994,8 +1029,16 @@ pub fn send_power_save(plan: &PowerSavePlan) -> Result<PowerSaveOutcome, String>
         LightVerdict::Verified
     } else {
         LightVerdict::Mismatch {
-            expected: if plan.enabled { "ligado" } else { "desligado" }.to_string(),
-            got: if after { "ligado" } else { "desligado" }.to_string(),
+            expected: if plan.enabled {
+                t!("session.power_on").into_owned()
+            } else {
+                t!("session.power_off").into_owned()
+            },
+            got: if after {
+                t!("session.power_on").into_owned()
+            } else {
+                t!("session.power_off").into_owned()
+            },
         }
     };
     Ok(PowerSaveOutcome {
@@ -1034,13 +1077,16 @@ impl MagneticIo for HidMagneticIo {
         let reply = self
             .transport
             .exchange_raw(request, 25)
-            .map_err(|error| format!("0xE5 sub {} página {page}: {error}", field.sub()))?;
+            .map_err(|error| t!("session.magnet_page_error", sub = field.sub(), page = page, error = error).into_owned())?;
         if is_echo(&request, &reply) {
-            return Err(format!(
-                "0xE5 sub {} página {page} voltou como o próprio pedido (eco); \
-                 a placa não respondeu a este campo",
-                field.sub()
-            ));
+            return Err(
+                t!(
+                    "session.magnet_page_echo",
+                    sub = field.sub(),
+                    page = page
+                )
+                .into_owned()
+            );
         }
         Ok(reply)
     }
@@ -1104,9 +1150,9 @@ pub struct RegionLine {
 impl RegionLine {
     pub fn status(&self) -> String {
         match (&self.supported, &self.reason) {
-            (true, _) => format!("suportada ({} bytes)", self.bytes),
-            (false, Some(reason)) => format!("não suportada: {reason}"),
-            (false, None) => "não suportada".to_string(),
+            (true, _) => t!("session.region_supported", bytes = self.bytes).into_owned(),
+            (false, Some(reason)) => t!("session.region_unsupported_reason", reason = reason).into_owned(),
+            (false, None) => t!("session.region_unsupported").into_owned(),
         }
     }
 }
@@ -1161,7 +1207,7 @@ pub fn backup(
 ) -> Result<BackupSummary, String> {
     let backend =
         epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
-            .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+            .map_err(|error| t!("session.error_open_hid", error = error).into_owned())?;
     let board_family = BoardFamily::from_royuan(family);
     let prov = provider(board_family);
     let mut backend = backend;
@@ -1289,23 +1335,27 @@ pub fn restore_with_pre_backup<B: RegionBackend + ?Sized>(
         "captura automática antes do restore (pre-restore)",
     )
     .map_err(|error| {
-        format!("backup pré-restore falhou; nada foi escrito: {error}")
+        t!("session.pre_restore_failed", error = error).into_owned()
     })?;
     if let Some(parent) = pre_backup_path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|error| {
-                format!(
-                    "não consegui criar {}; nada foi escrito: {error}",
-                    parent.display()
-                )
+            t!(
+                "session.pre_restore_create_failed",
+                path = parent.display(),
+                error = error
+            )
+            .into_owned()
             })?;
         }
     }
     snapshot.save(pre_backup_path).map_err(|error| {
-        format!(
-            "não consegui gravar o backup pré-restore {}; nada foi escrito: {error}",
-            pre_backup_path.display()
+        t!(
+            "session.pre_restore_write_failed",
+            path = pre_backup_path.display(),
+            error = error
         )
+        .into_owned()
     })?;
     if keymap_only {
         restore_region_backup_selected_report(
@@ -1332,22 +1382,30 @@ pub fn restore(
 ) -> Result<RestoreReport, String> {
     let backup = RegionBackup::load(path).map_err(|error| error.to_string())?;
     if backup.identity.vendor_id != vendor_id || backup.identity.product_id != product_id {
-        return Err(format!(
-            "o backup é de {:04x}:{:04x} ({}), não desta placa",
-            backup.identity.vendor_id, backup.identity.product_id, backup.identity.model
-        ));
+        return Err(
+            t!(
+                "session.backup_other_board",
+                vid = format!("{:04x}", backup.identity.vendor_id),
+                pid = format!("{:04x}", backup.identity.product_id),
+                model = backup.identity.model
+            )
+            .into_owned()
+        );
     }
     let board_family = BoardFamily::from_royuan(family);
     if backup.family != board_family {
-        return Err(format!(
-            "o backup é da família {}, a placa fala {}",
-            backup.family.label(),
-            board_family.label()
-        ));
+        return Err(
+            t!(
+                "session.backup_other_family",
+                backup_family = backup.family.label(),
+                board_family = board_family.label()
+            )
+            .into_owned()
+        );
     }
     let mut backend =
         epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
-            .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+            .map_err(|error| t!("session.error_open_hid", error = error).into_owned())?;
     let prov = provider(board_family);
     let pre = pre_restore_path(path);
     restore_with_pre_backup(&mut backend, prov.as_ref(), &backup, &pre, false)
@@ -1364,22 +1422,30 @@ pub fn restore_keymap_only(
 ) -> Result<RestoreReport, String> {
     let backup = RegionBackup::load(path).map_err(|error| error.to_string())?;
     if backup.identity.vendor_id != vendor_id || backup.identity.product_id != product_id {
-        return Err(format!(
-            "o backup é de {:04x}:{:04x} ({}), não desta placa",
-            backup.identity.vendor_id, backup.identity.product_id, backup.identity.model
-        ));
+        return Err(
+            t!(
+                "session.backup_other_board",
+                vid = format!("{:04x}", backup.identity.vendor_id),
+                pid = format!("{:04x}", backup.identity.product_id),
+                model = backup.identity.model
+            )
+            .into_owned()
+        );
     }
     let board_family = BoardFamily::from_royuan(family);
     if backup.family != board_family {
-        return Err(format!(
-            "o backup é da família {}, a placa fala {}",
-            backup.family.label(),
-            board_family.label()
-        ));
+        return Err(
+            t!(
+                "session.backup_other_family",
+                backup_family = backup.family.label(),
+                board_family = board_family.label()
+            )
+            .into_owned()
+        );
     }
     let mut backend =
         epomaker_cli::royuan_region::RoyuanRegion::open(vendor_id, product_id, family)
-            .map_err(|error| format!("não consigo abrir o HID: {error}"))?;
+            .map_err(|error| t!("session.error_open_hid", error = error).into_owned())?;
     let prov = provider(board_family);
     let pre = pre_restore_path(path);
     restore_with_pre_backup(&mut backend, prov.as_ref(), &backup, &pre, true)
@@ -1433,8 +1499,7 @@ impl RemapIo for HidButtonIo {
             .map_err(|error| format!("0x81: {error}"))?;
         if reply == request {
             return Err(
-                "0x81 voltou como o próprio pedido (eco): esta placa não devolveu o mapa \
-                 de botões"
+                t!("session.button_map_echo").into_owned()
                     .to_string(),
             );
         }
@@ -1516,11 +1581,14 @@ impl RecoilIo for HidRecoilIo {
             .exchange_raw(request, 30)
             .map_err(|error| format!("0x89: {error}"))?;
         if reply == request {
-            return Err(format!(
-                "0x89 arma {} página {page} voltou como o próprio pedido (eco): a placa não \
-                 devolveu a tabela",
-                gun + 1
-            ));
+            return Err(
+                t!(
+                    "session.recoil_page_echo",
+                    gun = gun + 1,
+                    page = page
+                )
+                .into_owned()
+            );
         }
         Ok(reply)
     }
@@ -1539,8 +1607,7 @@ impl RecoilIo for HidRecoilIo {
             .map_err(|error| format!("0x81: {error}"))?;
         if reply == request {
             return Err(
-                "0x81 voltou como o próprio pedido (eco): esta placa não devolveu o mapa de \
-                 botões"
+                t!("session.button_map_echo").into_owned()
                     .to_string(),
             );
         }
@@ -1568,7 +1635,7 @@ pub fn read_recoil(
         reports.push(io.read_page(gun, page)?);
     }
     let bullets = ch585_codec::recoil::parse(&reports)
-        .map_err(|error| format!("0x89 arma {}: {error}", gun + 1))?;
+        .map_err(|error| t!("session.recoil_gun_error", gun = gun + 1, error = error).into_owned())?;
     Ok((gun, bullets))
 }
 
@@ -1648,26 +1715,28 @@ pub fn send_magnet(plan: &MagnetPlan) -> Result<MagnetOutcome, String> {
             sent: 1,
             simulated: false,
             read_back: None,
-            note: format!(
-                "SET_MAGNETISM_REPOR 0x1B = {} enviado; sem leitura de volta: 0x9B não existe \
-                 na tabela desta família, então o estado anterior não é afirmado",
-                u8::from(enabled)
-            ),
+            note: t!(
+                "session.magnet_stream_note",
+                enabled = u8::from(enabled)
+            )
+            .into_owned(),
         }),
         MagnetAction::Mode(mode) => {
             let after = read_mode(&transport)?;
             let note = if after == mode {
-                format!(
-                    "modo {} gravado e confirmado pelo 0x9D (antes: {})",
-                    mode.name(),
-                    before.map(|value| value.name()).unwrap_or("—")
+                t!(
+                    "session.magnet_mode_ok",
+                    mode = mode.name(),
+                    before = before.map(|value| value.name()).unwrap_or("—")
                 )
+                .into_owned()
             } else {
-                format!(
-                    "pedido {}, a placa respondeu {} no 0x9D — a escrita NÃO confere",
-                    mode.name(),
-                    after.name()
+                t!(
+                    "session.magnet_mode_mismatch",
+                    mode = mode.name(),
+                    got = after.name()
                 )
+                .into_owned()
             };
             Ok(MagnetOutcome {
                 sent: 1,

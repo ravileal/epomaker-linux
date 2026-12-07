@@ -10,6 +10,9 @@
 //! porque o vendor não publica um. Cada código nomeia uma condição que este
 //! app sabe reconhecer, e a mensagem correspondente é a que aparece na linha.
 
+use rust_i18n::t;
+
+
 use crate::gates::Refusal;
 
 /// A área que o plano mudou. É o sujeito da frase de status.
@@ -39,25 +42,25 @@ pub enum Domain {
 
 impl Domain {
     /// O nome que a barra de status usa, em PT-BR.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Domain::Keymap => "teclado",
-            Domain::Macro => "macro",
-            Domain::Fn => "camada Fn",
-            Domain::Light => "iluminação",
-            Domain::Sled => "luz lateral",
-            Domain::PowerSave => "power save",
-            Domain::Wireless => "conexão",
-            Domain::MagneticKeys => "chaves magnéticas",
-            Domain::MouseMagnetic => "eixo magnético do mouse",
-            Domain::MouseCalibration => "calibração do mouse",
-            Domain::Calibration => "calibração de curso",
-            Domain::Screen => "tela",
-            Domain::Recoil => "recuo",
-            Domain::Remap => "botões do mouse",
-            Domain::Mouse => "mouse",
-            Domain::Settings => "ajustes",
-            Domain::Backup => "backup",
+            Domain::Keymap => t!("notice.domain.keymap").into_owned(),
+            Domain::Macro => t!("notice.domain.macro").into_owned(),
+            Domain::Fn => t!("notice.domain.fn_layer").into_owned(),
+            Domain::Light => t!("notice.domain.light").into_owned(),
+            Domain::Sled => t!("notice.domain.sled").into_owned(),
+            Domain::PowerSave => t!("notice.domain.power_save").into_owned(),
+            Domain::Wireless => t!("notice.domain.wireless").into_owned(),
+            Domain::MagneticKeys => t!("notice.domain.magnetic_keys").into_owned(),
+            Domain::MouseMagnetic => t!("notice.domain.mouse_magnetic").into_owned(),
+            Domain::MouseCalibration => t!("notice.domain.mouse_calibration").into_owned(),
+            Domain::Calibration => t!("notice.domain.calibration").into_owned(),
+            Domain::Screen => t!("notice.domain.screen").into_owned(),
+            Domain::Recoil => t!("notice.domain.recoil").into_owned(),
+            Domain::Remap => t!("notice.domain.remap").into_owned(),
+            Domain::Mouse => t!("notice.domain.mouse").into_owned(),
+            Domain::Settings => t!("notice.domain.settings").into_owned(),
+            Domain::Backup => t!("notice.domain.backup").into_owned(),
         }
     }
 }
@@ -127,21 +130,21 @@ impl NoticeCode {
     }
 
     /// A condição em uma frase curta; é o texto do catálogo, não do vendor.
-    pub fn message(self) -> &'static str {
+    pub fn message(self) -> String {
         match self {
             NoticeCode::AdvancedOff => {
-                "escrita real exige o modo avançado e nunca foi provada no hardware"
+                t!("notice.code.advanced_off").into_owned()
             }
-            NoticeCode::Busy => "outro trabalho ainda ocupa a placa",
-            NoticeCode::NoBoard => "nenhuma placa selecionada",
-            NoticeCode::Layer => "a camada em tela não veio desta placa",
-            NoticeCode::Unsupported => "a placa não expõe este comando",
-            NoticeCode::InvalidValue => "valor fora da faixa que o modelo aceita",
-            NoticeCode::Transport => "o dispositivo não respondeu ao frame",
-            NoticeCode::ReadBack => "a placa respondeu com um valor diferente do enviado",
-            NoticeCode::NoReadBack => "o comando não tem leitura de volta",
-            NoticeCode::File => "não foi possível gravar ou ler o arquivo",
-            NoticeCode::Canceled => "o operador interrompeu o envio",
+            NoticeCode::Busy => t!("notice.code.busy").into_owned(),
+            NoticeCode::NoBoard => t!("device.none_selected").into_owned(),
+            NoticeCode::Layer => t!("notice.code.layer").into_owned(),
+            NoticeCode::Unsupported => t!("notice.code.unsupported").into_owned(),
+            NoticeCode::InvalidValue => t!("notice.code.invalid_value").into_owned(),
+            NoticeCode::Transport => t!("notice.code.transport").into_owned(),
+            NoticeCode::ReadBack => t!("notice.code.read_back").into_owned(),
+            NoticeCode::NoReadBack => t!("notice.code.no_read_back").into_owned(),
+            NoticeCode::File => t!("notice.code.file").into_owned(),
+            NoticeCode::Canceled => t!("notice.code.canceled").into_owned(),
         }
     }
 }
@@ -181,26 +184,26 @@ impl WaitStep {
     ];
 
     /// A frase em PT-BR, a mesma em toda a janela.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            WaitStep::Connecting => "Conectando ao dispositivo, aguarde…",
-            WaitStep::Initializing => "Inicializando o dispositivo, aguarde…",
-            WaitStep::ReadingConfig => "Lendo a configuração do dispositivo, aguarde…",
-            WaitStep::Transferring => "Inicialização concluída, transferindo…",
-            WaitStep::Loading => "Carregando, aguarde…",
-            WaitStep::Working => "Aplicando, aguarde…",
+            WaitStep::Connecting => t!("notice.wait.connecting").into_owned(),
+            WaitStep::Initializing => t!("notice.wait.initializing").into_owned(),
+            WaitStep::ReadingConfig => t!("notice.wait.reading_config").into_owned(),
+            WaitStep::Transferring => t!("notice.wait.transferring").into_owned(),
+            WaitStep::Loading => t!("notice.wait.loading").into_owned(),
+            WaitStep::Working => t!("notice.wait.working").into_owned(),
         }
     }
 
     /// O que a etapa está fazendo, em uma linha curta.
-    pub fn detail(self) -> &'static str {
+    pub fn detail(self) -> String {
         match self {
-            WaitStep::Connecting => "enumerando o HID do sistema; nenhum IO aberto",
-            WaitStep::Initializing => "abrindo o transporte e pedindo a primeira página",
-            WaitStep::ReadingConfig => "um GET por campo; nada é escrito",
-            WaitStep::Transferring => "os frames saem um a um; o resultado vem na linha de status",
-            WaitStep::Loading => "lendo e decodificando o arquivo no processo local",
-            WaitStep::Working => "o plano já está montado; o resultado vem na linha de status",
+            WaitStep::Connecting => t!("notice.wait_detail.connecting").into_owned(),
+            WaitStep::Initializing => t!("notice.wait_detail.initializing").into_owned(),
+            WaitStep::ReadingConfig => t!("notice.wait_detail.reading_config").into_owned(),
+            WaitStep::Transferring => t!("notice.wait_detail.transferring").into_owned(),
+            WaitStep::Loading => t!("notice.wait_detail.loading").into_owned(),
+            WaitStep::Working => t!("notice.wait_detail.working").into_owned(),
         }
     }
 
@@ -240,10 +243,10 @@ pub enum NoticeKind {
     /// Dry-run: o plano foi montado e nada saiu.
     Simulated { frames: usize, detail: String },
     /// Um arquivo local foi gravado (backup).
-    Saved { items: usize, noun: &'static str, detail: String },
+    Saved { items: usize, noun: String, detail: String },
     /// Itens apagados de uma biblioteca local (esquema, obra), com a confirmação
     /// que o gesto exigiu.
-    Deleted { items: usize, noun: &'static str, detail: String },
+    Deleted { items: usize, noun: String, detail: String },
     /// Uma restauração terminou; só é verde quando todas as regiões conferem.
     Restored { verified: usize, unverified: usize, detail: String },
 }
@@ -371,24 +374,24 @@ impl Notice {
         }
     }
 
-    pub fn saved(domain: Domain, items: usize, noun: &'static str, detail: impl Into<String>) -> Self {
+    pub fn saved(domain: Domain, items: usize, noun: impl Into<String>, detail: impl Into<String>) -> Self {
         Self {
             domain,
             kind: NoticeKind::Saved {
                 items,
-                noun,
+                noun: noun.into(),
                 detail: detail.into(),
             },
         }
     }
 
     /// O aviso de uma exclusão confirmada, com o que saiu da biblioteca.
-    pub fn deleted(domain: Domain, items: usize, noun: &'static str, detail: impl Into<String>) -> Self {
+    pub fn deleted(domain: Domain, items: usize, noun: impl Into<String>, detail: impl Into<String>) -> Self {
         Self {
             domain,
             kind: NoticeKind::Deleted {
                 items,
-                noun,
+                noun: noun.into(),
                 detail: detail.into(),
             },
         }
@@ -412,19 +415,39 @@ impl Notice {
         let area = self.domain.label();
         match &self.kind {
             NoticeKind::Waiting { step, detail } => {
-                let mut text = format!("{area}: {}", step.title());
-                if let Some(detail) = detail {
-                    text.push_str(" · ");
-                    text.push_str(detail);
-                }
+                let text = match detail {
+                    Some(detail) => t!(
+                        "notice.waiting_detail",
+                        area = area,
+                        title = step.title(),
+                        detail = detail
+                    )
+                    .into_owned(),
+                    None => t!(
+                        "notice.waiting",
+                        area = area,
+                        title = step.title()
+                    )
+                    .into_owned(),
+                };
                 (true, text)
             }
             NoticeKind::Landed { frames, detail } => {
-                let mut text = format!("{area}: {}; leitura de volta confere", sent(*frames));
-                if let Some(detail) = detail {
-                    text.push_str(" — ");
-                    text.push_str(detail);
-                }
+                let text = match detail {
+                    Some(detail) => t!(
+                        "notice.landed_detail",
+                        area = area,
+                        sent = sent(*frames),
+                        detail = detail
+                    )
+                    .into_owned(),
+                    None => t!(
+                        "notice.landed",
+                        area = area,
+                        sent = sent(*frames)
+                    )
+                    .into_owned(),
+                };
                 (true, text)
             }
             NoticeKind::Diverged {
@@ -433,47 +456,81 @@ impl Notice {
                 got,
             } => (
                 false,
-                format!(
-                    "{area}: {}; a leitura de volta divergiu — esperado {expected}, lido {got} [{}]",
-                    sent(*frames),
-                    NoticeCode::ReadBack.code()
-                ),
+                t!(
+                    "notice.diverged",
+                    area = area,
+                    sent = sent(*frames),
+                    expected = expected,
+                    got = got,
+                    code = NoticeCode::ReadBack.code()
+                )
+                .into_owned(),
             ),
             NoticeKind::Unconfirmed { frames, reason } => (
                 false,
-                format!(
-                    "{area}: {}; sem confirmação — {reason} [{}]",
-                    sent(*frames),
-                    NoticeCode::NoReadBack.code()
-                ),
+                t!(
+                    "notice.unconfirmed",
+                    area = area,
+                    sent = sent(*frames),
+                    reason = reason,
+                    code = NoticeCode::NoReadBack.code()
+                )
+                .into_owned(),
             ),
             NoticeKind::Refused { code, reason } => (
                 false,
-                format!("{area}: recusado — {reason} [{}]", code.code()),
+                t!(
+                    "notice.refused",
+                    area = area,
+                    reason = reason,
+                    code = code.code()
+                )
+                .into_owned(),
             ),
             NoticeKind::IoFailed { code, reason } => (
                 false,
-                format!("{area}: falha de IO — {reason} [{}]", code.code()),
+                t!(
+                    "notice.io_failed",
+                    area = area,
+                    reason = reason,
+                    code = code.code()
+                )
+                .into_owned(),
             ),
             NoticeKind::Canceled { frames } => (
                 false,
-                format!(
-                    "{area}: cancelado — {}; o resto não saiu [{}]",
-                    if *frames == 0 {
-                        "nenhum frame saiu".to_string()
+                t!(
+                    "notice.canceled",
+                    area = area,
+                    sent = if *frames == 0 {
+                        t!("notice.no_frame_sent").into_owned()
                     } else {
                         sent(*frames)
                     },
-                    NoticeCode::Canceled.code()
-                ),
+                    code = NoticeCode::Canceled.code()
+                )
+                .into_owned(),
             ),
             NoticeKind::Simulated { frames, detail } => {
                 let prefix = if *frames == 0 {
                     String::new()
                 } else {
-                    format!("{frames} frame(s) montado(s); ")
+                    t!(
+                        "notice.simulated_frames",
+                        frames = *frames
+                    )
+                    .into_owned()
                 };
-                (true, format!("{area}: dry-run — {prefix}{detail}; nada foi enviado"))
+                (
+                    true,
+                    t!(
+                        "notice.simulated",
+                        area = area,
+                        prefix = prefix,
+                        detail = detail
+                    )
+                    .into_owned(),
+                )
             }
             NoticeKind::Saved {
                 items,
@@ -481,9 +538,14 @@ impl Notice {
                 detail,
             } => (
                 true,
-                format!(
-                    "{area}: {items} {noun} gravado(s); {detail}"
-                ),
+                t!(
+                    "notice.saved",
+                    area = area,
+                    items = items,
+                    noun = noun,
+                    detail = detail
+                )
+                .into_owned(),
             ),
             NoticeKind::Deleted {
                 items,
@@ -491,7 +553,14 @@ impl Notice {
                 detail,
             } => (
                 true,
-                format!("{area}: {items} {noun} apagado(s); {detail}"),
+                t!(
+                    "notice.deleted",
+                    area = area,
+                    items = items,
+                    noun = noun,
+                    detail = detail
+                )
+                .into_owned(),
             ),
             NoticeKind::Restored {
                 verified,
@@ -501,15 +570,25 @@ impl Notice {
                 if *unverified == 0 {
                     (
                         true,
-                        format!("{area}: restauração conferida — {verified} região(ões) verificada(s); {detail}"),
+                        t!(
+                            "notice.restored_ok",
+                            area = area,
+                            verified = verified,
+                            detail = detail
+                        )
+                        .into_owned(),
                     )
                 } else {
                     (
                         false,
-                        format!(
-                            "{area}: restauração parcial — {unverified} região(ões) sem confirmação; {detail} [{}]",
-                            NoticeCode::ReadBack.code()
-                        ),
+                        t!(
+                            "notice.restored_partial",
+                            area = area,
+                            unverified = unverified,
+                            detail = detail,
+                            code = NoticeCode::ReadBack.code()
+                        )
+                        .into_owned(),
                     )
                 }
             }
@@ -520,9 +599,13 @@ impl Notice {
 /// "1 frame enviado" / "3 frames enviados".
 fn sent(frames: usize) -> String {
     if frames == 1 {
-        "1 frame enviado".to_string()
+        t!("notice.sent_one").into_owned()
     } else {
-        format!("{frames} frames enviados")
+        t!(
+            "notice.sent_other",
+            frames = frames
+        )
+        .into_owned()
     }
 }
 

@@ -5,11 +5,13 @@
 //! `poll` drains the one receiver and frees the slot when the worker ends.
 
 #[allow(unused_imports)]
-use crate::prelude::*;
-use crate::fn_page::FnLayerView;
+use rust_i18n::t;
+
 use crate::calibration_page::{CalibrationKind, MAX_RT_STAB_MS};
+use crate::fn_page::FnLayerView;
 use crate::keyboard::{LayerView, WriteReport};
 use crate::mouse_page::{mouse_field_name_pt, set_snapshot_value};
+use crate::prelude::*;
 use crate::screen_page::ScreenPreview;
 use crate::settings_page::set_settings_snapshot_value;
 
@@ -17,7 +19,10 @@ impl GuiApp {
     pub(crate) fn handle(&mut self, msg: Msg) {
         match msg {
             Msg::Boards(Ok(boards)) => {
-                self.note(true, format!("{} placa(s) encontrada(s)", boards.len()));
+                self.note(
+                    true,
+                    t!("events.boards_found", count = boards.len()).into_owned(),
+                );
                 self.discovery_phase = crate::discovery::DiscoveryPhase::from_boards(&boards);
                 self.boards = boards;
                 if self.boards.is_empty() {
@@ -30,11 +35,15 @@ impl GuiApp {
                 self.discovery_phase = crate::discovery::DiscoveryPhase::Failed {
                     reason: error.clone(),
                 };
-                self.note(false, format!("descoberta falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.discovery_failed", error = error).into_owned(),
+                );
             }
             Msg::Layer(Ok((profile, bytes))) => {
                 self.profile = profile;
-                self.pages.keyboard.layer = Some(LayerView::from_bytes(Source::Device, profile, &bytes));
+                self.pages.keyboard.layer =
+                    Some(LayerView::from_bytes(Source::Device, profile, &bytes));
                 self.pages.keyboard.selected_slot = None;
                 if self.pages.keyboard.custom_layer.attempted {
                     self.pages.keyboard.custom_layer.source = Some(Source::Device);
@@ -43,7 +52,7 @@ impl GuiApp {
                 self.note_board_answer();
                 self.note(
                     true,
-                    format!("perfil {} lido da placa (512 bytes)", profile + 1),
+                    t!("events.profile_read", profile = profile + 1).into_owned(),
                 );
             }
             Msg::Layer(Err(error)) => {
@@ -51,7 +60,7 @@ impl GuiApp {
                     self.pages.keyboard.custom_layer.source = None;
                     self.pages.keyboard.custom_layer.reason = Some(error.clone());
                 }
-                self.note(false, format!("leitura falhou: {error}"))
+                self.note(false, t!("events.read_failed", error = error).into_owned())
             }
             Msg::Written(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
@@ -61,14 +70,24 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::Keymap,
                         outcome.sent,
-                        format!("tecla {} confirmada", plan.slot),
+                        t!("events.key_confirmed", slot = plan.slot).into_owned(),
                     ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                     self.publish(crate::notice::Notice::diverged(
                         crate::notice::Domain::Keymap,
                         outcome.sent,
-                        format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.expected)),
-                        format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.got)),
+                        t!(
+                            "events.key_value",
+                            slot = plan.slot,
+                            value = frame::hex(&mismatch.expected)
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.key_value",
+                            slot = plan.slot,
+                            value = frame::hex(&mismatch.got)
+                        )
+                        .into_owned(),
                     ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
                     self.publish(crate::notice::Notice::io_failed(
@@ -123,7 +142,12 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::unconfirmed(
                             crate::notice::Domain::Keymap,
                             frames,
-                            format!("{} — {reason}", plan.describe()),
+                            t!(
+                                "events.describe_reason",
+                                describe = plan.describe(),
+                                reason = reason
+                            )
+                            .into_owned(),
                         ));
                     }
                     crate::snapkey_page::SnapVerdict::Simulated => {
@@ -155,15 +179,20 @@ impl GuiApp {
                 self.pages.macro_page.macro_editor = None;
                 self.note(
                     true,
-                    format!(
-                        "{count} macro(s) lido(s) de 50 slots, {empty} livre(s); \
-                         {echoed} página(s) voltaram como eco, {skipped} macro(s) não decodificaram"
-                    ),
+                    t!(
+                        "events.macros_read",
+                        count = count,
+                        empty = empty,
+                        echoed = echoed,
+                        skipped = skipped
+                    )
+                    .into_owned(),
                 );
             }
-            Msg::Macros(Err(error)) => {
-                self.note(false, format!("leitura de macros falhou: {error}"))
-            }
+            Msg::Macros(Err(error)) => self.note(
+                false,
+                t!("events.macros_read_failed", error = error).into_owned(),
+            ),
             Msg::MacroWritten(Ok((outcome, plan))) => {
                 {
                     let slot = plan.slot;
@@ -176,24 +205,29 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::landed_with(
                             crate::notice::Domain::Macro,
                             outcome.sent,
-                            format!(
-                                "{} · {} bytes comparados",
-                                crate::macro_page::scheme_saved(slot, slots),
-                                outcome.compared
-                            ),
+                            t!(
+                                "events.bytes_compared",
+                                scheme = crate::macro_page::scheme_saved(slot, slots),
+                                bytes = outcome.compared
+                            )
+                            .into_owned(),
                         ));
                     } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                         self.publish(crate::notice::Notice::diverged(
                             crate::notice::Domain::Macro,
                             outcome.sent,
-                            format!(
-                                "byte {} = {:02x}",
-                                mismatch.offset, mismatch.expected
-                            ),
-                            format!(
-                                "byte {} = {:02x}",
-                                mismatch.offset, mismatch.got
-                            ),
+                            t!(
+                                "events.byte_value",
+                                offset = mismatch.offset,
+                                value = format!("{:02x}", mismatch.expected)
+                            )
+                            .into_owned(),
+                            t!(
+                                "events.byte_value",
+                                offset = mismatch.offset,
+                                value = format!("{:02x}", mismatch.got)
+                            )
+                            .into_owned(),
                         ));
                     } else if let Verdict::Failed(error) = &outcome.verdict {
                         self.publish(crate::notice::Notice::io_failed(
@@ -230,10 +264,7 @@ impl GuiApp {
                         Some(reason) => self.note(false, reason.clone()),
                         None => self.note(
                             true,
-                            format!(
-                                "0x90 respondeu às 8 páginas; camada Fn do perfil {} lida",
-                                result.profile + 1
-                            ),
+                            t!("events.fn_read_ok", profile = result.profile + 1).into_owned(),
                         ),
                     }
                 } else {
@@ -244,14 +275,17 @@ impl GuiApp {
                         false,
                         result
                             .reason
-                            .unwrap_or_else(|| "0x90 não respondeu".to_string()),
+                            .unwrap_or_else(|| t!("events.fn_no_answer").into_owned()),
                     );
                 }
             }
             Msg::Fn(Err(error)) => {
                 self.pages.fn_page.fn_layer = None;
                 self.pages.fn_page.fn_reason = Some(error.clone());
-                self.note(false, format!("leitura Fn falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.fn_read_failed", error = error).into_owned(),
+                );
             }
             Msg::Mouse(Ok(snapshot)) => {
                 // A placa respondeu: é daqui que o cartão tira o "conectado".
@@ -266,58 +300,65 @@ impl GuiApp {
                     view.refused = snapshot.refused.clone();
                     view.unsupported = snapshot.unsupported.clone();
                 }
-                let text = format!(
-                    "{answered} de {} ajustes do mouse responderam ({unsupported} recusado(s) com eco)",
-                    mouse::Field::ALL.len()
-                );
+                let text = t!(
+                    "events.mouse_read_summary",
+                    answered = answered,
+                    total = mouse::Field::ALL.len(),
+                    unsupported = unsupported
+                )
+                .into_owned();
                 self.note(unsupported == 0, text);
             }
-            Msg::Mouse(Err(error)) => self.note(false, format!("leitura do mouse falhou: {error}")),
+            Msg::Mouse(Err(error)) => self.note(
+                false,
+                t!("events.mouse_read_failed", error = error).into_owned(),
+            ),
             Msg::MouseWritten(Ok((outcome, plan))) => {
-                {
-                    if outcome.verdict == Verdict::Landed {
-                        self.ensure_mouse_view();
-                        if let Some(view) = self.pages.mouse.mouse_view.as_mut() {
-                            view.draft.set_value(plan.field, &plan.expected);
-                            set_snapshot_value(&mut view.loaded, plan.field, &plan.expected);
-                        }
-                        self.publish(crate::notice::Notice::landed_with(
-                            crate::notice::Domain::Mouse,
-                            outcome.sent,
-                            format!(
-                                "{} agora é {}",
-                                mouse_field_name_pt(plan.field),
-                                plan.expected.label()
-                            ),
-                        ));
-                    } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                        self.publish(crate::notice::Notice::diverged(
-                            crate::notice::Domain::Mouse,
-                            outcome.sent,
-                            format!(
-                                "{} {}",
-                                mouse_field_name_pt(plan.field),
-                                mismatch.expected
-                            ),
-                            format!(
-                                "{} {}",
-                                mouse_field_name_pt(plan.field),
-                                mismatch.got
-                            ),
-                        ));
-                    } else if let Verdict::Failed(error) = &outcome.verdict {
-                        self.publish(crate::notice::Notice::io_failed(
-                            crate::notice::Domain::Mouse,
-                            error.clone(),
-                        ));
-                    } else {
-                        self.publish(crate::notice::Notice::canceled(
-                            crate::notice::Domain::Mouse,
-                            outcome.sent,
-                        ));
+                if outcome.verdict == Verdict::Landed {
+                    self.ensure_mouse_view();
+                    if let Some(view) = self.pages.mouse.mouse_view.as_mut() {
+                        view.draft.set_value(plan.field, &plan.expected);
+                        set_snapshot_value(&mut view.loaded, plan.field, &plan.expected);
                     }
-                    self.pages.mouse.last_mouse = Some((plan, outcome));
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Mouse,
+                        outcome.sent,
+                        t!(
+                            "events.field_now",
+                            field = mouse_field_name_pt(plan.field),
+                            value = plan.expected.label()
+                        )
+                        .into_owned(),
+                    ));
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Mouse,
+                        outcome.sent,
+                        t!(
+                            "events.field_value",
+                            field = mouse_field_name_pt(plan.field),
+                            value = mismatch.expected
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.field_value",
+                            field = mouse_field_name_pt(plan.field),
+                            value = mismatch.got
+                        )
+                        .into_owned(),
+                    ));
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Mouse,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Mouse,
+                        outcome.sent,
+                    ));
                 }
+                self.pages.mouse.last_mouse = Some((plan, outcome));
             }
             Msg::MouseWritten(Err(error)) => {
                 self.publish(crate::notice::Notice::io_failed(
@@ -332,32 +373,35 @@ impl GuiApp {
                 self.pages.mouse_magnetic.empty_reason = None;
                 self.note(
                     true,
-                    format!(
-                        "eixo magnético lido (0x9F): {} · {}",
-                        reading.describe_pairs(),
-                        reading.label()
-                    ),
+                    t!(
+                        "events.mouse_magnetic_read",
+                        pairs = reading.describe_pairs(),
+                        label = reading.label()
+                    )
+                    .into_owned(),
                 );
             }
             Msg::MouseMagnetic(Err(error)) => {
                 self.pages.mouse_magnetic.clear();
                 self.pages.mouse_magnetic.empty_reason = Some(error.clone());
-                self.note(false, format!("eixo magnético: {error}"));
+                self.note(
+                    false,
+                    t!("events.mouse_magnetic_failed", error = error).into_owned(),
+                );
             }
             Msg::MouseMagneticWritten(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
                     if let Some(draft) = outcome.read_back {
                         self.pages.mouse_magnetic.draft = Some(draft);
                         if let Some(reading) = self.pages.mouse_magnetic.reading.as_mut() {
-                            let params =
-                                crate::mouse_magnetic::params_from_draft(&draft);
+                            let params = crate::mouse_magnetic::params_from_draft(&draft);
                             reading.params = params.normalized();
                         }
                     }
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::MouseMagnetic,
                         outcome.sent,
-                        "o 0x9F confere nos cinco níveis",
+                        t!("events.magnetic_9f_matches").into_owned(),
                     ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                     self.publish(crate::notice::Notice::diverged(
@@ -390,7 +434,7 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::simulated(
                         crate::notice::Domain::MouseCalibration,
                         0,
-                        format!("calibração de {} montada", action.label()),
+                        t!("events.calibration_assembled", action = action.label()).into_owned(),
                     ));
                 } else {
                     // Não existe GET do byte calibrado: o envio não pode ser
@@ -398,11 +442,12 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::unconfirmed(
                         crate::notice::Domain::MouseCalibration,
                         outcome.sent,
-                        format!(
-                            "{} saiu no frame {}; o firmware não devolve o byte calibrado",
-                            action.label(),
-                            outcome.frame_hex
-                        ),
+                        t!(
+                            "events.calibration_no_readback",
+                            action = action.label(),
+                            frame = outcome.frame_hex
+                        )
+                        .into_owned(),
                     ));
                 }
                 self.pages.mouse_magnetic.last_cal = Some((action, outcome));
@@ -426,50 +471,60 @@ impl GuiApp {
                 }
                 self.note(
                     unsupported == 0,
-                    format!("ajustes lidos; {unsupported} campo(s) recusado(s) com eco"),
+                    t!("events.settings_read_summary", unsupported = unsupported).into_owned(),
                 );
             }
-            Msg::Settings(Err(error)) => {
-                self.note(false, format!("leitura dos ajustes falhou: {error}"))
-            }
+            Msg::Settings(Err(error)) => self.note(
+                false,
+                t!("events.settings_read_failed", error = error).into_owned(),
+            ),
             Msg::SettingWritten(Ok((outcome, plan))) => {
-                {
-                    let expected = settings::expected_value(&plan.knob);
-                    if outcome.verdict == Verdict::Landed {
-                        self.ensure_settings_view();
-                        if let Some(view) = self.pages.settings.settings_view.as_mut() {
-                            view.draft.set_value(&plan.knob, &expected);
-                            set_settings_snapshot_value(
-                                &mut view.loaded,
-                                plan.knob.kind(),
-                                &expected,
-                            );
-                        }
-                        self.publish(crate::notice::Notice::landed_with(
-                            crate::notice::Domain::Settings,
-                            outcome.sent,
-                            format!("{} agora é {}", plan.knob.field_name(), expected.label()),
-                        ));
-                    } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
-                        self.publish(crate::notice::Notice::diverged(
-                            crate::notice::Domain::Settings,
-                            outcome.sent,
-                            format!("{} {}", plan.knob.field_name(), mismatch.expected),
-                            format!("{} {}", plan.knob.field_name(), mismatch.got),
-                        ));
-                    } else if let Verdict::Failed(error) = &outcome.verdict {
-                        self.publish(crate::notice::Notice::io_failed(
-                            crate::notice::Domain::Settings,
-                            error.clone(),
-                        ));
-                    } else {
-                        self.publish(crate::notice::Notice::canceled(
-                            crate::notice::Domain::Settings,
-                            outcome.sent,
-                        ));
+                let expected = settings::expected_value(&plan.knob);
+                if outcome.verdict == Verdict::Landed {
+                    self.ensure_settings_view();
+                    if let Some(view) = self.pages.settings.settings_view.as_mut() {
+                        view.draft.set_value(&plan.knob, &expected);
+                        set_settings_snapshot_value(&mut view.loaded, plan.knob.kind(), &expected);
                     }
-                    self.pages.settings.last_setting = Some((plan, outcome));
+                    self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
+                        t!(
+                            "events.field_now",
+                            field = plan.knob.field_name(),
+                            value = expected.label()
+                        )
+                        .into_owned(),
+                    ));
+                } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
+                        t!(
+                            "events.field_value",
+                            field = plan.knob.field_name(),
+                            value = mismatch.expected
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.field_value",
+                            field = plan.knob.field_name(),
+                            value = mismatch.got
+                        )
+                        .into_owned(),
+                    ));
+                } else if let Verdict::Failed(error) = &outcome.verdict {
+                    self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Settings,
+                        error.clone(),
+                    ));
+                } else {
+                    self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Settings,
+                        outcome.sent,
+                    ));
                 }
+                self.pages.settings.last_setting = Some((plan, outcome));
             }
             Msg::SettingWritten(Err(error)) => {
                 self.publish(crate::notice::Notice::io_failed(
@@ -509,14 +564,19 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::diverged(
                         crate::notice::Domain::Settings,
                         frames,
-                        format!("preset com {total} campo(s): {}", mismatch.expected),
+                        t!(
+                            "events.preset_field_mismatch",
+                            total = total,
+                            expected = mismatch.expected
+                        )
+                        .into_owned(),
                         mismatch.got.clone(),
                     ));
                 } else {
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::Settings,
                         frames,
-                        format!("{landed} de {total} ajuste(s) do preset conferidos"),
+                        t!("events.preset_checked", landed = landed, total = total).into_owned(),
                     ));
                 }
             }
@@ -534,17 +594,19 @@ impl GuiApp {
                 self.pages.settings.sleep_bt_seconds = values.bluetooth;
                 self.note(
                     true,
-                    format!(
-                        "sleeps lidos: 2.4G {} · BT {}",
-                        values.label(crate::mouse_sleep::SleepChannel::Wireless),
-                        values.label(crate::mouse_sleep::SleepChannel::Bluetooth)
-                    ),
+                    t!(
+                        "events.sleep_read",
+                        wireless = values.label(crate::mouse_sleep::SleepChannel::Wireless),
+                        bluetooth = values.label(crate::mouse_sleep::SleepChannel::Bluetooth)
+                    )
+                    .into_owned(),
                 );
                 self.pages.settings.sleep_values = Some(values);
             }
-            Msg::MouseSleep(Err(error)) => {
-                self.note(false, format!("leitura dos sleeps falhou: {error}"))
-            }
+            Msg::MouseSleep(Err(error)) => self.note(
+                false,
+                t!("events.sleep_read_failed", error = error).into_owned(),
+            ),
             Msg::MouseSleepWritten(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
                     if let Some(values) = self.pages.settings.sleep_values.as_mut() {
@@ -560,18 +622,29 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::Settings,
                         outcome.sent,
-                        format!(
-                            "{} agora dorme em {} s",
-                            plan.channel.label_pt(),
-                            plan.seconds
-                        ),
+                        t!(
+                            "events.sleep_now",
+                            channel = plan.channel.label_pt(),
+                            seconds = plan.seconds
+                        )
+                        .into_owned(),
                     ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                     self.publish(crate::notice::Notice::diverged(
                         crate::notice::Domain::Settings,
                         outcome.sent,
-                        format!("{} {} s", plan.channel.label_pt(), mismatch.expected),
-                        format!("{} {} s", plan.channel.label_pt(), mismatch.got),
+                        t!(
+                            "events.channel_seconds",
+                            channel = plan.channel.label_pt(),
+                            value = mismatch.expected
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.channel_seconds",
+                            channel = plan.channel.label_pt(),
+                            value = mismatch.got
+                        )
+                        .into_owned(),
                     ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
                     self.publish(crate::notice::Notice::io_failed(
@@ -605,7 +678,10 @@ impl GuiApp {
                 // do efeito e o plano por tecla fica indisponível.
                 self.pages.light.draft.layer.clear_all();
                 self.pages.light.draft.layer.select(None);
-                self.note(false, format!("leitura da camada por tecla falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.perkey_read_failed", error = error).into_owned(),
+                );
             }
             Msg::LayerSent(Ok((outcome, plan))) => {
                 let pages = plan.pages();
@@ -621,14 +697,14 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::simulated(
                             crate::notice::Domain::Light,
                             pages,
-                            "plano da camada por tecla montado",
+                            t!("events.perkey_plan_assembled").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Unverified => {
                         self.publish(crate::notice::Notice::unconfirmed(
                             crate::notice::Domain::Light,
                             pages,
-                            "a camada foi enviada, mas não tem leitura de volta",
+                            t!("events.perkey_sent_no_readback").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Mismatch { expected, got } => {
@@ -661,7 +737,10 @@ impl GuiApp {
             Msg::SledRead(Err(error)) => {
                 self.pages.light.sled_reading = None;
                 self.pages.light.sled_error = Some(error.clone());
-                self.note(false, format!("leitura da luz lateral falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.sled_read_failed", error = error).into_owned(),
+                );
             }
             Msg::SledSent(Ok((outcome, plan))) => {
                 let frames = usize::from(outcome.sent);
@@ -677,14 +756,14 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::simulated(
                             crate::notice::Domain::Sled,
                             frames,
-                            "plano de luz lateral montado",
+                            t!("events.sled_plan_assembled").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Unverified => {
                         self.publish(crate::notice::Notice::unconfirmed(
                             crate::notice::Domain::Sled,
                             frames,
-                            "a luz lateral foi enviada, mas não tem leitura de volta confirmada",
+                            t!("events.sled_sent_no_readback").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Mismatch { expected, got } => {
@@ -706,12 +785,21 @@ impl GuiApp {
             }
             Msg::PowerSaveRead(Ok(reading)) => {
                 self.pages.light.power_save_desired = reading.power_save;
-                let text = format!(
-                    "power save {} — lido de 0x{:02x}{}",
-                    if reading.power_save { "ligado" } else { "desligado" },
-                    reading.opcode,
-                    if reading.read_only { " (somente leitura no gen2)" } else { "" }
-                );
+                let text = t!(
+                    "events.power_save_read",
+                    state = if reading.power_save {
+                        t!("events.power_on").into_owned()
+                    } else {
+                        t!("events.power_off").into_owned()
+                    },
+                    opcode = format!("0x{:02x}", reading.opcode),
+                    suffix = if reading.read_only {
+                        t!("events.power_save_readonly_suffix").into_owned()
+                    } else {
+                        String::new()
+                    }
+                )
+                .into_owned();
                 self.pages.light.power_save_error = None;
                 self.pages.light.power_save = Some(reading);
                 self.note(true, text);
@@ -719,7 +807,10 @@ impl GuiApp {
             Msg::PowerSaveRead(Err(error)) => {
                 self.pages.light.power_save = None;
                 self.pages.light.power_save_error = Some(error.clone());
-                self.note(false, format!("leitura de power save falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.power_save_read_failed", error = error).into_owned(),
+                );
             }
             Msg::PowerSaveSent(Ok((outcome, plan))) => {
                 let frames = usize::from(outcome.sent);
@@ -735,14 +826,14 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::simulated(
                             crate::notice::Domain::PowerSave,
                             frames,
-                            "plano de power save montado",
+                            t!("events.power_save_plan_assembled").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Unverified => {
                         self.publish(crate::notice::Notice::unconfirmed(
                             crate::notice::Domain::PowerSave,
                             frames,
-                            "o byte de power save saiu, mas não há leitura de volta confirmada",
+                            t!("events.power_save_sent_no_readback").into_owned(),
                         ))
                     }
                     crate::light_page::LightVerdict::Mismatch { expected, got } => {
@@ -770,22 +861,24 @@ impl GuiApp {
                 self.pages.magnetic.field = reading.fields.first().copied();
                 self.pages.magnetic.selected.clear();
                 let text = if present == 0 {
-                    format!(
-                        "o bloco magnético não devolveu campo nenhum ({refused} recusado(s)); \
-                         nada a editar nesta placa"
-                    )
+                    t!("events.magnetic_read_none", refused = refused).into_owned()
                 } else {
-                    format!(
-                        "{present} campo(s) magnético(s) lido(s); {refused} recusado(s) com o \
-                         motivo medido"
+                    t!(
+                        "events.magnetic_read_ok",
+                        present = present,
+                        refused = refused
                     )
+                    .into_owned()
                 };
                 self.note(present > 0, text);
             }
             Msg::MagneticRead(Err(error)) => {
                 self.pages.magnetic.reading = None;
                 self.pages.magnetic.draft = None;
-                self.note(false, format!("leitura magnética falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.magnetic_read_failed", error = error).into_owned(),
+                );
             }
             Msg::MagneticWritten(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
@@ -806,7 +899,7 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::MagneticKeys,
                         outcome.sent,
-                        "o bloco lido de volta confere com o plano",
+                        t!("events.magnetic_block_matches").into_owned(),
                     ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                     self.publish(crate::notice::Notice::diverged(
@@ -840,22 +933,24 @@ impl GuiApp {
                 self.pages.calibration.reading = Some(reading);
                 self.pages.calibration.read_error = None;
                 let text = if present == 0 {
-                    format!(
-                        "a leitura de curso não devolveu campo nenhum ({refused} recusado(s)); \
-                         nada a calibrar nesta placa"
-                    )
+                    t!("events.travel_read_none", refused = refused).into_owned()
                 } else {
-                    format!(
-                        "{present} campo(s) de curso lido(s); {refused} recusado(s) com o \
-                         motivo medido"
+                    t!(
+                        "events.travel_read_ok",
+                        present = present,
+                        refused = refused
                     )
+                    .into_owned()
                 };
                 self.note(present > 0, text);
             }
             Msg::CalibrationRead(Err(error)) => {
                 self.pages.calibration.reading = None;
                 self.pages.calibration.read_error = Some(error.clone());
-                self.note(false, format!("leitura de curso falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.travel_read_failed", error = error).into_owned(),
+                );
             }
             Msg::CalibrationSent(Ok((outcome, plan))) => {
                 let kind = plan.kind;
@@ -871,10 +966,7 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::unconfirmed(
                         crate::notice::Domain::Calibration,
                         outcome.sent,
-                        format!(
-                            "{} saiu; a placa não confirma — confira o curso no teclado",
-                            kind.label()
-                        ),
+                        t!("events.travel_sent_no_confirm", kind = kind.label()).into_owned(),
                     ));
                 }
                 // O assistente só avança quando a varredura daquela fase saiu.
@@ -894,41 +986,38 @@ impl GuiApp {
                 self.pages
                     .calibration
                     .progress
-                    .finish(format!("falhou: {error}"));
+                    .finish(t!("events.failed_colon", error = error).into_owned());
                 self.publish(crate::notice::Notice::io_failed(
                     crate::notice::Domain::Calibration,
                     error,
                 ));
             }
-            Msg::CalibrationSettings(Ok(snapshot)) => {
-                match snapshot.kboption.clone() {
-                    Some(option) => {
-                        self.pages.calibration.rt_stab = option.rt_stab.min(MAX_RT_STAB_MS);
-                        self.pages.calibration.anti_touch = option.anti_mistouch;
-                        self.pages.calibration.kboption = Some(option);
-                        self.pages.calibration.control_error = None;
-                        self.note(
-                            true,
-                            "bloco KBOPTION lido (0x89): RT stab e anti-toque agora têm um \
-                             'antes' para comparar",
-                        );
-                    }
-                    None => {
-                        self.pages.calibration.kboption = None;
-                        let text = snapshot
-                            .unsupported
-                            .first()
-                            .cloned()
-                            .unwrap_or_else(|| "0x89 não devolveu o bloco KBOPTION".to_string());
-                        self.pages.calibration.control_error = Some(text.clone());
-                        self.note(false, text);
-                    }
+            Msg::CalibrationSettings(Ok(snapshot)) => match snapshot.kboption.clone() {
+                Some(option) => {
+                    self.pages.calibration.rt_stab = option.rt_stab.min(MAX_RT_STAB_MS);
+                    self.pages.calibration.anti_touch = option.anti_mistouch;
+                    self.pages.calibration.kboption = Some(option);
+                    self.pages.calibration.control_error = None;
+                    self.note(true, t!("events.kboption_read_ok").into_owned());
                 }
-            }
+                None => {
+                    self.pages.calibration.kboption = None;
+                    let text = snapshot
+                        .unsupported
+                        .first()
+                        .cloned()
+                        .unwrap_or_else(|| t!("events.kboption_no_block").into_owned());
+                    self.pages.calibration.control_error = Some(text.clone());
+                    self.note(false, text);
+                }
+            },
             Msg::CalibrationSettings(Err(error)) => {
                 self.pages.calibration.kboption = None;
                 self.pages.calibration.control_error = Some(error.clone());
-                self.note(false, format!("leitura do KBOPTION falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.kboption_read_failed", error = error).into_owned(),
+                );
             }
             Msg::MagnetSent(Ok((outcome, plan))) => {
                 if outcome.simulated {
@@ -948,21 +1037,21 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::landed_with(
                             crate::notice::Domain::MagneticKeys,
                             outcome.sent,
-                            format!("o 0x9D devolve o modo {}", mode.name()),
+                            t!("events.mode_returns", mode = mode.name()).into_owned(),
                         ));
                     } else {
                         self.publish(crate::notice::Notice::diverged(
                             crate::notice::Domain::MagneticKeys,
                             outcome.sent,
-                            format!("modo {}", plan.action.label()),
-                            format!("modo {}", mode.name()),
+                            t!("events.mode_value", mode = plan.action.label()).into_owned(),
+                            t!("events.mode_value", mode = mode.name()).into_owned(),
                         ));
                     }
                 } else {
                     self.publish(crate::notice::Notice::unconfirmed(
                         crate::notice::Domain::MagneticKeys,
                         outcome.sent,
-                        "o stream 0x1B não tem leitura de volta nesta família",
+                        t!("events.stream_no_readback").into_owned(),
                     ));
                 }
                 self.pages.calibration.last_magnet = Some((plan, outcome));
@@ -976,14 +1065,14 @@ impl GuiApp {
             }
             Msg::RemapRead(Ok(map)) => {
                 self.pages.remap.load(map);
-                self.note(
-                    true,
-                    "16 funções dos botões lidas por 0x81; a escrita relê e compara",
-                );
+                self.note(true, t!("events.remap_read_ok").into_owned());
             }
             Msg::RemapRead(Err(error)) => {
                 self.pages.remap.error = Some(error.clone());
-                self.note(false, format!("leitura dos botões falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.buttons_read_failed", error = error).into_owned(),
+                );
             }
             Msg::RemapWritten(Ok((outcome, plan))) => {
                 if outcome.verdict == Verdict::Landed {
@@ -996,26 +1085,29 @@ impl GuiApp {
                     self.publish(crate::notice::Notice::landed_with(
                         crate::notice::Domain::Remap,
                         outcome.sent,
-                        format!(
-                            "{} agora é {}",
-                            crate::remap_page::button_name(plan.index as usize),
-                            plan.after_label()
-                        ),
+                        t!(
+                            "events.field_now",
+                            field = crate::remap_page::button_name(plan.index as usize),
+                            value = plan.after_label()
+                        )
+                        .into_owned(),
                     ));
                 } else if let Verdict::Mismatch(mismatch) = &outcome.verdict {
                     self.publish(crate::notice::Notice::diverged(
                         crate::notice::Domain::Remap,
                         outcome.sent,
-                        format!(
-                            "{} {}",
-                            crate::remap_page::button_name(plan.index as usize),
-                            mismatch.expected
-                        ),
-                        format!(
-                            "{} {}",
-                            crate::remap_page::button_name(plan.index as usize),
-                            mismatch.got
-                        ),
+                        t!(
+                            "events.field_value",
+                            field = crate::remap_page::button_name(plan.index as usize),
+                            value = mismatch.expected
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.field_value",
+                            field = crate::remap_page::button_name(plan.index as usize),
+                            value = mismatch.got
+                        )
+                        .into_owned(),
                     ));
                 } else if let Verdict::Failed(error) = &outcome.verdict {
                     self.publish(crate::notice::Notice::io_failed(
@@ -1041,73 +1133,86 @@ impl GuiApp {
                 panel.before = Some((profile, slot, bytes));
                 let label = royuan_codec::wireless::ConnectionFunction::decode(bytes)
                     .map(|function| function.label())
-                    .unwrap_or_else(|| format!("outra função ({})", frame::hex(&bytes)));
+                    .unwrap_or_else(|| {
+                        t!("events.other_function", hex = frame::hex(&bytes)).into_owned()
+                    });
                 self.note(
                     true,
-                    format!(
-                        "perfil {} tecla {slot} lida: {label} · bytes {}",
-                        profile + 1,
-                        frame::hex(&bytes)
-                    ),
+                    t!(
+                        "events.wireless_slot_read",
+                        profile = profile + 1,
+                        slot = slot,
+                        label = label,
+                        bytes = frame::hex(&bytes)
+                    )
+                    .into_owned(),
                 );
             }
             Msg::WirelessSlot(Err(error)) => {
-                self.note(false, format!("leitura do slot falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.slot_read_failed", error = error).into_owned(),
+                );
             }
             Msg::WirelessStatus(Ok(code)) => {
                 self.pages.settings.wireless.status = Some(Ok(code));
                 let label = royuan_codec::wireless::ConnectionStatus { code }
                     .label()
-                    .unwrap_or("sem nome no fornecedor");
+                    .map(str::to_string)
+                    .unwrap_or_else(|| t!("events.wireless_status_no_name").into_owned());
                 self.note(
                     true,
-                    format!("status 0x8F lido: byte de conexão {code} ({label})"),
+                    t!("events.wireless_status_read", code = code, label = label).into_owned(),
                 );
             }
             Msg::WirelessStatus(Err(error)) => {
                 self.pages.settings.wireless.status = Some(Err(error.clone()));
-                self.note(false, format!("status 0x8F falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.wireless_status_failed", error = error).into_owned(),
+                );
             }
             Msg::WirelessSent(Ok((outcome, plan))) => {
                 match &outcome.verdict {
-                    Verdict::Landed => self.publish(
-                        crate::notice::Notice::landed_with(
-                            crate::notice::Domain::Wireless,
-                            outcome.sent,
-                            format!(
-                                "a tecla {} agora carrega {}",
-                                plan.slot,
-                                plan.after_label()
-                            ),
-                        ),
-                    ),
-                    Verdict::Mismatch(mismatch) => self.publish(
-                        crate::notice::Notice::diverged(
-                            crate::notice::Domain::Wireless,
-                            outcome.sent,
-                            format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.expected)),
-                            format!("tecla {}: {}", plan.slot, frame::hex(&mismatch.got)),
-                        ),
-                    ),
-                    Verdict::Failed(error) => {
-                        self.publish(crate::notice::Notice::io_failed(
-                            crate::notice::Domain::Wireless,
-                            error.clone(),
-                        ))
-                    }
-                    Verdict::Simulated => self.publish(
-                        crate::notice::Notice::simulated(
-                            crate::notice::Domain::Wireless,
-                            outcome.sent,
-                            format!("tecla {}: plano montado", plan.slot),
-                        ),
-                    ),
-                    Verdict::Canceled => self.publish(
-                        crate::notice::Notice::canceled(
-                            crate::notice::Domain::Wireless,
-                            outcome.sent,
-                        ),
-                    ),
+                    Verdict::Landed => self.publish(crate::notice::Notice::landed_with(
+                        crate::notice::Domain::Wireless,
+                        outcome.sent,
+                        t!(
+                            "events.key_now_loads",
+                            slot = plan.slot,
+                            label = plan.after_label()
+                        )
+                        .into_owned(),
+                    )),
+                    Verdict::Mismatch(mismatch) => self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Wireless,
+                        outcome.sent,
+                        t!(
+                            "events.key_value",
+                            slot = plan.slot,
+                            value = frame::hex(&mismatch.expected)
+                        )
+                        .into_owned(),
+                        t!(
+                            "events.key_value",
+                            slot = plan.slot,
+                            value = frame::hex(&mismatch.got)
+                        )
+                        .into_owned(),
+                    )),
+                    Verdict::Failed(error) => self.publish(crate::notice::Notice::io_failed(
+                        crate::notice::Domain::Wireless,
+                        error.clone(),
+                    )),
+                    Verdict::Simulated => self.publish(crate::notice::Notice::simulated(
+                        crate::notice::Domain::Wireless,
+                        outcome.sent,
+                        t!("events.key_plan_assembled", slot = plan.slot).into_owned(),
+                    )),
+                    Verdict::Canceled => self.publish(crate::notice::Notice::canceled(
+                        crate::notice::Domain::Wireless,
+                        outcome.sent,
+                    )),
                 }
                 self.pages.settings.wireless.last = Some((plan, outcome));
             }
@@ -1121,18 +1226,25 @@ impl GuiApp {
                 match self.pages.recoil.apply_read(gun, bullets) {
                     Ok(()) => self.note(
                         true,
-                        format!(
-                            "{}: {} tiros lidos por 0x89 (máximo que a leitura devolve: 74)",
-                            crate::recoil_page::gun_label(gun),
-                            self.pages.recoil.draft.bullets().len()
-                        ),
+                        t!(
+                            "events.recoil_read_ok",
+                            gun = crate::recoil_page::gun_label(gun),
+                            shots = self.pages.recoil.draft.bullets().len()
+                        )
+                        .into_owned(),
                     ),
-                    Err(error) => self.note(false, format!("leitura do recuo recusada: {error}")),
+                    Err(error) => self.note(
+                        false,
+                        t!("events.recoil_read_refused", error = error).into_owned(),
+                    ),
                 }
             }
             Msg::RecoilRead(Err(error)) => {
                 self.pages.recoil.last_error = Some(error.clone());
-                self.note(false, format!("leitura do recuo falhou: {error}"));
+                self.note(
+                    false,
+                    t!("events.recoil_read_failed", error = error).into_owned(),
+                );
             }
             Msg::RecoilWritten(Ok((outcome, plan))) => {
                 let gun = crate::recoil_page::gun_label(plan.gun);
@@ -1144,28 +1256,28 @@ impl GuiApp {
                         self.publish(crate::notice::Notice::landed_with(
                             crate::notice::Domain::Recoil,
                             outcome.sent,
-                            format!(
-                                "{gun}: {} página(s) conferidas, {} tiro(s) na tabela",
-                                plan.pages.len(),
-                                plan.bullets.len()
-                            ),
+                            t!(
+                                "events.recoil_written",
+                                gun = gun,
+                                pages = plan.pages.len(),
+                                shots = plan.bullets.len()
+                            )
+                            .into_owned(),
                         ));
                     }
                     Verdict::Simulated => {
                         self.publish(crate::notice::Notice::simulated(
                             crate::notice::Domain::Recoil,
                             outcome.sent,
-                            format!("{gun}: plano montado"),
+                            t!("events.gun_plan_assembled", gun = gun).into_owned(),
                         ));
                     }
-                    Verdict::Mismatch(mismatch) => self.publish(
-                        crate::notice::Notice::diverged(
-                            crate::notice::Domain::Recoil,
-                            outcome.sent,
-                            format!("{gun} {}", mismatch.expected),
-                            format!("{gun} {}", mismatch.got),
-                        ),
-                    ),
+                    Verdict::Mismatch(mismatch) => self.publish(crate::notice::Notice::diverged(
+                        crate::notice::Domain::Recoil,
+                        outcome.sent,
+                        t!("events.gun_value", gun = gun, value = mismatch.expected).into_owned(),
+                        t!("events.gun_value", gun = gun, value = mismatch.got).into_owned(),
+                    )),
                     Verdict::Failed(error) => {
                         self.publish(crate::notice::Notice::io_failed(
                             crate::notice::Domain::Recoil,
@@ -1207,7 +1319,7 @@ impl GuiApp {
                 });
                 self.pages.screen.screen_form.image.error = None;
                 self.pages.screen.screen_form.image.preview_error = None;
-                self.note(true, "imagem decodificada no worker; preview pronto");
+                self.note(true, t!("events.screen_decoded").into_owned());
             }
             Msg::ScreenLoaded(Err(error)) => {
                 self.pages.screen.screen_form.image.preview_error = Some(error.clone());
@@ -1219,12 +1331,12 @@ impl GuiApp {
                 let total = plan.total_pages;
                 self.note(
                     true,
-                    format!("animação planejada no worker: {total} página(s) de 64 B"),
+                    t!("events.screen_animation_planned", total = total).into_owned(),
                 );
                 self.confirm = Some(Confirmed::new(
-                ConfirmAction::Screen(plan.clone()),
-                confirm_view_screen(&plan),
-            ));
+                    ConfirmAction::Screen(plan.clone()),
+                    confirm_view_screen(&plan),
+                ));
             }
             Msg::ScreenPlanned(Err(error)) => {
                 self.note(false, error);
@@ -1240,30 +1352,32 @@ impl GuiApp {
                 self.publish(crate::notice::Notice::saved(
                     crate::notice::Domain::Backup,
                     supported,
-                    "região(ões)",
-                    format!("{path} ({supported} de {total} suportadas)"),
+                    t!("events.backup_regions_noun").into_owned(),
+                    t!(
+                        "events.backup_path_summary",
+                        path = path,
+                        supported = supported,
+                        total = total
+                    )
+                    .into_owned(),
                 ));
                 self.pages.backup.backup = Some(summary);
             }
-            Msg::BackedUp(Err(error)) => {
-                self.publish(crate::notice::Notice::file_failed(
-                    crate::notice::Domain::Backup,
-                    error,
-                ))
-            }
+            Msg::BackedUp(Err(error)) => self.publish(crate::notice::Notice::file_failed(
+                crate::notice::Domain::Backup,
+                error,
+            )),
             Msg::Previewed(Ok(preview)) => {
                 self.note(
                     true,
-                    format!("plano de restauração lido de {}", preview.path.display()),
+                    t!("events.restore_plan_read", path = preview.path.display()).into_owned(),
                 );
                 self.pages.backup.preview = Some(preview);
             }
-            Msg::Previewed(Err(error)) => {
-                self.publish(crate::notice::Notice::file_failed(
-                    crate::notice::Domain::Backup,
-                    format!("backup ilegível: {error}"),
-                ))
-            }
+            Msg::Previewed(Err(error)) => self.publish(crate::notice::Notice::file_failed(
+                crate::notice::Domain::Backup,
+                t!("events.backup_unreadable", error = error).into_owned(),
+            )),
             Msg::Restored(Ok(report)) => {
                 // Um plano de restauração é um aviso só: a contagem das
                 // regiões conferidas, não uma linha por região.
@@ -1275,19 +1389,17 @@ impl GuiApp {
                     verified,
                     unverified,
                     if skipped > 0 {
-                        format!("{skipped} região(ões) pulada(s)")
+                        t!("events.regions_skipped", skipped = skipped).into_owned()
                     } else {
-                        "nenhuma região pulada".to_string()
+                        t!("events.no_region_skipped").into_owned()
                     },
                 ));
                 self.pages.backup.restore_report = Some(report);
             }
-            Msg::Restored(Err(error)) => {
-                self.publish(crate::notice::Notice::file_failed(
-                    crate::notice::Domain::Backup,
-                    format!("restauração falhou: {error}"),
-                ))
-            }
+            Msg::Restored(Err(error)) => self.publish(crate::notice::Notice::file_failed(
+                crate::notice::Domain::Backup,
+                t!("events.restore_failed", error = error).into_owned(),
+            )),
         }
     }
     pub(crate) fn poll(&mut self, ctx: Option<&egui::Context>) {
@@ -1322,16 +1434,16 @@ impl GuiApp {
                         crate::discovery::DiscoveryPhase::Scanning
                     ) {
                         self.discovery_phase = crate::discovery::DiscoveryPhase::Failed {
-                            reason: "o worker de enumeração terminou sem responder".to_string(),
+                            reason: t!("events.worker_enum_no_answer").into_owned(),
                         };
                     }
                     self.pages
                         .calibration
                         .progress
-                        .finish("worker terminou sem resposta");
+                        .finish(t!("events.worker_no_answer").into_owned());
                     self.note(
                         false,
-                        format!("{}: worker terminou sem resposta", job.label),
+                        t!("events.worker_no_answer_label", label = job.label).into_owned(),
                     );
                     return;
                 }
@@ -1455,5 +1567,4 @@ impl GuiApp {
         let _ = page.ui(ui, self);
         self.pages.about = page;
     }
-
 }
