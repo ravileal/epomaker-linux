@@ -414,10 +414,11 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         match classify_reply(&request, &reply) {
             ReplyClass::Echo => Err(OpError::ReadFailed {
                 region: region.to_string(),
-                reason: format!(
-                    "0x{opcode:02x} voltou ECO: o frame é idêntico ao pedido byte a byte; a placa \
-                     não respondeu"
-                ),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.0x_came_back_echo_the_frame",
+                    a0 = format!("{:02x}", opcode)
+                )
+                .to_string(),
             }),
             ReplyClass::Answer | ReplyClass::EmptyAnswer => Ok(reply),
         }
@@ -446,11 +447,13 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if class == ReplyClass::Echo {
             return Err(OpError::ReadFailed {
                 region: region.to_string(),
-                reason: format!(
-                    "0x{opcode:02x} voltou ECO: frame idêntico ao pedido nas duas sondas \
-                     (nonce 0x{SETTINGS_NONCE:02x} e 0x{SETTINGS_NONCE_ALT:02x}); a placa não \
-                     responde a este opcode"
-                ),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.0x_came_back_echo_frame_identical",
+                    a0 = format!("{:02x}", opcode),
+                    a1 = format!("{:02x}", SETTINGS_NONCE),
+                    a2 = format!("{:02x}", SETTINGS_NONCE_ALT)
+                )
+                .to_string(),
             });
         }
         Ok((reply, class))
@@ -513,7 +516,13 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                             region,
                         )
                         .map_err(|error| OpError::ReadFailed {
-                            region: format!("{region} (perfil {profile}, página {page})"),
+                            region: rust_i18n::t!(
+                                "cli.royuan_region.profile_page",
+                                a0 = region,
+                                a1 = profile,
+                                a2 = page
+                            )
+                            .to_string(),
                             reason: error.to_string(),
                         })?;
                     match family {
@@ -597,16 +606,22 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             }
             if attempt >= MACRO_ECHO_RETRIES {
                 let extra = if MACRO_ECHO_RETRIES == 1 {
-                    "1 nova tentativa".to_string()
+                    rust_i18n::t!("cli.royuan_region.1_new_attempt").to_string()
                 } else {
-                    format!("{MACRO_ECHO_RETRIES} novas tentativas")
+                    rust_i18n::t!("cli.royuan_region.new_attempts", a0 = MACRO_ECHO_RETRIES)
+                        .to_string()
                 };
                 return Err(OpError::ReadFailed {
                     region: "macros".to_string(),
-                    reason: format!(
-                        "0x{opcode:02x} slot {slot} página {page} voltou como eco do pedido \
-                         ({extra}, a partir de {MACRO_ECHO_RETRY_MS} ms); a placa não respondeu"
-                    ),
+                    reason: rust_i18n::t!(
+                        "cli.royuan_region.0x_slot_page_came_back_as",
+                        a0 = format!("{:02x}", opcode),
+                        a1 = slot,
+                        a2 = page,
+                        a3 = extra,
+                        a4 = MACRO_ECHO_RETRY_MS
+                    )
+                    .to_string(),
                 });
             }
             let wait = MACRO_ECHO_RETRY_MS << attempt;
@@ -628,7 +643,8 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             if !classify_reply(&request, &reply).is_answer() {
                 return Err(OpError::ReadFailed {
                     region: "per_key_lighting".to_string(),
-                    reason: "0x8c voltou ECO: frame idêntico ao pedido byte a byte; a placa não respondeu"
+                    reason: rust_i18n::t!("cli.royuan_region.0x8c_came_back_echo_frame_byte")
+                        .into_owned()
                         .to_string(),
                 });
             }
@@ -662,7 +678,8 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if self.family != Family::Gen2 {
             return Err(OpError::UnsupportedRegion {
                 region: region.to_string(),
-                reason: "o bloco magnético medido é o do gen2 (0xE5/0x65)".to_string(),
+                reason: rust_i18n::t!("cli.royuan_region.the_measured_magnetic_block_is_gen2")
+                    .to_string(),
             });
         }
         let mut out = Vec::with_capacity(ROYUAN_MAGNETIC);
@@ -677,7 +694,13 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                 let reply = self
                     .get(MAGNETIC_OPCODE_GET, &[sub, 1, page], region)
                     .map_err(|error| OpError::ReadFailed {
-                        region: format!("{region} (sub {sub}, página {page})"),
+                        region: rust_i18n::t!(
+                            "cli.royuan_region.sub_page",
+                            a0 = region,
+                            a1 = sub,
+                            a2 = page
+                        )
+                        .to_string(),
                         reason: error.to_string(),
                     })?;
                 // Os 64 bytes como vieram: a página de leitura ocupa o report
@@ -708,7 +731,8 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if self.family != Family::Gen2 {
             return Err(OpError::UnsupportedRegion {
                 region: region.to_string(),
-                reason: "o bloco magnético medido é o do gen2 (0xE5/0x65)".to_string(),
+                reason: rust_i18n::t!("cli.royuan_region.the_measured_magnetic_block_is_gen2")
+                    .to_string(),
             });
         }
         if bytes.is_empty()
@@ -717,13 +741,13 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!(
-                    "bloco magnético de {} bytes não é uma sequência de páginas de {} \
-                     (teto {} bytes); o arquivo não é o que esta placa lê",
-                    bytes.len(),
-                    MAGNETIC_PAGE_BYTES,
-                    ROYUAN_MAGNETIC
-                ),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.magnetic_block_of_bytes_is_not",
+                    a0 = bytes.len(),
+                    a1 = MAGNETIC_PAGE_BYTES,
+                    a2 = ROYUAN_MAGNETIC
+                )
+                .to_string(),
             });
         }
         let mut offset = 0usize;
@@ -737,10 +761,8 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
             let total = sub_bytes.len().div_ceil(BULK_PAYLOAD);
             for (page, chunk) in sub_bytes.chunks(BULK_PAYLOAD).enumerate() {
                 let last = page + 1 == total;
-                let mut report = frame::frame_with(
-                    MAGNETIC_OPCODE_SET,
-                    &[sub, 1, page as u8, u8::from(last)],
-                );
+                let mut report =
+                    frame::frame_with(MAGNETIC_OPCODE_SET, &[sub, 1, page as u8, u8::from(last)]);
                 frame::place_payload(&mut report, BULK_OFFSET, chunk).map_err(|error| {
                     OpError::WriteFailed {
                         region: region.to_string(),
@@ -925,7 +947,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if bytes.len() != expected {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!("{expected} bytes esperados, {} recebidos", bytes.len()),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.bytes_expected_received",
+                    a0 = expected,
+                    a1 = bytes.len()
+                )
+                .to_string(),
             });
         }
         // Nada de leitura aqui: o estado vem da última leitura (o backup já a
@@ -1000,7 +1027,11 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if bytes.len() != 7 {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!("7 bytes esperados, {} recebidos", bytes.len()),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.7_bytes_expected_received",
+                    a0 = bytes.len()
+                )
+                .to_string(),
             });
         }
         let speed =
@@ -1060,7 +1091,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if bytes.len() != expected {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!("{expected} bytes esperados, {} recebidos", bytes.len()),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.bytes_expected_received",
+                    a0 = expected,
+                    a1 = bytes.len()
+                )
+                .to_string(),
             });
         }
         let opcode = self.family.macro_set();
@@ -1082,15 +1118,7 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
                     },
                     "as {MACRO_WRITE_PAGES} páginas cobrem o slot exatamente, sem sobra"
                 );
-                let fields = [
-                    opcode,
-                    slot,
-                    page as u8,
-                    len as u8,
-                    u8::from(last),
-                    0,
-                    0,
-                ];
+                let fields = [opcode, slot, page as u8, len as u8, u8::from(last), 0, 0];
                 let mut report = frame::frame_with(opcode, &fields[1..]);
                 frame::place_payload(&mut report, BULK_OFFSET, &slot_bytes[start..start + len])
                     .map_err(|error| OpError::WriteFailed {
@@ -1111,7 +1139,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if bytes.len() != LAYER_BYTES {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!("{LAYER_BYTES} bytes esperados, {} recebidos", bytes.len()),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.bytes_expected_received",
+                    a0 = LAYER_BYTES,
+                    a1 = bytes.len()
+                )
+                .to_string(),
             });
         }
         let header = LayerHeader::for_family(self.family);
@@ -1134,10 +1167,12 @@ impl<IO: FrameIo> RoyuanRegion<IO> {
         if bytes.len() != SETTINGS_BYTES {
             return Err(OpError::WriteFailed {
                 region: region.to_string(),
-                reason: format!(
-                    "{SETTINGS_BYTES} bytes esperados, {} recebidos",
-                    bytes.len()
-                ),
+                reason: rust_i18n::t!(
+                    "cli.royuan_region.bytes_expected_received",
+                    a0 = SETTINGS_BYTES,
+                    a1 = bytes.len()
+                )
+                .to_string(),
             });
         }
         // O bloco de opções vai em dois frames: os seis bytes que cabem antes do
@@ -1293,17 +1328,23 @@ pub fn royuan_slot_offset(
     let profiles = royuan_profiles(family);
     if profile as usize >= profiles {
         return Err(OpError::Unaddressable {
-            region: format!("perfil {profile}"),
-            reason: format!("{} endereça {profiles} perfis", family.name()),
+            region: rust_i18n::t!("cli.profile.profile", a0 = profile).to_string(),
+            reason: rust_i18n::t!(
+                "cli.royuan_region.addresses_profiles",
+                a0 = family.name(),
+                a1 = profiles
+            )
+            .to_string(),
         });
     }
     if slot as usize >= royuan_codec::keymap::SLOTS_PER_LAYER {
         return Err(OpError::Unaddressable {
-            region: format!("slot {slot}"),
-            reason: format!(
-                "a camada tem {} slots",
-                royuan_codec::keymap::SLOTS_PER_LAYER
-            ),
+            region: rust_i18n::t!("cli.royuan_region.slot", a0 = slot).to_string(),
+            reason: rust_i18n::t!(
+                "cli.royuan_region.the_layer_has_slots",
+                a0 = royuan_codec::keymap::SLOTS_PER_LAYER
+            )
+            .to_string(),
         });
     }
     let layers = royuan_layers(family);
@@ -1312,8 +1353,10 @@ pub fn royuan_slot_offset(
         LayerKind::Fn if layers > 1 => 1usize,
         LayerKind::Fn => {
             return Err(OpError::Unaddressable {
-                region: format!("slot {slot} da camada Fn"),
-                reason: "GET_FN (0x90) volta eco na HE65 V2: a camada Fn não é lida, capturada nem escrita no gen2"
+                region: rust_i18n::t!("cli.royuan_region.slot_of_the_fn_layer", a0 = slot)
+                    .to_string(),
+                reason: rust_i18n::t!("cli.royuan_region.get_fn_0x90_echoes_on_the")
+                    .into_owned()
                     .to_string(),
             })
         }
@@ -1326,11 +1369,13 @@ pub fn royuan_slot_offset(
         + slot as usize * royuan_codec::keymap::SLOT_LEN;
     if slot as usize * royuan_codec::keymap::SLOT_LEN + royuan_codec::keymap::SLOT_LEN > per_layer {
         return Err(OpError::Unaddressable {
-            region: format!("slot {slot}"),
-            reason: format!(
-                "a camada {} tem {per_layer} bytes; este slot cai fora",
-                family.name()
-            ),
+            region: rust_i18n::t!("cli.royuan_region.slot", a0 = slot).to_string(),
+            reason: rust_i18n::t!(
+                "cli.royuan_region.the_layer_has_bytes_this_slot",
+                a0 = family.name(),
+                a1 = per_layer
+            )
+            .to_string(),
         });
     }
     Ok(offset)
@@ -1361,8 +1406,9 @@ mod tests {
 
     #[test]
     fn slot_offset_addresses_profile_layer_and_slot() {
-        // Cada slot tem quatro bytes; o primeiro slot da camada Fn do perfil 1
-        // começa depois de um keymap inteiro de perfil mais a camada base.
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+                                                     // Cada slot tem quatro bytes; o primeiro slot da camada Fn do perfil 1
+                                                     // começa depois de um keymap inteiro de perfil mais a camada base.
         let per_layer = royuan_layer_bytes(Family::Yc500);
         assert_eq!(
             royuan_slot_offset(Family::Yc500, 0, LayerKind::Base, 0).unwrap(),
@@ -2025,7 +2071,11 @@ mod tests {
 
         let read = region.read_region(RegionKind::Macros).unwrap();
         assert_eq!(read, blob);
-        assert_eq!(region.reads(), 202, "duas tentativas a mais, e o blob inteiro");
+        assert_eq!(
+            region.reads(),
+            202,
+            "duas tentativas a mais, e o blob inteiro"
+        );
         let waits = log.borrow();
         assert_eq!(
             &waits[..2],
@@ -2036,10 +2086,10 @@ mod tests {
 
     #[test]
     fn a_macro_read_that_only_echoes_is_a_read_failure_with_the_measured_reason() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = MacroBoard::new(macro_blob());
         board.echo_left = usize::MAX;
-        let mut region =
-            RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
+        let mut region = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
 
         let error = region.read_region(RegionKind::Macros).unwrap_err();
         let text = error.to_string();
@@ -2182,6 +2232,7 @@ mod tests {
 
     #[test]
     fn a_register_that_echoes_is_eco_and_fails_the_region() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = SettingsBoard::new(Family::Gen2);
         board.echoing.push(Family::Gen2.profile_get());
         let mut region = RoyuanRegion::new(board, Family::Gen2).with_sleeper(|_| {});
@@ -2289,20 +2340,15 @@ mod tests {
                     let page = frame[3] as usize;
                     let last = frame[4];
                     let start = Self::sub_offset(sub) + page * BULK_PAYLOAD;
-                    let end = (Self::sub_offset(sub)
-                        + Self::pages_of(sub) * MAGNETIC_PAGE_BYTES)
+                    let end = (Self::sub_offset(sub) + Self::pages_of(sub) * MAGNETIC_PAGE_BYTES)
                         .min(start + BULK_PAYLOAD);
-                    assert!(
-                        start < end,
-                        "a escrita não pode sair do bloco do sub {sub}"
-                    );
+                    assert!(start < end, "a escrita não pode sair do bloco do sub {sub}");
                     let len = end - start;
                     self.block[start..start + len]
                         .copy_from_slice(&frame[BULK_OFFSET..BULK_OFFSET + len]);
                     // O flag de último é do fornecedor: só a última fatia do
                     // sub o levanta.
-                    let total = (Self::pages_of(sub) * MAGNETIC_PAGE_BYTES)
-                        .div_ceil(BULK_PAYLOAD);
+                    let total = (Self::pages_of(sub) * MAGNETIC_PAGE_BYTES).div_ceil(BULK_PAYLOAD);
                     assert_eq!(
                         last,
                         u8::from(page + 1 == total),
@@ -2362,7 +2408,8 @@ mod tests {
     fn a_magnetic_restore_rewrites_the_same_pages_byte_for_byte() {
         let prov = epomaker_ops::provider(BoardFamily::RoyuanGen2);
         let identity = epomaker_ops::RegionIdentity::new(0x3151, 0x5041, "magnética");
-        let mut backend = RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
+        let mut backend =
+            RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
         // Captura tolerante: este dublê só responde identidade e o bloco
         // magnético; as outras regiões ficam registradas como não suportadas
         // sem derrubar a captura do bloco.
@@ -2382,12 +2429,9 @@ mod tests {
         }
         assert_ne!(backend.io().block, target);
 
-        let report = epomaker_ops::restore_region_backup_report(
-            &mut backend,
-            prov.as_ref(),
-            &backup,
-        )
-        .expect("o restore magnético completa");
+        let report =
+            epomaker_ops::restore_region_backup_report(&mut backend, prov.as_ref(), &backup)
+                .expect("o restore magnético completa");
         let line = report.line(RegionKind::Magnetic).expect("linha magnética");
         assert_eq!(line.outcome, epomaker_ops::RegionRestore::Restored);
         assert_eq!(line.bytes, ROYUAN_MAGNETIC);
@@ -2438,7 +2482,9 @@ mod tests {
 
     #[test]
     fn the_magnetic_write_carries_sub_page_and_last_at_the_vendor_offset() {
-        let mut backend = RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+        let mut backend =
+            RoyuanRegion::new(MagneticBoard::new(), Family::Gen2).with_sleeper(|_| {});
         let target = backend.read_region(RegionKind::Magnetic).unwrap();
         backend
             .write_region(RegionKind::Magnetic, &target)

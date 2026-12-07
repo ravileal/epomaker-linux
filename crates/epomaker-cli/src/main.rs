@@ -19,8 +19,8 @@ use crate::error::CliError;
 use crate::region_path as rp;
 use crate::write_path as wp;
 
-mod board;
 mod advanced_cmd;
+mod board;
 mod effects_cmd;
 mod error;
 mod extras_cmd;
@@ -35,242 +35,23 @@ mod mouse_cmd;
 mod pan1080_cmd;
 mod profile_cmd;
 mod profile_ops;
+mod region_path;
+mod screen_cmd;
 mod settings_cmd;
 mod slotwrite;
-mod stream_cmd;
-mod screen_cmd;
-mod region_path;
 mod snapshot;
+mod stream_cmd;
 mod wireless_cmd;
 mod write_path;
 
-const USAGE: &str = "\
-epomaker — EPOMAKER / ROYUAN keyboard tooling
+rust_i18n::i18n!("locales", fallback = "pt-BR");
 
-USAGE:
-    epomaker catalog [family]     list the embedded device registry
-    epomaker families             count devices per OEM protocol stack
-    epomaker fields [MODEL] [--json] [--check]
-                                  the 34 vendor record fields for one model:
-                                  value, origin and the dry-run command that
-                                  writes it; null prints as null, never zero
-    epomaker discover             enumerate HID and resolve every known model
-    epomaker protocol             show the named command tables
-    epomaker scan                 enumerate HID devices and resolve them
-    epomaker identify [VID PID]   identify a board (relay flow if wireless)
-    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
-                                  send one frame and show the reply verbatim,
-                                  flagging a frame that is just our own echo
-    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
-                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
-                        [--family F|--catalogue] [--plan-only] [--candidate N]
-                        [--frame HEX] [--list-candidates] [--resume-after-timeout]
-                        [--resume-wait-ms N]
-                                  read-only frame sweep. The opcode list comes
-                                  from royuan-codec's read_plan when the board is
-                                  gen2, from the region model otherwise, and
-                                  from the fixed catalogue list when --family is
-                                  absent and the USB pair is unknown; --opcodes
-                                  overrides all three and --catalogue forces the
-                                  fixed list. --plan-only prints the plan and
-                                  exits without touching HID, --list-candidates
-                                  numbers every codec frame, --candidate N probes
-                                  one of them and --frame HEX probes arbitrary
-                                  read bytes. --resume-after-timeout waits for
-                                  0x8F again after a timeout instead of stopping
-                                  the plan.
-    epomaker watch [--socket PATH] [--json] [--count N]
-                                  subscribe to epomakerd's watch.subscribe and
-                                  print the snapshot and every event until
-                                  Ctrl-C (or N events)
-    epomaker status [VID PID]     read 2.4G receiver status frame
-    epomaker keycode list [--category C] [--json]
-    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
-                               [--os win|mac|android|ios] [--json]
-                                  tabela de keycodes de firmware do vendor e o
-                                  frame de um slot em dry-run (sem HID); recusa
-                                  nome desconhecido e valor fora de faixa
-
-    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
-                                  capture every region, write a backup
-    epomaker diff PATH_A PATH_B   semantic changes between two backups
-    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
-                                  print the restore plan; --yes applies it
-    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
-                   [--plan|--yes] [VID PID] [--family F]
-                                  remap one key; dry-run without --yes
-    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
-                                  read the active profile (GET_PROFILE) or switch
-                                  it with one frame (SET_PROFILE)
-    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
-                                  copy the base keymap of one profile into another
-                                  (8 reads, 10 writes, verify byte by byte)
-    epomaker via-export VID PID --out FILE.json [--family via]
-                                  read the dynamic keymap of a QMK/VIA board and
-                                  write a VIA-loadable JSON, definition included
-    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
-                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
-                                  read and write debounce, sleep timers, auto-OS
-                                  and the KBOPTION block, one setting at a time
-    epomaker lighting VID PID [--get]
-                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
-                    [--plan|--yes] [--family F]
-                                  read and write SET_LEDPARAM (mode, speed,
-                                  brightness, colour) with one frame
-    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
-    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
-    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
-    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
-                                  the per-key colour layer: LOAD_CUSTOM_LAYER
-                                  (0x8C) reads exactly seven pages (126 × 3
-                                  bytes) and names every slot the HE65 V2 table
-                                  knows; --set plans the SAVE_CUSTOM_LAYER
-                                  (0x0C) frames with opcode, pages, checksum and
-                                  a byte diff against the layer just read, and
-                                  only writes with --yes; --verify re-reads the
-                                  seven pages and restores the in-memory
-                                  snapshot on divergence (ok/restaurado/falhou);
-                                  --restore rewrites from a --out file;
-                                  --one-key-probe does read/write/re-read/restore
-                                  in one run. Every write is preceded by a full
-                                  read; no write without --yes.
-    epomaker effects [gen2|yc500|all]
-                                  the vendor's mode and side-light tables: wire
-                                  id, vendor key, EN and ZH label per family
-    epomaker sled VID PID [--get]
-                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
-                          [,dazzle=0|1][,color=RRGGBB]]
-                    [--plan|--yes] [--family F]
-                                  read and write SET_SLEDPARAM (side light) with
-                                  the family's own effect table; one frame
-    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
-                        sync-color|screen-read|macro-legacy> [--plan|--yes]
-                                  Onda B: o bloco magnético (0x1B/0x1C/0x1E/0x1D),
-                                  as versões de painel (0xAD/0xAE), o bitfield do
-                                  yc500 (0x06/0x86), a taxa (0x03/0x83, 0x04/0x84),
-                                  o GIF por tecla, a previsão do OLED, o SKU, a cor
-                                  sincronizada e a leitura de quadro. Plano e hex
-                                  sem --yes; a blocklist é checada antes de tudo.
-    epomaker wireless channels [--json]
-                                  os cinco canais Bluetooth e os destinos 2.4G,
-                                  wired, ciclo e pareamento, com os bytes 0x0E
-    epomaker wireless status VID PID [--json]
-                                  lê 0x8F (só GET) e mostra o byte de conexão
-                                  cru: o fornecedor o lê e não o interpreta
-    epomaker wireless plan --channel 1..5 | --pair 24g|bt
-                           | --target 24g|wired|cycle|bt1..bt5
-                           [--slot N] [--profile N] [--layer base|fn]
-                           [--os win|mac|ios|android] [--family gen2|yc500]
-                                  não há frame de troca de canal: imprime o
-                                  slot 0x0E e o frame de slot write (dry-run)
-    epomaker magnetic read [VID PID] [--key N] [--json]
-                          [--precision 0.01|0.005|0.001]
-                                  read the 0xE5 magnetic block per key: travel and
-                                  every millimetre field the model carries, in mm,
-                                  with the precision and the key count
-    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
-                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]
-                          [--backup PATH] [--precision P]
-                                  print the plan without writing: before and after
-                                  in mm, the raw wire count, the 0x65 frames in
-                                  hex of the pages that change, and the page
-                                  total. The baseline is always a read - the live
-                                  0xE5 block, or the blob of an explicit --backup
-                                  file - and the plan prints which one. A failed or
-                                  empty read is refused: no plan, no frame
-    epomaker magnetic set [VID PID] --key N --travel MM ... --yes
-                                  capture the block, save a Magnetic-region backup
-                                  before the first frame, then write only the
-                                  pages that change (10 ms before, 5 ms between
-                                  pages, 100 ms after), read back and compare per
-                                  key. Without --yes: plan only, exit 2
-    epomaker magnetic restore --backup PATH [VID PID] [--yes]
-                                  restore the magnetic region through the region
-                                  restore path (Restored/FillerNormalized/
-                                  Unverifiable/Skipped)
-    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
-                                  combo/DKS/travel/DPI dry-runs: build the bytes
-                                  and print them, never open HID
-    epomaker pan1080 VID PID [--device-id N]
-                                  resolve a Pan1080 mouse in the catalogue and
-                                  print the read plan from pan1080-codec; opens
-                                  nothing and sends nothing (no write path)
-    epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
-                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
-                           [--dpi-step N] [--sensor NOME] [--gap-ms N]
-                                  read and write DPI stages, polling rate, key
-                                  response, motion sync, angle tune, always fire,
-                                  lift-off, debounce, wheel release, line
-                                  correction, ripple, kill mode, receiver LED and
-                                  the onboard profile — one frame per change
-    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA']
-                           [--delete N] [--plan|--yes] [--profile N] [--family F]
-                                  list, show, write and delete macros through the
-                                  codec's text model; --delete is local-only
-                                  (the vendor has no erase frame)
-    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
-                             [--family F] [--plan]
-                                  read the Fn layer with the sealed 0x90 frame and
-                                  print the decoded slots
-    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
-                           [--gain N] [--tilt N] [--contrast N] [--release N]
-                           [--min-db N] [--max-db N] [--attack-frames N]
-                           [--plan|--yes] [--json]
-    epomaker music --list-devices [--json]
-                                  capture the sink monitor and send rhythm frames
-                                  (52 59 0D, 64 B) until --duration; --list-devices
-                                  lists the Pulse/PipeWire sources; without --yes
-                                  shows the first frame and writes nothing
-    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
-                                 [--plan|--yes]
-                                  capture the screen, reduce it to the average
-                                  colour and send the 14 01 frame; reports the
-                                  portal/X11 backend and the effective rate
-    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
-                                [--plan|--yes] [--json]
-                                  sample CPU/RAM/disk/net/temperature into the
-                                  0x22 panel frame; --once measures and exits
-    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
-                          [--plan|--yes]
-    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
-    epomaker screen VID PID --clock|--clear|--language zh|en|ja
-                          |--brightness N|--effect N [--plan|--yes]
-                                  upload an image or animation to the 0x25/0x29
-                                  panel channel, or send one panel command;
-                                  --plan prints the first and last pages in hex
-    epomaker regions              region-by-family matrix (supported/why not)
-
---plan always wins over --yes: it names each region and each opcode and writes
-nothing. --family F overrides the family when the catalogue is ambiguous:
-  yc500 | gen2 | via | ruilianwei. Without it, a board that resolves to more
-than one family is refused before anything is read or written.
-
-probe-sweep never sends a write: only the read allowlist is accepted, and the
-plan is built from royuan-codec's read_plan (gen2) or the region model, filtered
-by that same allowlist before anything is sent (exit 2 otherwise). It waits up to
---wait-ms for 0x8F to answer before the first probe, sleeps --gap-ms between
-frames, and --out writes the JSON map even when the sweep aborts. A timeout
-stops the plan, says the board is deaf and tells you to replug, and records the
-state in the JSON (deaf, deafAt, deafMessage) — exit 3. --resume-after-timeout
-waits --resume-wait-ms (default: --wait-ms) and only continues if 0x8F answers
-again. --stop-on-deaf also aborts on the echo signature (our own frame back,
-what the HE65 V2 does after a GET burst); it and --resume-after-timeout are
-mutually exclusive. One frame can be picked instead of the plan: --candidate N
-(list them all with --list-candidates) or --frame e5 07 00, a raw read frame
-judged by the opcode behind an optional 0xAA transport prefix.
-
-Writes NEVER happen without --yes. Every write path requires a backup file on
-disk for the connected board and prints the exact opcodes it will send.
---keymap VALUE forms: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
-backup, diff, restore and apply use the region model for all four families,
-including ROYUAN: the captured set has six regions and per_key_lighting is one
-of them. The old ROYUAN page path stays available behind --legacy-pages (or
-EPOMAKER_LEGACY_PAGES=1) and never captures per-key colour; the command prints
-which path it used.
-VID/PID accept hex (3151) or 0x-prefixed form.
-";
+fn usage_text() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.main")
+}
 
 fn main() -> ExitCode {
+    epomaker_cli::i18n::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("");
 
@@ -320,11 +101,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         "" | "-h" | "--help" | "help" => {
-            print!("{USAGE}");
+            print!("{}", usage_text());
             ExitCode::SUCCESS
         }
         other => {
-            eprintln!("unknown command: {other}\n\n{USAGE}");
+            eprintln!("{}\n\n{}", unknown_command_text(other), usage_text());
             ExitCode::FAILURE
         }
     }
@@ -350,13 +131,19 @@ fn list(filter: Option<&str>) -> ExitCode {
             d.family()
         );
     }
-    println!("\n{shown} of {} records", reg.len());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.main.of_records", a0 = shown, a1 = reg.len())
+    );
     ExitCode::SUCCESS
 }
 
 fn families() -> ExitCode {
     let reg = Registry::embedded();
-    println!("{} records in the vendor registry", reg.len());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.main.records_in_the_vendor_registry", a0 = reg.len())
+    );
     for (family, count) in reg.count_by_family() {
         println!("  {:<16} {count}", format!("{family:?}"));
     }
@@ -384,7 +171,7 @@ fn discover() -> ExitCode {
     let interfaces = match epomaker_hid::discovery::enumerate() {
         Ok(v) => v,
         Err(e) => {
-            eprintln!("cannot enumerate HID: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.cannot_enumerate_hid", a0 = e));
             return ExitCode::FAILURE;
         }
     };
@@ -409,13 +196,28 @@ fn discover() -> ExitCode {
             epomaker_hid::discovery::pick_config_collection(&interfaces, *vid, *pid, &candidates);
         match &collection {
             Some(c) => println!(
-                "  config collection : iface {} usage {:04x}/{:02x}",
-                c.interface_number, c.usage_page, c.usage
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.config_collection_iface_usage",
+                    a0 = c.interface_number,
+                    a1 = format!("{:04x}", c.usage_page),
+                    a2 = format!("{:02x}", c.usage)
+                )
             ),
-            None => println!("  config collection : not advertised by this device"),
+            None => println!(
+                "{}",
+                rust_i18n::t!("cli.main.config_collection_not_advertised_by_this")
+            ),
         }
         for d in reg.by_usb_ids(*vid, *pid) {
-            println!("  candidate         : {} [{:?}]", d.label(), d.family());
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.candidate",
+                    a0 = d.label(),
+                    a1 = format!("{:?}", d.family())
+                )
+            );
         }
         for m in reg.model_configs(*vid, *pid) {
             let mut feats = Vec::new();
@@ -433,24 +235,31 @@ fn discover() -> ExitCode {
             }
             let profiles = m
                 .profile_count
-                .map(|n| format!(", {n} profiles"))
+                .map(|n| rust_i18n::t!("cli.main.profiles", a0 = n).to_string())
                 .unwrap_or_default();
             println!(
-                "  capabilities      : {}{}{}",
-                if feats.is_empty() {
-                    "none".into()
-                } else {
-                    feats.join("+")
-                },
-                profiles,
-                m.protocol_id
-                    .as_deref()
-                    .map(|p| format!(", {p}"))
-                    .unwrap_or_default()
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.capabilities",
+                    a0 = if feats.is_empty() {
+                        "none".into()
+                    } else {
+                        feats.join("+")
+                    },
+                    a1 = profiles,
+                    a2 = m
+                        .protocol_id
+                        .as_deref()
+                        .map(|p| format!(", {p}"))
+                        .unwrap_or_default()
+                )
             );
         }
     }
-    println!("\n{} known device(s) attached", devices.len());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.main.known_device_s_attached", a0 = devices.len())
+    );
     ExitCode::SUCCESS
 }
 
@@ -459,14 +268,24 @@ fn protocol() -> ExitCode {
     let reg = Registry::embedded();
     let tables = reg.command_tables();
     let total: usize = tables.iter().map(|t| t.entries.len()).sum();
-    println!("{} named command table(s), {total} entries", tables.len());
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.main.named_command_table_s_entries",
+            a0 = tables.len(),
+            a1 = total
+        )
+    );
     for t in &tables {
         println!(
-            "\n{} ({} entries, {}:{})",
-            t.object,
-            t.entries.len(),
-            t.source,
-            t.line
+            "{}",
+            rust_i18n::t!(
+                "cli.main.entries",
+                a0 = t.object,
+                a1 = t.entries.len(),
+                a2 = t.source,
+                a3 = t.line
+            )
         );
         let mut line = String::new();
         for (name, value) in &t.entries {
@@ -490,16 +309,33 @@ fn variants_cmd(args: &[String]) -> ExitCode {
     match sub {
         "" => {
             let all = protocol_variants::variants();
-            println!("{} protocol variants", all.len());
+            println!(
+                "{}",
+                rust_i18n::t!("cli.main.protocol_variants", a0 = all.len())
+            );
             for v in all {
-                println!("  {:<22} {:>3} commands  {}", v.id, v.table.len(), v.family);
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.commands",
+                        a0 = format!("{:<22}", v.id),
+                        a1 = format!("{:>3}", v.table.len()),
+                        a2 = v.family
+                    )
+                );
             }
-            println!("\nuse `epomaker variants collisions` for the name collisions");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.main.use_epomaker_variants_collisions_for_the")
+            );
             ExitCode::SUCCESS
         }
         "collisions" => {
             let cols = protocol_variants::collisions();
-            println!("{} command name(s) with more than one opcode", cols.len());
+            println!(
+                "{}",
+                rust_i18n::t!("cli.main.command_name_s_with_more_than", a0 = cols.len())
+            );
             for c in cols {
                 print!("  {:<28}", c.command);
                 for cand in &c.candidates {
@@ -513,23 +349,44 @@ fn variants_cmd(args: &[String]) -> ExitCode {
             let (variant, name) = match (args.get(1), args.get(2)) {
                 (Some(v), Some(n)) => (v, n),
                 _ => {
-                    eprintln!("usage: epomaker variants resolve <variant> <COMMAND_NAME>");
+                    eprintln!(
+                        "{}",
+                        rust_i18n::t!("cli.usage.usage_epomaker_variants_resolve_variant_command")
+                    );
                     return ExitCode::FAILURE;
                 }
             };
             match protocol_variants::resolve(variant, name) {
                 Ok(r) => {
-                    println!("{name} in {variant} = {:#04x} ({})", r.opcode, r.opcode);
+                    println!(
+                        "{}",
+                        rust_i18n::t!(
+                            "cli.main.in",
+                            a0 = name,
+                            a1 = variant,
+                            a2 = format!("{:#04x}", r.opcode),
+                            a3 = r.opcode
+                        )
+                    );
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("refused: {e:?}");
+                    eprintln!(
+                        "{}",
+                        rust_i18n::t!("cli.main.refused", a0 = format!("{:?}", e))
+                    );
                     ExitCode::FAILURE
                 }
             }
         }
         other => {
-            eprintln!("unknown subcommand: {other}\n\nuse: variants | variants collisions | variants resolve <variant> <NAME>");
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.unknown_subcommand_use_variants_variants_collisions",
+                    a0 = other
+                )
+            );
             ExitCode::FAILURE
         }
     }
@@ -540,7 +397,7 @@ fn scan() -> ExitCode {
     let api = match hidapi::HidApi::new() {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("hidapi init failed: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.hidapi_init_failed", a0 = e));
             return ExitCode::FAILURE;
         }
     };
@@ -564,7 +421,10 @@ fn scan() -> ExitCode {
             println!("    -> {} [{:?}]", h.label(), h.family());
         }
     }
-    println!("\n{found} HID interface(s) matched the registry");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.main.hid_interface_s_matched_the_registry", a0 = found)
+    );
     ExitCode::SUCCESS
 }
 
@@ -581,7 +441,8 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     let opcode = args.get(2).and_then(|s| parse_id(s)).map(|v| v as u8);
     let (Some(vid), Some(pid), Some(opcode)) = (vid, pid, opcode) else {
         eprintln!(
-            "usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_raw_vid_pid_opcode")
         );
         return ExitCode::FAILURE;
     };
@@ -605,7 +466,7 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     let mut transport = match Transport::open(vid, pid) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("open: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.open", a0 = e));
             return ExitCode::FAILURE;
         }
     };
@@ -614,27 +475,39 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     if session {
         let start = epomaker_hid::packet(op::COMMUNICATION_START, &[]);
         match transport.exchange_raw(start, settle) {
-            Ok(r) => println!("session start (0x01) -> {}", hex(&r[..8])),
-            Err(e) => println!("session start (0x01) sem resposta: {e}"),
+            Ok(r) => println!(
+                "{}",
+                rust_i18n::t!("cli.main.session_start_0x01", a0 = hex(&r[..8]))
+            ),
+            Err(e) => println!(
+                "{}",
+                rust_i18n::t!("cli.main.session_start_0x01_no_reply", a0 = e)
+            ),
         }
     }
 
     let request = epomaker_hid::packet(opcode, &payload);
     let code = match transport.exchange_raw(request, settle) {
         Ok(reply) => {
-            println!("pedido  : {}", hex(&request));
-            println!("resposta: {}", hex(&reply));
+            println!("{}", rust_i18n::t!("cli.main.request", a0 = hex(&request)));
+            println!("{}", rust_i18n::t!("cli.main.reply", a0 = hex(&reply)));
             if reply == request {
-                println!("veredito: ECO do próprio pedido — o aparelho não respondeu");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.main.verdict_echo_of_the_request_itself")
+                );
                 ExitCode::FAILURE
             } else {
-                println!("veredito: resposta do aparelho");
-                println!("payload : {}", hex(&reply[1..9]));
+                println!("{}", rust_i18n::t!("cli.main.verdict_device_reply"));
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.main.payload", a0 = hex(&reply[1..9]))
+                );
                 ExitCode::SUCCESS
             }
         }
         Err(e) => {
-            println!("erro: {e}");
+            println!("{}", rust_i18n::t!("cli.error.error", a0 = e));
             ExitCode::FAILURE
         }
     };
@@ -642,8 +515,14 @@ fn raw_cmd(args: &[String]) -> ExitCode {
     if session {
         let end = epomaker_hid::packet(op::COMMUNICATION_END, &[]);
         match transport.exchange_raw(end, settle) {
-            Ok(r) => println!("session end (0x02) -> {}", hex(&r[..8])),
-            Err(e) => println!("session end (0x02) sem resposta: {e}"),
+            Ok(r) => println!(
+                "{}",
+                rust_i18n::t!("cli.main.session_end_0x02", a0 = hex(&r[..8]))
+            ),
+            Err(e) => println!(
+                "{}",
+                rust_i18n::t!("cli.main.session_end_0x02_no_reply", a0 = e)
+            ),
         }
     }
     code
@@ -655,7 +534,10 @@ fn keymap_read_cmd(args: &[String]) -> ExitCode {
     let vid = args.first().and_then(|s| parse_id(s));
     let pid = args.get(1).and_then(|s| parse_id(s));
     let (Some(vid), Some(pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_keymap_read_vid_pid")
+        );
         return ExitCode::FAILURE;
     };
     let profile = flag_value(args, "--profile")
@@ -670,7 +552,7 @@ fn keymap_read_cmd(args: &[String]) -> ExitCode {
     match kmread::run(vid, pid, profile, son, gap) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("erro: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = e));
             ExitCode::FAILURE
         }
     }
@@ -681,7 +563,10 @@ fn slot_write_cmd(args: &[String]) -> ExitCode {
     let vid = args.first().and_then(|s| parse_id(s));
     let pid = args.get(1).and_then(|s| parse_id(s));
     let (Some(vid), Some(pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_slot_write_vid_pid")
+        );
         return ExitCode::FAILURE;
     };
     let parse_value = |t: &str| -> Option<[u8; 4]> {
@@ -702,11 +587,19 @@ fn slot_write_cmd(args: &[String]) -> ExitCode {
         .and_then(|v| v.parse::<u8>().ok())
         .unwrap_or(0);
     let Some(value) = flag_value(args, "--value").and_then(|v| parse_value(&v)) else {
-        eprintln!("--value HEX é obrigatório (ex.: 00000a00)");
+        eprintln!("{}", rust_i18n::t!("cli.main.value_hex_is_required_e_g"));
         return ExitCode::FAILURE;
     };
     let restore = flag_value(args, "--restore").and_then(|v| parse_value(&v));
-    match slotwrite::run(vid, pid, slot, profile, value, restore, has_flag(args, "--yes")) {
+    match slotwrite::run(
+        vid,
+        pid,
+        slot,
+        profile,
+        value,
+        restore,
+        has_flag(args, "--yes"),
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
@@ -717,7 +610,7 @@ fn slot_write_cmd(args: &[String]) -> ExitCode {
 /// mesmo resolvedor de família.
 fn profile_cmd_cli(args: &[String]) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
-        print!("{}", profile_cmd::HELP);
+        print!("{}", profile_cmd::help());
         return ExitCode::SUCCESS;
     }
     let parsed = match profile_cmd::parse(args) {
@@ -744,7 +637,7 @@ fn profile_cmd_cli(args: &[String]) -> ExitCode {
 /// `profile-copy`: a keymap de um perfil no outro, plano primeiro.
 fn profile_copy_cli(args: &[String]) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
-        print!("{}", profile_ops::COPY_HELP);
+        print!("{}", profile_ops::copy_help());
         return ExitCode::SUCCESS;
     }
     let parsed = match profile_ops::parse_copy(args) {
@@ -763,7 +656,7 @@ fn profile_copy_cli(args: &[String]) -> ExitCode {
 
 fn settings_cmd_cli(args: &[String]) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
-        print!("{}", settings_cmd::HELP);
+        print!("{}", settings_cmd::help());
         return ExitCode::SUCCESS;
     }
     let parsed = match settings_cmd::parse(args) {
@@ -782,7 +675,7 @@ fn settings_cmd_cli(args: &[String]) -> ExitCode {
 
 fn lighting_cmd_cli(args: &[String]) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
-        print!("{}", lighting_cmd::HELP);
+        print!("{}", lighting_cmd::help());
         return ExitCode::SUCCESS;
     }
     let parsed = match lighting_cmd::parse(args) {
@@ -816,9 +709,11 @@ fn light_cli(args: &[String]) -> ExitCode {
         Some("perkey") => perkey_cli(&args[1..]),
         _ => {
             eprintln!(
-                "usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] \
-                 [...]\n\n{}",
-                perkey_cmd::HELP
+                "{}",
+                rust_i18n::t!(
+                    "cli.usage.usage_epomaker_light_perkey_vid_pid",
+                    a0 = perkey_cmd::help()
+                )
             );
             ExitCode::FAILURE
         }
@@ -827,13 +722,13 @@ fn light_cli(args: &[String]) -> ExitCode {
 
 fn perkey_cli(args: &[String]) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
-        print!("{}", perkey_cmd::HELP);
+        print!("{}", perkey_cmd::help());
         return ExitCode::SUCCESS;
     }
     let parsed = match perkey_cmd::parse(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::FAILURE;
         }
     };
@@ -844,7 +739,7 @@ fn perkey_cli(args: &[String]) -> ExitCode {
     match perkey_cmd::run_device(&parsed, family) {
         Ok(outcome) => perkey_exit(outcome),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -872,40 +767,42 @@ fn perkey_exit(outcome: perkey_cmd::Outcome) -> ExitCode {
 }
 
 fn cfg_fail(error: profile_cmd::CfgError) -> ExitCode {
-    eprintln!("erro: {error}");
+    eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
     ExitCode::FAILURE
 }
 
 /// A família ROYUAN da placa, do catálogo (nunca do PID).
-fn royuan_family(
-    vid: u16,
-    pid: u16,
-    args: &[String],
-) -> Result<royuan_codec::Family, CliError> {
+fn royuan_family(vid: u16, pid: u16, args: &[String]) -> Result<royuan_codec::Family, CliError> {
     let board = Board::from_registry_with_family(vid, pid, family_flag(args)?)?;
     let family = board.family()?;
     family.royuan().ok_or_else(|| {
-        CliError::NotRoyuan(format!(
-            "{} é {}: não fala nem yc500 nem gen2",
-            board.usb(),
-            family.label()
-        ))
+        CliError::NotRoyuan(
+            rust_i18n::t!(
+                "cli.main.is_it_speaks_neither_yc500_nor",
+                a0 = board.usb(),
+                a1 = family.label()
+            )
+            .to_string(),
+        )
     })
 }
 
 /// `macro` e `fn-read` falam o ROYUAN gen2/yc500: resolvem a família pelo
 /// catálogo (nunca pelo PID) antes de abrir o dispositivo.
-fn royuan_cmd(
-    args: &[String],
-    f: fn(&[String], royuan_codec::Family) -> ExitCode,
-) -> ExitCode {
+fn royuan_cmd(args: &[String], f: fn(&[String], royuan_codec::Family) -> ExitCode) -> ExitCode {
     if has_flag(args, "--help") || has_flag(args, "-h") {
         return f(args, royuan_codec::Family::Gen2);
     }
     let vid = args.first().and_then(|text| parse_id(text));
     let pid = args.get(1).and_then(|text| parse_id(text));
     let (Some(vid), Some(pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker {} VID PID [...]", args.first().map(String::as_str).unwrap_or(""));
+        eprintln!(
+            "{}",
+            rust_i18n::t!(
+                "cli.usage.usage_epomaker_vid_pid",
+                a0 = args.first().map(String::as_str).unwrap_or("")
+            )
+        );
         return ExitCode::FAILURE;
     };
     match royuan_family(vid, pid, args) {
@@ -941,7 +838,7 @@ fn with_ids(args: &[String], f: fn(u16, u16) -> ExitCode) -> ExitCode {
     match (vid, pid) {
         (Some(v), Some(p)) => f(v, p),
         _ => {
-            eprintln!("need VID and PID, e.g. `epomaker identify 3151 5038`");
+            eprintln!("{}", rust_i18n::t!("cli.main.need_vid_and_pid_e_g"));
             ExitCode::FAILURE
         }
     }
@@ -954,26 +851,38 @@ fn identify(vid: u16, pid: u16) -> ExitCode {
             // Our own frame back: the board did not refresh the report. Asking
             // the receiver would get the same silence, so stop here.
             Ok(reply) if reply == request => {
-                eprintln!("identify: eco do próprio pedido — a placa não respondeu 0x8F");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.main.identify_echo_of_the_request_itself")
+                );
                 return ExitCode::FAILURE;
             }
             Ok(reply) => return report_identify(&reply, &request),
-            Err(e) => eprintln!("direct identify failed ({e}), trying relay flow"),
+            Err(e) => eprintln!(
+                "{}",
+                rust_i18n::t!("cli.main.direct_identify_failed_trying_relay_flow", a0 = e)
+            ),
         }
     } else {
-        eprintln!("no vendor collection, trying relay flow");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.no_vendor_collection_trying_relay_flow")
+        );
     }
 
     match Relay::open(vid, pid) {
         Ok(relay) => match relay.get(op::IDENTIFY, &[]) {
             Ok(reply) => report_identify(&reply, &request),
             Err(e) => {
-                eprintln!("relay identify failed: {e}");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.main.relay_identify_failed", a0 = e)
+                );
                 ExitCode::FAILURE
             }
         },
         Err(e) => {
-            eprintln!("cannot open device: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.cannot_open_device", a0 = e));
             ExitCode::FAILURE
         }
     }
@@ -987,18 +896,24 @@ fn report_identify(reply: &[u8; REPORT_LEN], request: &[u8; REPORT_LEN]) -> Exit
     let decoded = match ident::decode(reply, request) {
         Ok(decoded) => decoded,
         Err(ident::Refusal::Echo) => {
-            eprintln!("identify: resposta é o eco do pedido — não é identidade");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.main.identify_the_reply_is_the_echo")
+            );
             return ExitCode::FAILURE;
         }
     };
     for line in decoded.render() {
         println!("{line}");
     }
-    println!("payload         : {}", hex(&reply[..12]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.main.payload_2", a0 = hex(&reply[..12]))
+    );
     if decoded.layout == ident::Layout::Foreign {
         println!(
-            "nota            : layout não documentado; só os campos marcados acima são \
-             justificados, o resto fica como desconhecido"
+            "{}",
+            rust_i18n::t!("cli.main.note_undocumented_layout_only_the_fields")
         );
     }
     ExitCode::SUCCESS
@@ -1015,8 +930,8 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
             println!("{}", item.describe());
         }
         eprintln!(
-            "{} frame(s) candidato(s); sonda um com --candidate N",
-            list.len()
+            "{}",
+            rust_i18n::t!("cli.main.candidate_frame_s_probe_one_with", a0 = list.len())
         );
         return ExitCode::SUCCESS;
     }
@@ -1025,10 +940,8 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     let pid = args.get(1).and_then(|s| parse_id(s));
     let (Some(vid), Some(pid)) = (vid, pid) else {
         eprintln!(
-            "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] \
-             [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] \
-             [--catalogue] [--plan-only] [--candidate N] [--frame HEX] \
-             [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_probe_sweep_vid_pid")
         );
         return ExitCode::FAILURE;
     };
@@ -1037,7 +950,7 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         Some(text) => match probe::parse_opcodes(text) {
             Ok(opcodes) => Some(opcodes),
             Err(e) => {
-                eprintln!("opcodes: {e}");
+                eprintln!("{}", rust_i18n::t!("cli.main.opcodes", a0 = e));
                 return ExitCode::FAILURE;
             }
         },
@@ -1056,7 +969,10 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     .filter(|used| **used)
     .count();
     if chosen > 1 {
-        eprintln!("--opcodes, --frame e --candidate são exclusivos; escolha um só");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.opcodes_frame_and_candidate_are_exclusive")
+        );
         return ExitCode::from(2);
     }
 
@@ -1064,7 +980,7 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         match probe::parse_frame(text) {
             Ok(request) => Some(request),
             Err(e) => {
-                eprintln!("frame: {e}");
+                eprintln!("{}", rust_i18n::t!("cli.common.frame_3", a0 = e));
                 return ExitCode::FAILURE;
             }
         }
@@ -1072,20 +988,32 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         let index = match text.parse::<usize>() {
             Ok(index) if index > 0 => index,
             _ => {
-                eprintln!("candidate: {text:?} não é um número (a numeração começa em 1)");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.candidate_is_not_a_number_numbering",
+                        a0 = format!("{:?}", text)
+                    )
+                );
                 return ExitCode::FAILURE;
             }
         };
         match rplan::candidate(index) {
             Some(item) => {
-                eprintln!("candidato: {}", item.describe());
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.main.candidate_2", a0 = item.describe())
+                );
                 Some(item.request())
             }
             None => {
                 eprintln!(
-                    "candidate {index} não existe: o plano do codec tem {} frame(s); \
-                     veja --list-candidates",
-                    rplan::candidates().len()
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.candidate_does_not_exist_the_codec",
+                        a0 = index,
+                        a1 = rplan::candidates().len()
+                    )
                 );
                 return ExitCode::FAILURE;
             }
@@ -1108,13 +1036,22 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
         Some(request) => {
             if !request.is_sealed() {
                 eprintln!(
-                    "aviso: byte 7 do frame é 0x{:02x}, mas o checksum de bytes 0..=6 é 0x{:02x}: \
-                     a placa devolve o próprio eco e o resultado parece \"não suportado\"",
-                    request.frame[7],
-                    request.expected_checksum()
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.warning_frame_byte_7_is_0x",
+                        a0 = format!("{:02x}", request.frame[7]),
+                        a1 = format!("{:02x}", request.expected_checksum())
+                    )
                 );
             }
-            eprintln!("frame avulso: 0x{:02x} {}", request.opcode, request.hex());
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.loose_frame_0x",
+                    a0 = format!("{:02x}", request.opcode),
+                    a1 = request.hex()
+                )
+            );
             vec![request.clone()]
         }
         None => {
@@ -1135,17 +1072,23 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     if !writes.is_empty() {
         let listed: Vec<String> = writes.iter().map(|code| format!("0x{code:02x}")).collect();
         eprintln!(
-            "recusado(s): {} — fora da allowlist de leitura; nada foi enviado à placa",
-            listed.join(", ")
+            "{}",
+            rust_i18n::t!(
+                "cli.main.refused_outside_the_read_allowlist_nothing",
+                a0 = listed.join(", ")
+            )
         );
-        eprintln!("leitura permitida: {}", allowed_list());
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.allowed_read", a0 = allowed_list())
+        );
         return ExitCode::from(2);
     }
 
     if has_flag(args, "--stop-on-deaf") && has_flag(args, "--resume-after-timeout") {
         eprintln!(
-            "--stop-on-deaf e --resume-after-timeout se contradizem: um para na surdez, \
-             o outro espera a placa voltar; escolha um"
+            "{}",
+            rust_i18n::t!("cli.main.stop_on_deaf_and_resume_after")
         );
         return ExitCode::from(2);
     }
@@ -1167,16 +1110,19 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     let mut channel = match probe::TransportChannel::open(vid, pid) {
         Ok(channel) => channel,
         Err(e) => {
-            eprintln!("open: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.open", a0 = e));
             return ExitCode::FAILURE;
         }
     };
     channel.set_report_id(report_id);
 
     eprintln!(
-        "probe-sweep: aguardando 0x8F por até {} ms antes de sondar {} frame(s)",
-        options.wait_ms,
-        options.requests.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.main.probe_sweep_waiting_up_to_ms",
+            a0 = options.wait_ms,
+            a1 = options.requests.len()
+        )
     );
     let sweep = probe::sweep(&mut channel, &options);
     let json = probe::to_json(vid, pid, &sweep, &options);
@@ -1184,22 +1130,28 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     match flag(args, "--out") {
         Some(path) => {
             if let Err(e) = std::fs::write(path, &json) {
-                eprintln!("não consegui gravar {path}: {e}");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.main.could_not_write", a0 = path, a1 = e)
+                );
                 return ExitCode::FAILURE;
             }
-            println!("json gravado em {path}");
+            println!("{}", rust_i18n::t!("cli.main.json_written_to", a0 = path));
         }
         None => println!("{json}"),
     }
 
     println!(
-        "resumo: {} sonda(s), {} resposta(s), {} eco(s), {} timeout(s), {} recusada(s), {} retomada(s)",
-        sweep.frames.len(),
-        sweep.answered(),
-        sweep.echoes(),
-        sweep.timeouts(),
-        sweep.refused(),
-        sweep.resumes
+        "{}",
+        rust_i18n::t!(
+            "cli.main.summary_probe_s_answer_s_echo",
+            a0 = sweep.frames.len(),
+            a1 = sweep.answered(),
+            a2 = sweep.echoes(),
+            a3 = sweep.timeouts(),
+            a4 = sweep.refused(),
+            a5 = sweep.resumes
+        )
     );
     for frame in &sweep.frames {
         println!(
@@ -1213,21 +1165,27 @@ fn probe_sweep_cmd(args: &[String]) -> ExitCode {
     if sweep.deaf {
         // Exit 3 is the replug signal: the plan stopped, nothing else was sent,
         // and the JSON carries the same state.
-        eprintln!("SURDA: {}", probe::DEAF_MESSAGE);
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.deaf", a0 = probe::deaf_message())
+        );
         if let Some(opcode) = sweep.deaf_at {
             eprintln!(
-                "  parou em 0x{opcode:02x}; grave o JSON, recoloque o cabo e sonda de novo \
-                 (ou use --resume-after-timeout)"
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.stopped_at_0x_save_the_json",
+                    a0 = format!("{:02x}", opcode)
+                )
             );
         }
         return ExitCode::from(3);
     }
     if let Some(reason) = &sweep.aborted {
-        eprintln!("INTERROMPIDO: {reason}");
+        eprintln!("{}", rust_i18n::t!("cli.main.interrupted", a0 = reason));
         return ExitCode::FAILURE;
     }
     if sweep.answered() == 0 {
-        eprintln!("nenhum opcode respondeu de verdade");
+        eprintln!("{}", rust_i18n::t!("cli.main.no_opcode_really_answered"));
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
@@ -1308,7 +1266,7 @@ fn watch_cmd(args: &[String]) -> ExitCode {
                     .join("epomaker")
                     .join("epomakerd.sock"),
                 None => {
-                    eprintln!("watch: XDG_RUNTIME_DIR não está definido; passe --socket PATH");
+                    eprintln!("{}", rust_i18n::t!("cli.main.watch_xdg_runtime_dir_is_not"));
                     return ExitCode::FAILURE;
                 }
             },
@@ -1320,23 +1278,33 @@ fn watch_cmd(args: &[String]) -> ExitCode {
     let stream = match UnixStream::connect(&path) {
         Ok(stream) => stream,
         Err(error) => {
-            eprintln!("watch: não consigo conectar em {}: {error}", path.display());
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.watch_cannot_connect_to",
+                    a0 = path.display(),
+                    a1 = error
+                )
+            );
             return ExitCode::FAILURE;
         }
     };
     let mut writer = match stream.try_clone() {
         Ok(writer) => writer,
         Err(error) => {
-            eprintln!("watch: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.main.watch", a0 = error));
             return ExitCode::FAILURE;
         }
     };
     if let Err(error) = writeln!(writer, "{}", watch_client::subscribe_request(1)) {
-        eprintln!("watch: não consegui enviar watch.subscribe: {error}");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.watch_could_not_send_watch_subscribe", a0 = error)
+        );
         return ExitCode::FAILURE;
     }
     if let Err(error) = writer.flush() {
-        eprintln!("watch: {error}");
+        eprintln!("{}", rust_i18n::t!("cli.main.watch", a0 = error));
         return ExitCode::FAILURE;
     }
 
@@ -1346,12 +1314,18 @@ fn watch_cmd(args: &[String]) -> ExitCode {
     match watch_client::follow(&mut reader, &mut out, json, count) {
         Ok(events) => {
             if count.is_some() {
-                eprintln!("watch: {events} evento(s); encerrando por --count");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.main.watch_event_s_stopping_due_to", a0 = events)
+                );
             }
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("watch: fluxo interrompido: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.main.watch_stream_interrupted", a0 = error)
+            );
             ExitCode::FAILURE
         }
     }
@@ -1378,7 +1352,10 @@ fn snapshot_cmd(vid: u16, pid: u16) -> ExitCode {
         }
     }
     if candidates.is_empty() {
-        eprintln!("no GET commands in the embedded command tables");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.main.no_get_commands_in_the_embedded")
+        );
         return ExitCode::FAILURE;
     }
     let probes = snapshot::run(vid, pid, &candidates);
@@ -1390,27 +1367,30 @@ fn status(vid: u16, pid: u16) -> ExitCode {
     match Relay::open(vid, pid) {
         Ok(relay) => match relay.status() {
             Ok(st) => {
-                println!("status  : {}", hex(&st[..9]));
-                println!("battery : {}%", st[1]);
-                println!("accept  : {}", st[5]);
+                println!("{}", rust_i18n::t!("cli.main.status", a0 = hex(&st[..9])));
+                println!("{}", rust_i18n::t!("cli.main.battery", a0 = st[1]));
+                println!("{}", rust_i18n::t!("cli.main.accept", a0 = st[5]));
                 println!(
-                    "target  : {}",
-                    match st[6] {
-                        1 => "keyboard",
-                        2 => "mouse",
-                        3 => "both",
-                        _ => "none",
-                    }
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.target",
+                        a0 = match st[6] {
+                            1 => "keyboard",
+                            2 => "mouse",
+                            3 => "both",
+                            _ => "none",
+                        }
+                    )
                 );
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("status failed: {e}");
+                eprintln!("{}", rust_i18n::t!("cli.main.status_failed", a0 = e));
                 ExitCode::FAILURE
             }
         },
         Err(e) => {
-            eprintln!("cannot open device: {e}");
+            eprintln!("{}", rust_i18n::t!("cli.main.cannot_open_device", a0 = e));
             ExitCode::FAILURE
         }
     }
@@ -1422,7 +1402,10 @@ fn backup_cmd(args: &[String]) -> ExitCode {
     let (vid, pid) = match ids {
         Some(ids) => ids,
         None => {
-            eprintln!("usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.usage.usage_epomaker_backup_vid_pid_out")
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -1440,7 +1423,7 @@ fn backup_cmd(args: &[String]) -> ExitCode {
     let out = match flag(args, "--out") {
         Some(path) => path,
         None => {
-            eprintln!("backup exige --out PATH");
+            eprintln!("{}", rust_i18n::t!("cli.main.backup_requires_out_path"));
             return ExitCode::FAILURE;
         }
     };
@@ -1565,8 +1548,11 @@ fn run_backup_plan(vid: u16, pid: u16, family: Option<BoardFamily>) -> Result<()
         println!("{line}");
     }
     println!(
-        "dry-run: nada foi lido nem gravado; sem --plan o backup desta placa vai para {}",
-        board.backup_path().display()
+        "{}",
+        rust_i18n::t!(
+            "cli.main.dry_run_nothing_read_or_written",
+            a0 = board.backup_path().display()
+        )
     );
     Ok(())
 }
@@ -1586,25 +1572,40 @@ fn run_backup(
         let royuan = fam.royuan().expect("família ROYUAN tem codec");
         let mut keyboard = PageKeyboard::open(&board, royuan)?;
         let report = wp::capture(&mut keyboard, &board, out, note)?;
-        println!("caminho: página ROYUAN (legado — sem per_key_lighting)");
-        println!("backup gravado em {}", report.path.display());
-        if let Some(archived) = &report.archived {
-            println!("cópia para o apply em {}", archived.display());
-        }
         println!(
-            "resumo: {} páginas, {} slots, {} perfis, iluminação {:02x}{:02x}{:02x}",
-            report.pages,
-            report.slots,
-            report.profiles,
-            report.lighting[0],
-            report.lighting[1],
-            report.lighting[2]
+            "{}",
+            rust_i18n::t!("cli.main.path_royuan_page_legacy_no_per")
         );
         println!(
-            "identidade: {} {} [{}]",
-            board.usb(),
-            board.model,
-            board.variant
+            "{}",
+            rust_i18n::t!("cli.main.backup_written_to", a0 = report.path.display())
+        );
+        if let Some(archived) = &report.archived {
+            println!(
+                "{}",
+                rust_i18n::t!("cli.main.copy_for_apply_at", a0 = archived.display())
+            );
+        }
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.main.summary_pages_slots_profiles_lighting",
+                a0 = report.pages,
+                a1 = report.slots,
+                a2 = report.profiles,
+                a3 = format!("{:02x}", report.lighting[0]),
+                a4 = format!("{:02x}", report.lighting[1]),
+                a5 = format!("{:02x}", report.lighting[2])
+            )
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.main.identity",
+                a0 = board.usb(),
+                a1 = board.model,
+                a2 = board.variant
+            )
         );
         return Ok(());
     }
@@ -1612,36 +1613,51 @@ fn run_backup(
     let mut backend = open_region_backend(&board)?;
     let report = rp::capture_region(&mut *backend, &board, out, note, allow_partial)?;
     println!(
-        "caminho: região ({} — per_key_lighting {} no arquivo)",
-        report.family.label(),
-        if report
-            .unsupported
-            .iter()
-            .any(|line| line.starts_with("per_key_lighting"))
-        {
-            "não suportada"
-        } else {
-            "incluída"
-        }
+        "{}",
+        rust_i18n::t!(
+            "cli.main.path_region_per_key_lighting_in",
+            a0 = report.family.label(),
+            a1 = if report
+                .unsupported
+                .iter()
+                .any(|line| line.starts_with("per_key_lighting"))
+            {
+                rust_i18n::t!("cli.main.not_supported")
+            } else {
+                rust_i18n::t!("cli.main.included")
+            }
+        )
     );
     println!(
-        "backup por região gravado em {} ({}: {} regiões, {} suportadas)",
-        report.path.display(),
-        report.family.label(),
-        report.regions,
-        report.supported
+        "{}",
+        rust_i18n::t!(
+            "cli.main.per_region_backup_written_to_regions",
+            a0 = report.path.display(),
+            a1 = report.family.label(),
+            a2 = report.regions,
+            a3 = report.supported
+        )
     );
     if let Some(archived) = &report.archived {
-        println!("cópia para o apply em {}", archived.display());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.main.copy_for_apply_at", a0 = archived.display())
+        );
     }
     for reason in &report.unsupported {
-        println!("  não suportada nesta família: {reason}");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.main.unsupported_in_this_family", a0 = reason)
+        );
     }
     println!(
-        "identidade: {} {} [{}]",
-        board.usb(),
-        board.model,
-        board.family()?.label()
+        "{}",
+        rust_i18n::t!(
+            "cli.main.identity",
+            a0 = board.usb(),
+            a1 = board.model,
+            a2 = board.family()?.label()
+        )
     );
     Ok(())
 }
@@ -1650,7 +1666,10 @@ fn run_backup(
 fn diff_cmd(args: &[String]) -> ExitCode {
     let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     if paths.len() != 2 {
-        eprintln!("usage: epomaker diff PATH_A PATH_B");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_diff_path_a_path")
+        );
         return ExitCode::FAILURE;
     }
     match rp::diff_any(
@@ -1671,7 +1690,10 @@ fn restore_cmd(args: &[String]) -> ExitCode {
     let path = match args.first() {
         Some(path) if !path.starts_with("--") => path,
         _ => {
-            eprintln!("usage: epomaker restore PATH [--plan|--yes] [VID PID]");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.usage.usage_epomaker_restore_path_plan_yes")
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -1722,7 +1744,10 @@ fn run_restore_cli(
         let royuan = board.family()?.royuan().expect("família ROYUAN tem codec");
         let mut keyboard = PageKeyboard::open(&board, royuan)?;
         let outcome = wp::run_restore(&mut keyboard, &board, path, yes)?;
-        println!("caminho: página ROYUAN (legado — sem per_key_lighting)");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.main.path_royuan_page_legacy_no_per")
+        );
         let rendered = if outcome.applied.is_some() {
             outcome.report.render_applied()
         } else {
@@ -1731,21 +1756,27 @@ fn run_restore_cli(
         println!("{rendered}");
         match &outcome.applied {
             Some(applied) => println!(
-                "restore aplicado: {} escrita(s), {} página(s) conferidas{}",
-                applied.writes,
-                applied.pages_verified,
-                if applied.lighting {
-                    ", iluminação incluída"
-                } else {
-                    ""
-                }
+                "{}",
+                rust_i18n::t!(
+                    "cli.main.restore_applied_write_s_page_s",
+                    a0 = applied.writes,
+                    a1 = applied.pages_verified,
+                    a2 = if applied.lighting {
+                        rust_i18n::t!("cli.main.lighting_included").into_owned()
+                    } else {
+                        String::new()
+                    }
+                )
             ),
             None => println!(
-                "dry-run: nada foi escrito; use --yes para aplicar em {}",
-                board.usb()
+                "{}",
+                rust_i18n::t!("cli.main.dry_run_nothing_written_use_yes", a0 = board.usb())
             ),
         }
-        println!("alvo: {}", outcome.target.display());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.target", a0 = outcome.target.display())
+        );
         return Ok(());
     }
 
@@ -1755,37 +1786,50 @@ fn run_restore_cli(
         let report = rp::plan_only(path, &board)?;
         println!("{}", report.render());
         println!(
-            "dry-run: nada foi escrito; use --yes para aplicar em {}",
-            board.usb()
+            "{}",
+            rust_i18n::t!("cli.main.dry_run_nothing_written_use_yes", a0 = board.usb())
         );
-        println!("alvo: {}", path.display());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.target", a0 = path.display())
+        );
         return Ok(());
     }
     let mut backend = open_region_backend(&board)?;
     let outcome = rp::run_region_restore(&mut *backend, &board, path, yes)?;
-    println!("caminho: região ({})", outcome.family.label());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.path_region", a0 = outcome.family.label())
+    );
     println!("{}", outcome.report.render_applied());
     if let Some(applied) = &outcome.applied {
         for line in applied.report.render() {
             println!("{line}");
         }
         println!(
-            "restore por região ({}): {} escrita(s), {} região(ões) com prova{}",
-            outcome.family.label(),
-            applied.writes,
-            applied.regions_verified,
-            if applied.unsupported.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    ", não suportadas registradas: {}",
-                    applied.unsupported.join(", ")
-                )
-            }
+            "{}",
+            rust_i18n::t!(
+                "cli.main.per_region_restore_write_s_region",
+                a0 = outcome.family.label(),
+                a1 = applied.writes,
+                a2 = applied.regions_verified,
+                a3 = if applied.unsupported.is_empty() {
+                    String::new()
+                } else {
+                    rust_i18n::t!(
+                        "cli.main.registered_unsupported",
+                        a0 = applied.unsupported.join(", ")
+                    )
+                    .to_string()
+                }
+            )
         );
         println!("{}", applied.report.verdict());
     }
-    println!("alvo: {}", outcome.target.display());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.target", a0 = outcome.target.display())
+    );
     Ok(())
 }
 
@@ -1794,7 +1838,10 @@ fn apply_cmd(args: &[String]) -> ExitCode {
     let keymap = match flag(args, "--keymap") {
         Some(value) => value,
         None => {
-            eprintln!("apply exige --keymap CAMADA:INDICE:VALOR (ex.: base:12:hid:04)");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.main.apply_requires_keymap_layer_index_value")
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -1802,7 +1849,7 @@ fn apply_cmd(args: &[String]) -> ExitCode {
         Some(text) => match text.parse::<u8>() {
             Ok(value) => value,
             Err(_) => {
-                eprintln!("--profile inválido: {text}");
+                eprintln!("{}", rust_i18n::t!("cli.main.profile_invalid", a0 = text));
                 return ExitCode::FAILURE;
             }
         },
@@ -1850,7 +1897,14 @@ fn apply_cmd(args: &[String]) -> ExitCode {
                 } else {
                     "ausente"
                 };
-                println!("backup da placa: {} ({state})", backup_path.display());
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.main.board_backup",
+                        a0 = backup_path.display(),
+                        a1 = state
+                    )
+                );
             }
             let mut backend = match open_region_backend(&board) {
                 Ok(backend) => backend,
@@ -1864,15 +1918,25 @@ fn apply_cmd(args: &[String]) -> ExitCode {
                         outcome.report.render()
                     };
                     println!("{rendered}");
-                    println!("caminho: região ({})", fam.label());
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.common.path_region", a0 = fam.label())
+                    );
                     match &outcome.applied {
                         Some(applied) => println!(
-                            "apply por região aplicado: {} escrita(s), {} região conferida(s)",
-                            applied.writes, applied.regions_verified
+                            "{}",
+                            rust_i18n::t!(
+                                "cli.main.per_region_apply_applied_write_s",
+                                a0 = applied.writes,
+                                a1 = applied.regions_verified
+                            )
                         ),
                         None => println!(
-                            "dry-run: nada foi escrito; use --yes para aplicar em {}",
-                            board.usb()
+                            "{}",
+                            rust_i18n::t!(
+                                "cli.main.dry_run_nothing_written_use_yes",
+                                a0 = board.usb()
+                            )
                         ),
                     }
                     ExitCode::SUCCESS
@@ -1919,7 +1983,14 @@ fn run_apply_cli(
         } else {
             "ausente"
         };
-        println!("backup da placa: {} ({state})", backup_path.display());
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.main.board_backup",
+                a0 = backup_path.display(),
+                a1 = state
+            )
+        );
     }
     let mut keyboard = PageKeyboard::open(
         &board,
@@ -1937,12 +2008,17 @@ fn run_apply_cli(
     println!("{rendered}");
     match &outcome.applied {
         Some(applied) => println!(
-            "apply aplicado: {} escrita(s), {} página(s) conferidas, {} slot(s)",
-            applied.writes, applied.pages_verified, applied.slots
+            "{}",
+            rust_i18n::t!(
+                "cli.main.apply_applied_write_s_page_s",
+                a0 = applied.writes,
+                a1 = applied.pages_verified,
+                a2 = applied.slots
+            )
         ),
         None => println!(
-            "dry-run: nada foi escrito; use --yes para aplicar em {}",
-            board.usb()
+            "{}",
+            rust_i18n::t!("cli.main.dry_run_nothing_written_use_yes", a0 = board.usb())
         ),
     }
     Ok(())
@@ -1950,8 +2026,9 @@ fn run_apply_cli(
 
 fn detect_board_with_family(family: Option<BoardFamily>) -> Result<Board, CliError> {
     let registry = Registry::embedded();
-    let interfaces = epomaker_hid::discovery::enumerate()
-        .map_err(|e| CliError::Usage(format!("não consigo enumerar HID: {e}")))?;
+    let interfaces = epomaker_hid::discovery::enumerate().map_err(|e| {
+        CliError::Usage(rust_i18n::t!("cli.main.cannot_enumerate_hid_2", a0 = e).to_string())
+    })?;
     let mut boards: Vec<Board> = Vec::new();
     for interface in &interfaces {
         if registry
@@ -1974,12 +2051,15 @@ fn detect_board_with_family(family: Option<BoardFamily>) -> Result<Board, CliErr
     match boards.len() {
         1 => Ok(boards.remove(0)),
         0 => Err(CliError::Usage(
-            "nenhuma placa conhecida conectada; passe VID PID explicitamente".to_string(),
+            rust_i18n::t!("cli.main.no_known_board_connected_pass_vid").to_string(),
         )),
-        _ => Err(CliError::Usage(format!(
-            "mais de uma placa conectada ({}); passe VID PID explicitamente",
-            boards.iter().map(Board::usb).collect::<Vec<_>>().join(", ")
-        ))),
+        _ => Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.main.more_than_one_board_connected_pass",
+                a0 = boards.iter().map(Board::usb).collect::<Vec<_>>().join(", ")
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -1988,9 +2068,9 @@ fn family_flag(args: &[String]) -> Result<Option<BoardFamily>, CliError> {
     match flag(args, "--family") {
         None => Ok(None),
         Some(text) => BoardFamily::parse(text).map(Some).ok_or_else(|| {
-            CliError::Usage(format!(
-                "--family desconhecida: `{text}`; use yc500, gen2, via ou ruilianwei"
-            ))
+            CliError::Usage(
+                rust_i18n::t!("cli.cli.family_unknown_use_yc500_gen2_via", a0 = text).to_string(),
+            )
         }),
     }
 }
@@ -2009,10 +2089,14 @@ fn open_region_backend(board: &Board) -> Result<Box<dyn epomaker_ops::RegionBack
         if let Some(want) = std::env::var_os("EPOMAKER_SIM_FAMILY") {
             let want = want.to_string_lossy();
             if BoardFamily::parse(&want) != Some(family) {
-                return Err(CliError::Usage(format!(
-                    "EPOMAKER_SIM_FAMILY={want} não confere com a família da placa ({})",
-                    family.name()
-                )));
+                return Err(CliError::Usage(
+                    rust_i18n::t!(
+                        "cli.main.epomaker_sim_family_does_not_match",
+                        a0 = want,
+                        a1 = family.name()
+                    )
+                    .to_string(),
+                ));
             }
         }
         return Ok(Box::new(epomaker_ops::RegionSim::new(family)));
@@ -2020,23 +2104,28 @@ fn open_region_backend(board: &Board) -> Result<Box<dyn epomaker_ops::RegionBack
     if let Some(royuan) = family.royuan() {
         let backend = royuan_region::RoyuanRegion::open(board.vendor_id, board.product_id, royuan)
             .map_err(|error| {
-                CliError::Usage(format!(
-                    "não consigo abrir o HID de {}: {error}; rode com EPOMAKER_SIM=1 para \
-                         exercitar o caminho no backend simulado",
-                    board.usb()
-                ))
+                CliError::Usage(
+                    rust_i18n::t!(
+                        "cli.magnetic.cannot_open_the_hid_of_run",
+                        a0 = board.usb(),
+                        a1 = error
+                    )
+                    .to_string(),
+                )
             })?;
         return Ok(Box::new(backend));
     }
-    Err(CliError::Usage(format!(
-        "transporte HID da família {} ainda não está implementado nesta crate; \
-         rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado",
-        family.label()
-    )))
+    Err(CliError::Usage(
+        rust_i18n::t!(
+            "cli.main.the_hid_transport_of_family_is",
+            a0 = family.label()
+        )
+        .to_string(),
+    ))
 }
 
 fn fail(error: CliError) -> ExitCode {
-    eprintln!("erro: {error}");
+    eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
     ExitCode::FAILURE
 }
 
@@ -2111,4 +2200,35 @@ fn hex(bytes: &[u8]) -> String {
         .map(|b| format!("{b:02x}"))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// The unknown-command line, through the binary crate's own `rust-i18n`
+/// backend (see `rust_i18n::i18n!` at the top of this file).
+fn unknown_command_text(other: &str) -> String {
+    rust_i18n::t!("cli.error.unknown_command", a0 = other).into_owned()
+}
+
+#[cfg(test)]
+mod i18n_bin_tests {
+    /// Cross-crate proof (spec 26, item 3): a module of the *binary* crate
+    /// resolves the same key in `en` and `pt-BR`. `t!()` expands to
+    /// `crate::_rust_i18n_try_translate`, so this only compiles — and only
+    /// resolves — because the binary root invokes `i18n!()` on the same
+    /// `crates/epomaker-cli/locales` folder as the library.
+    #[test]
+    fn bin_module_resolves_key_in_en_and_pt_br() {
+        let en = rust_i18n::t!(
+            "cli.error.unknown_command",
+            a0 = "frobnicate",
+            locale = "en"
+        );
+        let pt = rust_i18n::t!(
+            "cli.error.unknown_command",
+            a0 = "frobnicate",
+            locale = "pt-BR"
+        );
+        assert!(en.contains("unknown command: frobnicate"), "{en}");
+        assert!(pt.contains("comando desconhecido: frobnicate"), "{pt}");
+        assert_ne!(en, pt);
+    }
 }

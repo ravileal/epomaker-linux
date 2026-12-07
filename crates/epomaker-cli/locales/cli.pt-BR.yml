@@ -1,0 +1,2043 @@
+_version: 1
+cli.help.advanced: |2
+  epomaker advanced — combo, DKS, travel e DPI em dry-run (sem HID)
+
+  USO:
+      epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]
+                                     [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]
+                            [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]
+                            [--states1 a,b,c,d] ... [--entry N] [--json]
+      epomaker advanced travel MM [--model-min MM] [--model-max MM]
+                                  [--model-step MM] [--json]
+      epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]
+                              [--range MIN-MAX:STEP]... [--json]
+
+  combo  2–3 usages HID (0x04-0xE7). 1 tecla, 3 iguais e membro não-HID são
+         recusados. Imprime o slot `[00 k1 k2 k3]` e o frame de escrita de um slot.
+  dks    quatro níveis por curso: make1/make2/break1/break2 em mm + 4 ações e 4
+         máscaras. Faixas sobrepostas ou que não cobrem o curso são recusadas.
+         Imprime os 16 bytes de `SET_MAGNETIC_AXIS_DKS_DATA`.
+  travel valor em mm; faixa 0.10..=3.30, passo 0.005, teto global 3.3; um modelo
+         pode trazer o próprio passo via --model-step.
+  dpi    faixa do registro (até 52000) e passo por sensor (PAW3955/PAW3311/...),
+         com --range para o override dpiStepRanges.
+
+  Números aceitam 0x. Nada é enviado a dispositivo nenhum.
+cli.help.effects: |2
+  epomaker effects — as tabelas de efeito do fornecedor, por família
+
+  USO:
+      epomaker effects [gen2|yc500|all]
+
+  Sem argumento lista as duas famílias. Para cada efeito mostra o id de fio, a
+  chave do fornecedor, o rótulo EN e o ZH. A luz lateral é listada em separado
+  porque tem tabela própria. Cor aleatória não aparece como comando: é o nibble
+  de dazzle/rainbow do próprio SET_LEDPARAM, não um opcode.
+cli.help.extras: |2
+  epomaker extras — comandos ROYUAN da Onda B (gen2 e yc500)
+
+  USO:
+      epomaker extras VID PID [--family F] <subcomando> [flags]
+
+  Leituras (mandam GET, sem --yes):
+      info
+          GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; no yc500 também
+          GET_KEY_MAGNETISM_MODE 0x9D (gen2 não tem 0x1D/0x9D).
+      report-rate [--get]
+          GET_REPORT 0x83 (gen2) / 0x84 (yc500), índice no byte 2.
+      kboption [--get]
+          GET_KBOPTION 0x86 do yc500 (bitfield, 3 bytes). No gen2 use `settings`.
+      screen-read --kind 16|24 --frame N --total N --delay N --width W --height H
+                  [--channel N] [--yes]
+          Monta e envia GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 e mostra o
+          ack e o buffer cru. O layout do payload da resposta NÃO está no bundle:
+          só o ack (byte 1 == 1) é decodificado.
+
+  Escritas (plano em hex; --yes para enviar; --plan vence --yes):
+      magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]
+                [--mode comfort|sensitive|gaming|custom]
+          SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,
+          SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (todas as duas famílias) e
+          SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E calibram de verdade:
+          o firmware varre o curso por 2 s.
+      kboption --set BITFIELD,FN,PS [--channel N]
+          SET_KBOPTION 0x06 do yc500, bitfield de 8 flags em hex.
+      report-rate --set HZ [--channel N]
+          SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz não existe no yc500.
+      gif --frame N --frames N --delay MS [--colours PATH]
+          SET_USERGIF 0x12 + start (gen2) ou 0x18 + 0x19 (yc500). --colours é um
+          arquivo binário de triplas RGB; o teto é 384 bytes (128 teclas).
+      weather --forecast T,STATUS [--forecast ...] [--night]
+          SET_OLEDWEATHER 0x2A, yc500, até três previsões.
+      sku --set N --company NOME
+          SET_SKU 0x50, gen2, e só com --company TITANHUB (o gate do vendor).
+      sync-color --colours PATH
+          sendSyncColor 0x0F, gen2, páginas de 56 bytes.
+      macro-legacy --slot N --blob HEX
+          SET_MACRO 0x0B da classe base do yc500 (a concreta usa 0x16).
+
+  Nenhum comando novo envia reset, erase, bootloader ou flash: esses opcodes estão
+  na blocklist e o comando imprime o motivo em vez de montar um frame.
+cli.help.fields: |2
+  epomaker fields — os 34 campos do registro do fornecedor, por modelo
+
+  USAGE:
+      epomaker fields [MODELO] [--json] [--check]
+      epomaker fields [MODELO] --set CAMPO=VALOR [--key N]
+
+  MODELO    um pedaço do nome (`HE65`), o productNum (`3417`) ou `VID PID`.
+            Sem argumento, o padrão é `HE65 V2`.
+  --json    uma linha JSON por campo, com valor, origem e status.
+  --check   valida as faixas declaradas (min<=max, passo>0, valor dentro) e as
+            do envelope do fornecedor; sai 1 se alguma estiver errada.
+  --set     valida o valor contra a faixa do campo e imprime o plano dry-run do
+            subcomando que escreve (nada é enviado). Exige --key N nos campos
+            por tecla (travel, lift, dead-zone, rt-*).
+
+  Um campo que o registro do fornecedor publica como `null` aparece como
+  `null (ausente no fornecedor)`. É dado que o fornecedor não publica para aquele
+  modelo: não vira zero, e não fecha por código nosso.
+cli.help.fn_read: |2
+  epomaker fn-read — lê a camada Fn (0x90) e imprime os slots decodificados
+
+  USAGE:
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan] [--gap-ms N]
+
+  O pedido gen2 é selado: [0x90, os, perfil, 0xFF, página, 0, 0, checksum] — nos
+  valores default da HE65 V2 sai `90 00 00 ff 00 00 00 70` (win, perfil 0,
+  sentinela, página 0). O byte do sistema NÃO é o code() do enum: o vendor usa
+  win 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).
+
+  Sem --page: as oito páginas de 64 bytes, uma leitura de cada vez com --gap-ms
+  (padrão 40) entre elas, concatenadas em 512 bytes (128 slots de 4 bytes); só os
+  slots ligados aparecem, mais um resumo. Com --page N (0..=7): só aquela página,
+  com os 16 slots, transparentes inclusive.
+
+  Uma página que volta byte a byte igual ao pedido é eco: se as oito ecoarem, a
+  placa não tem camada Fn atrás de 0x90 e o comando aborta (saída 3); se só
+  algumas, o aviso nomeia quais e o resto é decodificado.
+
+  --plan imprime as oito páginas de pedido em hex e não abre o dispositivo.
+  --family F (gen2|yc500): o yc500 pede [0x90, perfil, página] — sem byte de
+  sistema e sem a sentinela 0xFF.
+
+  Nada é escrito: o comando só envia GETs.
+cli.help.keycode: |2
+  epomaker keycode — keycodes de firmware + teclas avançadas do vendor (dry-run, sem HID)
+
+  USAGE:
+      epomaker keycode list [--category C] [--advanced] [--json]
+      epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+                                 [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker keycode advanced [--json]
+
+  Categorias: hid, system, consumer, mouse, firmware.
+
+      list       imprime cada keycode com categoria, tag, bytes e valor numérico.
+                 --category filtra uma categoria; --advanced lista as variantes
+                 de tecla avançada em vez da tabela; --functions lista os nomes da
+                 tabela de função do vendor (tipo 22) que NÃO são keycode.
+      show       resolve NAME (nome canônico ou alias, sem diferenciar caixa/espaço)
+                 ou uma SPEC de tecla avançada, e imprime os 4 bytes do slot e o
+                 frame de escrita de um slot. O frame é só impresso: este comando
+                 nunca abre o dispositivo.
+      advanced   lista as variantes avançadas com bytes, campos e página do vendor.
+
+  Nomes da tabela de FUNÇÃO que não são keycode (tipo 22, `index.beauty.js:10404`):
+      枪械切换加            [16 01 00 00]   remap gun+
+      枪械切换减            [16 02 00 00]   remap gun-
+      枪械切换(循环)        [16 03 00 00]   remap gun-loop
+  `show` aceita esses nomes e imprime o slot com a origem, mas não monta frame de
+  teclado: o vínculo é botão→função do mouse (`epomaker mouse remap … --set N=gun+`).
+
+  SPECs de tecla avançada (números aceitam 0x):
+      dks:LAYER:TARGET:MS   DKS, tap-hold duplo   layer 0-3, MS 10-1000
+      mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000
+      tgl:LAYER             TGL, alterna a camada layer 0-3
+      fn-lock               Fn Lock               [0a 0d 00 00]
+      restore-key           Restore Key / Reset   [0a 02 00 00]
+      system-key:CODE       System Key            0x81-0x83
+      extended:USAGE        tecla estendida (HID) 0x04-0xE7
+
+  O frame do gen2 é `0x0A` (SET_KEYMATRIX de um slot); o do yc500 é `0x13`.
+  Um nome desconhecido ou um valor fora da faixa termina com código 1.
+
+  A categoria `mouse` inclui o grupo `0x14` (DPI Loop, DPI +, DPI -). Esses bytes
+  são corpo de SET_BUTTON no mouse, não slot de keymap: `show` imprime a linha
+  `wire:` avisando, e o dono do frame é `ch585_codec::buttons::ButtonFunction`.
+cli.help.lighting: |2
+  epomaker lighting — lê e escreve o SET_LEDPARAM (modo, velocidade, brilho, cor)
+
+  USAGE:
+      epomaker lighting VID PID [--get] \
+          [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \
+          [--plan|--yes] [--family F]
+
+  Sem --set: GET_LEDPARAM (0x87), um frame, e imprime modo, velocidade, brilho e
+  cor — na HE65 V2 medido isso devolve 04 02 04 08 ff ff ff.
+
+  Com --set: SET_LEDPARAM (0x07), um frame só. Campos:
+      mode=N       0..=25 no gen2; 0..=24 ou 66 no yc500 (0 desligado, 4 onda,
+                   8 sombra de tecla, 20 Music Follow 3, 66 cor de utilizador …)
+                   um id fora da tabela da família é recusado antes do frame
+      speed=N      0..=4 na escala de host; a wire inverte (gen2 4-N, yc500 5-N)
+      brightness=N 0..=255
+      r=H g=H b=H  hex; ffffff viaja como fafafa e volta branco
+      flags=N      opcional, 0..=15: 7 fixa a cor, 8 arco-íris (default 7)
+      option=N     opcional, 0..=15 (nibble de modo: direção, slot USERPIC)
+  Antes da escrita dorme 10 ms; depois, 100 ms e uma leitura de volta comparada.
+  Sem --yes nada é enviado; --plan vence --yes. Nenhuma keymap é lida.
+
+  Um opcode que volta como eco é reportado como 'não suportada nesta placa' com a
+  razão medida (HE65 V2: 0x89 e 0x8C) e não é reenviado.
+
+  --family F (yc500|gen2) resolve um par USB ambíguo como 3151:5030.
+  Escrita marcada NÃO VERIFICADO EM HARDWARE: o frame vem do codec, não de uma
+  captura nesta placa.
+cli.help.macro: |2
+  epomaker macro — macros do teclado pelo modelo de texto do codec
+
+  USAGE:
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA'] [--delete N]
+                             [--plan|--yes] [--profile N] [--os win|mac|ios|android]
+                             [--gap-ms N] [--family F]
+
+  Leituras:
+      --list        página 0 de cada um dos 50 slots; os slots com conteúdo têm as
+                    outras páginas lidas também, e o resumo é uma linha por macro
+      --show N      as quatro páginas do slot N e a macro decodificada, em texto
+
+  Escrita:
+      --set N --text 'macro(N) name="Combo" repeat=1: press(A) delay(50) release(A)'
+                    grava o slot N. A linha é o formato do codec (o mesmo que
+                    `--show` imprime), o índice precisa ser N, o slot tem 256
+                    bytes e o bloco 50 slots. Um frame por página usada (até 5),
+                    cabeçalho gen2 [0x0B, slot, página, 56, última, 0, 0]; dorme
+                    10 ms antes da primeira e 100 ms depois de cada; sem esperar
+                    resposta. Relê e compara byte a byte.
+      --delete N    apaga a macro do modelo local. NÃO HÁ FRAME DE APAGAR: o
+                    vendor só apaga localmente e o comando diz isso; nada é
+                    enviado e o slot continua na placa até uma escrita posterior.
+
+  Sem --yes a escrita imprime o plano em hex e não abre o dispositivo; --plan
+  vence --yes. --profile N (0..=7) é o perfil cujo bloco de macros é lido;
+  --os escolhe o byte de sistema das leituras de Fn (aqui só afeta o pedido).
+  --gap-ms (padrão 40) separa as leituras de uma mesma macro.
+
+  --family F (gen2|yc500) escolhe o cabeçalho de página: gen2 usa
+  [0x0B, slot, página, 56, última, 0, 0] e yc500 [0x0B, slot, 0, 1, página, 0, 0].
+
+  Escrita marcada NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
+  (base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), não de uma
+  captura nesta placa.
+cli.help.magnetic: |2
+  epomaker magnetic — bloco do eixo magnético (0xE5/0x65) por tecla
+
+  USO:
+      epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]
+                             [--family gen2]
+          Lê o bloco (0xE5) e mostra, por tecla, o ponto de acionamento em mm e os
+          demais campos que o modelo tiver. Reporta a precisão usada e a contagem
+          de teclas.
+
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                             [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                             [--backup PATH] [--precision P] [--family gen2]
+          Mostra o plano SEM escrever: antes/depois em mm, o valor cru
+          (counts = mm × precisão), os frames 0x65 em hex das páginas que mudam e
+          o total de páginas. A base é SEMPRE uma leitura: a do 0xE5 feita agora
+          (read-only) ou, se você passar --backup PATH de propósito, o blob daquele
+          arquivo — o plano diz qual usou. Leitura falha ou vazia é recusa (sem
+          plano, sem frame); não existe mais base vazia.
+
+      epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
+                            [--precision P] [--family gen2] --yes
+          Lê o bloco (0xE5), grava o backup (região magnetic) e só então envia as
+          páginas que mudam — só os bytes da tecla alvo diferem do lido: 10 ms
+          antes de cada transferência, 5 ms entre páginas, 100 ms depois da
+          última. Relê o bloco e confere o alvo; se qualquer OUTRA tecla mudou, o
+          veredito é FALHA com a lista e sai diferente de zero. Sem --yes imprime
+          o plano da leitura (nada é escrito) e sai 2. Aqui --backup é o destino
+          do backup; a base é sempre a leitura, nunca o arquivo.
+
+      epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
+          Restaura a região magnetic do arquivo pela máquina de restore por
+          região. Sem --yes imprime o plano.
+
+  Os valores aceitam o sufixo mm (1.20mm). Faixa: 0.10..=4.00 mm para travel,
+  lift, rt-press, rt-lift e dynamic; dead zone não é lida pelo 0xE5 e é recusada.
+cli.help.main: |2
+  epomaker — ferramenta de teclado EPOMAKER / ROYUAN
+
+  USAGE:
+      epomaker catalog [family]     lista o registro de dispositivos embutido
+      epomaker families             conta dispositivos por pilha de protocolo do OEM
+      epomaker fields [MODEL] [--json] [--check]
+                                    os 34 campos do registro do fornecedor para um
+                                    modelo: valor, origem e o comando dry-run que
+                                    o escreve; null imprime como null, nunca zero
+      epomaker discover             enumera o HID e resolve cada modelo conhecido
+      epomaker protocol             mostra as tabelas de comandos nomeados
+      epomaker scan                 enumera dispositivos HID e os resolve
+      epomaker identify [VID PID]   identifica uma placa (fluxo relay se sem fio)
+      epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
+                                    envia um frame e mostra a resposta na íntegra,
+                                    sinalizando um frame que é só nosso próprio eco
+      epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
+                          [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
+                          [--family F|--catalogue] [--plan-only] [--candidate N]
+                          [--frame HEX] [--list-candidates] [--resume-after-timeout]
+                          [--resume-wait-ms N]
+                                    varredura de frames só de leitura. A lista de
+                                    opcodes vem do read_plan do royuan-codec quando
+                                    a placa é gen2, do modelo de regiões caso
+                                    contrário, e da lista fixa do catálogo quando
+                                    --family está ausente e o par USB é desconhecido;
+                                    --opcodes sobrescreve os três e --catalogue
+                                    força a lista fixa. --plan-only imprime o plano
+                                    e sai sem tocar no HID, --list-candidates numera
+                                    cada frame do codec, --candidate N sonda um deles
+                                    e --frame HEX sonda bytes de leitura arbitrários.
+                                    --resume-after-timeout espera o 0x8F de novo após
+                                    um timeout em vez de parar o plano.
+      epomaker watch [--socket PATH] [--json] [--count N]
+                                    assina o watch.subscribe do epomakerd e imprime
+                                    o snapshot e cada evento até o Ctrl-C (ou N eventos)
+      epomaker status [VID PID]     lê o frame de status do receptor 2.4G
+      epomaker keycode list [--category C] [--json]
+      epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
+                                 [--os win|mac|android|ios] [--json]
+                                    tabela de keycodes de firmware do vendor e o
+                                    frame de um slot em dry-run (sem HID); recusa
+                                    nome desconhecido e valor fora de faixa
+
+      epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
+                                    captura cada região, grava um backup
+      epomaker diff PATH_A PATH_B   mudanças semânticas entre dois backups
+      epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
+                                    imprime o plano de restore; --yes o aplica
+      epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
+                     [--plan|--yes] [VID PID] [--family F]
+                                    remapeia uma tecla; dry-run sem --yes
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+                                    lê o perfil ativo (GET_PROFILE) ou o troca
+                                    com um frame (SET_PROFILE)
+      epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+                                    copia a keymap base de um perfil para outro
+                                    (8 leituras, 10 escritas, confere byte a byte)
+      epomaker via-export VID PID --out FILE.json [--family via]
+                                    lê a keymap dinâmica de uma placa QMK/VIA e
+                                    grava um JSON carregável no VIA, com a definição
+      epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
+                      [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
+                                    lê e escreve debounce, temporizadores de sono,
+                                    auto-OS e o bloco KBOPTION, um ajuste por vez
+      epomaker lighting VID PID [--get]
+                      [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
+                      [--plan|--yes] [--family F]
+                                    lê e escreve o SET_LEDPARAM (modo, velocidade,
+                                    brilho, cor) com um frame
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+                                    a camada de cor por tecla: LOAD_CUSTOM_LAYER
+                                    (0x8C) lê exatamente sete páginas (126 × 3
+                                    bytes) e nomeia cada slot que a tabela da HE65
+                                    V2 conhece; --set planeja os frames
+                                    SAVE_CUSTOM_LAYER (0x0C) com opcode, páginas,
+                                    checksum e um diff byte a byte contra a camada
+                                    recém-lida, e só escreve com --yes; --verify
+                                    relê as sete páginas e restaura o snapshot em
+                                    memória na divergência (ok/restaurado/falhou);
+                                    --restore regrava a partir de um arquivo --out;
+                                    --one-key-probe faz leitura/escrita/releitura/
+                                    restauração numa execução só. Toda escrita é
+                                    precedida por uma leitura completa; nenhuma
+                                    escrita sem --yes.
+      epomaker effects [gen2|yc500|all]
+                                    as tabelas de modo e luz lateral do vendor:
+                                    id de fio, chave do vendor, rótulo EN e ZH
+                                    por família
+      epomaker sled VID PID [--get]
+                      [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
+                            [,dazzle=0|1][,color=RRGGBB]]
+                      [--plan|--yes] [--family F]
+                                    lê e escreve o SET_SLEDPARAM (luz lateral) com
+                                    a tabela de efeitos da própria família; um frame
+      epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
+                          sync-color|screen-read|macro-legacy> [--plan|--yes]
+                                    Onda B: o bloco magnético (0x1B/0x1C/0x1E/0x1D),
+                                    as versões de painel (0xAD/0xAE), o bitfield do
+                                    yc500 (0x06/0x86), a taxa (0x03/0x83, 0x04/0x84),
+                                    o GIF por tecla, a previsão do OLED, o SKU, a cor
+                                    sincronizada e a leitura de quadro. Plano e hex
+                                    sem --yes; a blocklist é checada antes de tudo.
+      epomaker wireless channels [--json]
+                                    os cinco canais Bluetooth e os destinos 2.4G,
+                                    wired, ciclo e pareamento, com os bytes 0x0E
+      epomaker wireless status VID PID [--json]
+                                    lê 0x8F (só GET) e mostra o byte de conexão
+                                    cru: o fornecedor o lê e não o interpreta
+      epomaker wireless plan --channel 1..5 | --pair 24g|bt
+                             | --target 24g|wired|cycle|bt1..bt5
+                             [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|ios|android] [--family gen2|yc500]
+                                    não há frame de troca de canal: imprime o
+                                    slot 0x0E e o frame de slot write (dry-run)
+      epomaker magnetic read [VID PID] [--key N] [--json]
+                            [--precision 0.01|0.005|0.001]
+                                    lê o bloco magnético 0xE5 por tecla: curso e
+                                    cada campo em milímetros que o modelo carrega,
+                                    em mm, com a precisão e a contagem de teclas
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                            [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                            [--backup PATH] [--precision P]
+                                    imprime o plano sem escrever: antes e depois
+                                    em mm, a contagem crua do fio, os frames 0x65 em
+                                    hex das páginas que mudam e o total de páginas.
+                                    A base é sempre uma leitura — o bloco 0xE5 vivo,
+                                    ou o blob de um arquivo --backup explícito — e o
+                                    plano imprime qual foi usada. Uma leitura falha
+                                    ou vazia é recusada: sem plano, sem frame
+      epomaker magnetic set [VID PID] --key N --travel MM ... --yes
+                                    captura o bloco, salva um backup da região
+                                    Magnetic antes do primeiro frame, então escreve
+                                    só as páginas que mudam (10 ms antes, 5 ms entre
+                                    páginas, 100 ms depois), relê e compara por
+                                    tecla. Sem --yes: só o plano, sai 2
+      epomaker magnetic restore --backup PATH [VID PID] [--yes]
+                                    restaura a região magnética pelo caminho de
+                                    restore por região (Restored/FillerNormalized/
+                                    Unverifiable/Skipped)
+      epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
+                                    dry-runs de combo/DKS/travel/DPI: monta os bytes
+                                    e os imprime, nunca abre o HID
+      epomaker pan1080 VID PID [--device-id N]
+                                    resolve um mouse Pan1080 no catálogo e imprime
+                                    o plano de leitura do pan1080-codec; não abre
+                                    nada nem envia nada (sem caminho de escrita)
+      epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NOME] [--gap-ms N]
+                                    lê e escreve estágios de DPI, taxa de polling,
+                                    resposta de tecla, motion sync, ajuste de ângulo,
+                                    always fire, lift-off, debounce, wheel release,
+                                    correção de linha, ripple, kill mode, LED do
+                                    receptor e o perfil onboard — um frame por mudança
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA']
+                             [--delete N] [--plan|--yes] [--profile N] [--family F]
+                                    lista, mostra, escreve e apaga macros pelo
+                                    modelo de texto do codec; --delete é só local
+                                    (o vendor não tem frame de apagar)
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan]
+                                    lê a camada Fn com o frame selado 0x90 e imprime
+                                    os slots decodificados
+      epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                             [--gain N] [--tilt N] [--contrast N] [--release N]
+                             [--min-db N] [--max-db N] [--attack-frames N]
+                             [--plan|--yes] [--json]
+      epomaker music --list-devices [--json]
+                                    captura o monitor do sink e envia frames de
+                                    ritmo (52 59 0D, 64 B) até --duration;
+                                    --list-devices lista as fontes Pulse/PipeWire;
+                                    sem --yes mostra o primeiro frame e não escreve
+                                    nada
+      epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                                   [--plan|--yes]
+                                    captura a tela, reduz à cor média e envia o
+                                    frame 14 01; reporta o backend portal/X11 e a
+                                    taxa efetiva
+      epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                                  [--plan|--yes] [--json]
+                                    amostra CPU/RAM/disco/rede/temperatura no frame
+                                    de painel 0x22; --once mede e sai
+      epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                            [--plan|--yes]
+      epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
+      epomaker screen VID PID --clock|--clear|--language zh|en|ja
+                            |--brightness N|--effect N [--plan|--yes]
+                                    envia uma imagem ou animação para o canal de
+                                    painel 0x25/0x29, ou envia um comando de painel;
+                                    --plan imprime a primeira e a última páginas em hex
+      epomaker regions              matriz de regiões por família (suportado/por quê não)
+
+  --plan sempre vence o --yes: nomeia cada região e cada opcode e não escreve
+  nada. --family F sobrescreve a família quando o catálogo é ambíguo:
+    yc500 | gen2 | via | ruilianwei. Sem ele, uma placa que resolve para mais de
+  uma família é recusada antes de qualquer leitura ou escrita.
+
+  probe-sweep nunca envia uma escrita: só a allowlist de leitura é aceita, e o
+  plano é montado do read_plan do royuan-codec (gen2) ou do modelo de regiões,
+  filtrado por essa mesma allowlist antes de qualquer envio (saída 2 caso
+  contrário). Ele espera até --wait-ms o 0x8F responder antes da primeira sonda,
+  dorme --gap-ms entre frames, e --out grava o mapa JSON mesmo quando a varredura
+  aborta. Um timeout para o plano, diz que a placa está surda e manda recolocar o
+  cabo, e registra o estado no JSON (deaf, deafAt, deafMessage) — saída 3.
+  --resume-after-timeout espera --resume-wait-ms (padrão: --wait-ms) e só continua
+  se o 0x8F responder de novo. --stop-on-deaf também aborta na assinatura de eco
+  (nosso próprio frame de volta, o que a HE65 V2 faz após uma rajada de GET); ele
+  e --resume-after-timeout são mutuamente exclusivos. Um frame pode ser escolhido
+  em vez do plano: --candidate N (liste todos com --list-candidates) ou --frame
+  e5 07 00, um frame de leitura cru julgado pelo opcode atrás de um prefixo de
+  transporte 0xAA opcional.
+
+  Escritas NUNCA acontecem sem --yes. Todo caminho de escrita exige um arquivo de
+  backup em disco para a placa conectada e imprime os opcodes exatos que vai enviar.
+  Formas de --keymap VALUE: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
+  backup, diff, restore e apply usam o modelo de regiões para as quatro famílias,
+  inclusive ROYUAN: o conjunto capturado tem seis regiões e per_key_lighting é uma
+  delas. O caminho de páginas ROYUAN antigo continua disponível atrás de
+  --legacy-pages (ou EPOMAKER_LEGACY_PAGES=1) e nunca captura cor por tecla; o
+  comando imprime qual caminho usou.
+  VID/PID aceitam hex (3151) ou a forma com prefixo 0x.
+cli.help.mouse: |2
+  epomaker mouse — lê e escreve cada ajuste do mouse CH585 separadamente
+
+  USAGE:
+      epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NOME] [--gap-ms N]
+
+  Leituras (--get, ou nada): um GET por ajuste, um frame cada, com --gap-ms entre
+  eles, e o valor lido:
+      dpi        GET_SENSOR_DPI  0x90 [perfil]   (8 estágios)
+      polling    GET_POLLING_RATE 0x88
+      keyresp    GET_KEY_RESPONSE 0x8C
+      motion     GET_MOTION_SYNC  0x94
+      angle      GET_ANGLE_TUNE   0x98
+      alwaysfire GET_DOWNCOUNT    0x8B
+      lift       GET_LIFT_CUTOFF  0x91
+      debounce   GET_DEBOUNCE     0x84
+      wheel      GET_WHEEL_RELEASE_TIME 0x85
+      line       GET_LINE_CORRECTION 0x92
+      ripple     GET_RIPPLE_CONTROL  0x93
+      killmode   GET_FPS_20000    0x95
+      led        GET_RECEIVER_LED 0x99
+      profile    GET_PROFILE      0x82
+
+  Escritas (--set, cada uma um frame):
+      --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — a lista vira os estágios
+                                  (1..=8); o slot atual continua se ainda existir
+      --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)
+      --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)
+      --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)
+      --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)
+      --set always-fire=120       SET_DOWNCOUNT 0x0B (segundos, 1..=255)
+      --set lift-off=1            SET_LIFT_CUTOFF 0x11 (índice 0..=2 do sensor)
+      --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)
+      --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)
+      --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)
+      --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)
+      --set kill-mode=on          SET_FPS_20000 0x15 (on|off; é o mesmo frame)
+      --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (modo,velocidade,
+                                  brilho,RGB; liga o LED)
+      --set receiver-led=off      SET_RECEIVER_LED 0x19 com o byte 8 = 1
+      --set profile=1             SET_PROFILE 0x02 (perfil onboard 0..=7)
+
+  Cada escrita: lê o valor antes (1 frame, o GET do mesmo bloco), imprime o frame
+  em hex, dorme 10 ms, envia, dorme 100 ms, relê o mesmo bloco e compara. Sem
+  --yes nada é enviado; --plan vence --yes.
+
+  --dpi-min N (padrão 50), --dpi-max N (padrão 12000) e --dpi-step N (padrão 50)
+  são a faixa usada por este comando: os três vêm da linha de comando, nunca do
+  modelo (o comando não consulta o catálogo), e o teto é o que o fio conhece —
+  16 bits. Cada estágio de `--set dpi=` é validado contra essa faixa e o passo
+  antes de qualquer frame; `--dpi-min` acima de `--dpi-max`, passo 0 ou valor que
+  não cabe no u16 são erro tipado de uso, com o comando encerrando sem tocar o HID.
+  --sensor NOME (paw3395 padrão, paw3399, paw3950, paw3311, s205) escolhe a tabela
+  de lift-off e recusa o que o sensor não declara.
+
+  --set polling aceita toda a tabela (125..8000 Hz); um modelo sem 8K devolve
+  outra taxa na releitura e o comando aborta — a conferência é quem decide.
+  --family F só valida o par USB ambíguo (ch585|gen2|yc500); o comando não muda
+  de frame por causa dela.
+
+  Escritas marcadas NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
+  (re/vendor/bundle.pretty.js:73819-73822, 75700-76230), não de uma captura.
+cli.help.mouse_remap: |2
+  epomaker mouse remap — remapeia os 16 botões do mouse (tela 改键设置)
+
+  USAGE:
+      epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] [--profile N] [--plan|--yes]
+
+  Sem --set o comando lê e imprime o mapa atual, um GET_ALL_BUTTONS 0x81 (1 frame).
+  Com --set o padrão é o plano: nenhum frame é enviado sem --yes. --plan vence
+  --yes. Cada botão mudado é um SET_BUTTON 0x00, com a cadência do vendor (10 ms
+  antes, 1 frame, 100 ms depois); no fim o bloco inteiro é relido e cada botão é
+  comparado — divergência aborta sem reenviar.
+
+  FUNÇÕES (as da tela 改键设置; bundle.pretty.js:80451-80575):
+      left|esquerdo        botão esquerdo               01 00 F0 00
+      right|direito        botão direito                01 00 F1 00
+      middle|meio          botão do meio (clique)       01 00 F2 00
+      back|voltar          voltar                       01 00 F3 00
+      forward|avançar      avançar                      01 00 F4 00
+      scroll-up            roda para cima               01 00 F5 01
+      scroll-down          roda para baixo              01 00 F5 FF
+      dpi                  ciclo de DPI                 14 00 00 00
+      dpi+ | dpi-          DPI mais / DPI menos         14 00 01|02 00
+      profile              ciclo de perfil              08 00 03 00
+      profile+ | profile-  perfil mais / menos          08 00 01|02 00
+      disabled             desabilita o botão           00 00 00 00
+      key:COD             uma tecla (HID, 1..255)       00 00 COD 00
+      shortcut:C1,C2      atalho de até 3 códigos       00 C1 C2 C3
+      macro:ID[:MODO]     macro (MODO = repeat|always|release)
+      media:COD           tecla de mídia (16 bits)
+      system:COD          código de sistema cru (16 bits)
+      fire:ALVO[:MS[:N]]  tecla de tiro (alvo 0x04..0xF2)
+      recoil:ARMA[:MODO]  recuo na arma 0..=15         16 04|06|07 ARMA 00
+                          (MODO = sensitive|hold|toggle; padrão sensitive)
+      gun+ | gun-         troca de arma por tecla      16 01 | 16 02 00 00
+      gun-loop            troca de arma em ciclo       16 03 00 00
+
+  As quatro linhas do grupo 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) não são
+  keycodes: o fornecedor as grava como função de botão, byte 1 = método e byte 2 =
+  arma (`re/analysis/js/index.beauty.js:10401-10406` e `:98927`). Elas só aparecem
+  na tela 改键设置 de modelo com `other.hasRecoilControl`; numa placa sem recuo o
+  frame é montado, mas o firmware não tem a que responder.
+
+  Exemplos:
+      epomaker mouse remap 3151 5030
+      epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
+      epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
+cli.help.music: |2
+  epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                         [--gain N] [--tilt N] [--contrast N] [--release N]
+                         [--min-db N] [--max-db N] [--attack-frames N]
+                         [--plan|--yes] [--json]
+  epomaker music --list-devices [--json]
+
+  Captura o monitor do sink (Pulse/PipeWire via libpulse-simple, ou parec),
+  analisa 2048 amostras com hop 1024 e envia um frame de ritmo de 64 bytes
+  (52 59 0d 00 ...) por iteração, até --duration ou Ctrl-C.
+
+    --family F        rótulo de família no relatório (yc500|gen2|via|ruilianwei)
+    --duration S      tempo total em segundos (padrão: até Ctrl-C)
+    --device SINK     fonte Pulse; padrão @DEFAULT_MONITOR@ (monitor do sink atual)
+    --list-devices    lista as fontes que o servidor de som expõe e sai
+    --fps N           teto de frames por segundo (padrão: sem teto, ~46.9 fps)
+    --gain N          1..20 (padrão 10)
+    --tilt N          0..2 (padrão 0.5)
+    --contrast N      0.5..4 (padrão 2)
+    --release N       0.5..0.99 (padrão 0.85)
+    --min-db N        -80..-20 (padrão -60)
+    --max-db N        -20..20 (padrão 0)
+    --attack-frames N 1..20, inteiro (padrão 5)
+    --plan            mostra o primeiro frame e a configuração, sem abrir o HID
+    --yes             abre o HID e escreve os frames
+    --json            resumo final em uma linha JSON
+
+  As sete faixas acima e os padrões são os do Configure do serviço de ritmo do
+  fornecedor (rhythm_analysis.RhythmAnalysisService), conferidos no bundle em
+  crates/epomaker-daemon/src/music.rs. Valor fora da faixa é recusado com erro
+  tipado antes de abrir o HID. O frame em si continua usando a curva medida do
+  daemon do fornecedor (epomaker-music); estes parâmetros são a superfície de
+  configuração exposta e validada, não um segundo analisador.
+
+  Sem --yes nada é escrito: um frame é capturado, impresso em hex, e o comando
+  sai. NÃO VERIFICADO EM HARDWARE: o frame 52 59 0D vem do caminho do
+  iot_manager e nunca foi confirmado numa HE65 V2 3151:5030.
+cli.help.oled_panel: |2
+  epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                              [--plan|--yes] [--json]
+
+  Lê CPU, RAM, disco, rede e temperatura do kernel, monta o frame 0x22 do
+  painel OLED de sistema e envia. --once mede uma vez e sai; --interval repete
+  até Ctrl-C.
+
+    --family F     rótulo de família no relatório (yc500|gen2|via|ruilianwei)
+    --mount PATH   ponto de montagem medido por statvfs (padrão: /)
+    --once         uma medição e sai (padrão quando --interval não é dado)
+    --interval S   segundos entre medições; repete até Ctrl-C
+    --plan         mostra o painel e o frame, sem abrir o HID
+    --yes          abre o HID e escreve o frame
+    --json         resumo em uma linha JSON
+
+  Sem --yes nada é escrito. Falha de leitura de todas as fontes aborta com
+  mensagem clara em vez de enviar um painel de zeros. NÃO VERIFICADO EM
+  HARDWARE: o frame 0x22 nunca foi confirmado numa HE65 V2 3151:5030.
+cli.help.perkey: |2
+  epomaker light perkey — camada de cor por tecla (0x8C lê, 0x0C grava, 126×3)
+
+  USAGE:
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+
+  --get lê exatamente as sete páginas de LOAD_CUSTOM_LAYER (0x8C) e imprime as 126
+  triplas; o slot que existe na tabela medida da HE65 V2 sai com o nome da tecla.
+  --out grava um arquivo com os 378 bytes e a origem (vid:pid, família, data);
+  --json imprime a mesma informação em JSON.
+
+  --set monta o frame de SAVE_CUSTOM_LAYER (0x0C) e imprime opcode, páginas,
+  checksum e o diff byte a byte contra a camada lida. Sem --yes nada é enviado.
+  A escrita lê a camada inteira antes (snapshot), envia sete páginas e, com
+  --verify, relê as sete e compara byte a byte; divergência restaura o snapshot em
+  memória, relê e diz o veredito final (ok / restaurado / falhou).
+
+  --restore FILE reescreve a camada com os bytes de um arquivo de --out, valida o
+  tamanho (378) e a família, e sempre confere por releitura das sete páginas.
+
+  --one-key-probe faz o teste de bancada numa execução só: lê, altera apenas
+  aquela tripla, escreve, relê, compara e restaura os bytes originais. Se qualquer
+  etapa falhar, tenta a restauração e reporta — não existe segundo comando manual.
+  Exige --yes.
+
+  SLOT é o índice 0..125 da camada (também aceita 0x..), mas só passa se estiver
+  na tabela medida; KEY é o nome da tecla (Q, ShiftLeft, Space, ArrowUp …),
+  resolvido pelo led_map. RRGGBB são seis dígitos hex.
+
+  Recusas tipadas: arquivo com tamanho errado (ou sem cabeçalho), slot/tecla fora
+  da tabela, cor fora de faixa e leitura que falhou (a camada nunca é inventada).
+  Nenhuma escrita sem --yes; --one-key-probe sem --yes é recusado antes de abrir a
+  placa. Escrita marcada NÃO VERIFICADO EM HARDWARE: os frames vêm do codec.
+
+  Leitura que não responde: o comando diz qual falha foi — eco (o frame 0x8C volta
+  idêntico ao pedido, medido na HE65 V2 real em 2026-12-05) ou divergência de
+  opcode (a resposta veio com outro opcode) — e nunca escreve. Com --get --json a
+  falha sai como {"error": {"kind": "echo" | "opcode_mismatch", ...}, "sent":
+  false}; o próximo passo é repetir a leitura numa sessão nova, sem replug
+  automático. Nesta firmware o canal de cor por tecla não respondeu, então não há
+  plano nem escrita a oferecer.
+cli.help.profile: |2
+  epomaker profile — lê o perfil ativo e troca de perfil com um frame
+
+  USAGE:
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+
+  Sem --set: lê o perfil ativo com GET_PROFILE (0x84 no gen2, 0x85 no yc500) e
+  imprime o número. Um frame, nada mais.
+
+  Com --set N: troca o perfil com SET_PROFILE (0x04 no gen2, 0x05 no yc500). Um
+  frame só: dorme 10 ms, envia, dorme 100 ms, relê 0x84 e compara. Sem --yes o
+  comando imprime o plano em hex e não abre o dispositivo; --plan vence --yes.
+  Nenhuma keymap é lida antes da escrita.
+
+  --family F (yc500|gen2) resolve um par USB ambíguo — 3151:5030 é mapeado para
+  as duas famílias no catálogo, então a HE65 V2 exige --family gen2.
+
+  Escrita marcada NÃO VERIFICADO EM HARDWARE: o frame vem do codec
+  (base_1ce4de03.pretty.js:167-171), não de uma captura nesta placa.
+cli.help.profile_copy: |2
+  epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+
+  Copia a keymap base (128 slots) do perfil N para o perfil M, no gen2:
+
+    1. oito leituras 0x8A do perfil de origem, 30 ms entre páginas (512 B);
+    2. 300 ms de pouso — a rajada de leitura termina antes da escrita;
+    3. dez escritas 0x0A de 56 B no perfil de destino, commit na última;
+    4. oito leituras 0x8A do destino, comparadas byte a byte com a origem.
+
+  Nada do perfil de destino é lido antes da escrita. Sem --yes o comando imprime
+  o plano em hex (cabeçalho do primeiro e do último frame de escrita), a
+  contagem de frames e a etiqueta NÃO VERIFICADO EM HARDWARE; --plan vence --yes
+  e não abre o dispositivo.
+
+  --from/--to: 0..=3 no gen2 (4 perfis). O yc500 é recusado: ele transmite 504
+  dos 512 bytes da camada, então os slots 126 e 127 do destino ficariam
+  indefinidos.
+
+  --family F (yc500|gen2) resolve um par USB ambíguo antes de qualquer frame.
+cli.help.screen: |2
+  epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                          [--plan|--yes]
+  epomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]
+                          [--page-ms N] [--plan|--yes]
+  epomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N
+                          |--effect N [--plan|--yes]
+
+  O canal de imagem/OLED do app (0x25 RGB565, 0x29 RGB888, 0x27 idioma,
+  0x28 relógio, 0x2B efeito, 0x2E brilho, 0xAC limpar), sobre o feature report
+  de 64 bytes. Outro caminho que o `screen-sync`, que manda a cor média no frame
+  14 01 do teclado.
+
+  IMAGEM  --image PATH
+    O painel sai das dimensões do arquivo; só os presets do codec são aceitos:
+    320x172, 240x240 e 394x142. Qualquer outro tamanho é recusado com erro
+    tipado antes de abrir o HID. A imagem é convertida para RGB565 (2 B/pixel,
+    big-endian) ou RGB888 (3 B/pixel, ordem de canal não estabelecida pelo
+    artefato do vendor). O upload ocupa a camada 1.
+
+    --format rgb565|rgb888  formato do payload (padrão: rgb565)
+    --page-ms N             pausa entre páginas (padrão: 5 ms)
+
+  ANIMAÇÃO  --animation DIR --delay-ms N
+    Os arquivos de imagem do diretório, em ordem de nome, viram os quadros 0, 1,
+    2… do cabeçalho (frameCount = total, delay = N em cada um). Todos precisam
+    ter a mesma geometria, e o total não passa do limite do painel (50 para
+    320x172). --delay-ms é obrigatório e vale 1..=255: 0 é a marca de imagem
+    estática.
+
+  COMANDOS SIMPLES
+    --clock           relógio do sistema no frame 0x28 (hora local)
+    --clear           limpa a tela com 0xAC e confere o ack AC AA AA 55 55
+    --language L      zh | en | ja (0x27)
+    --brightness N    0..=100 (0x2E)
+    --effect N        0..=255, byte cru — o vendor não publica vocabulário (0x2B)
+
+  --plan imprime o plano em hex e não abre o dispositivo; --plan vence --yes.
+  Sem --yes nada é enviado. NÃO VERIFICADO EM HARDWARE: os frames vêm do codec,
+  não de uma captura nesta bancada. O caminho de imagem não lê nada antes de
+  escrever (nenhuma rajada de leitura).
+cli.help.screen_sync: |2
+  epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                               [--plan|--yes]
+
+  Captura a tela (portal ScreenCast quando a sessão é Wayland, senão X11
+  MIT-SHM), reduz a cor média e envia o frame de cor de tela de 64 bytes
+  (14 01 RR GG BB ...), uma vez por iteração, até --duration ou Ctrl-C.
+  Relata qual backend capturou e a taxa efetiva.
+
+    --monitor N    índice do monitor; 0 = primário (padrão)
+    --fps N        teto de frames por segundo (padrão: 10)
+    --duration S   tempo total em segundos (padrão: até Ctrl-C)
+    --plan         mostra a cor, o frame e o backend, sem abrir o HID
+    --yes          abre o HID e escreve os frames
+
+  Sem --yes nada é escrito. NÃO VERIFICADO EM HARDWARE: a palavra 0x0114
+  (bytes 14 01) e o checksum vêm do caminho do iot_manager e nunca foram
+  confirmados numa HE65 V2 3151:5030.
+cli.help.settings: |2
+  epomaker settings — lê e escreve cada ajuste de configuração separadamente
+
+  USAGE:
+      epomaker settings VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
+                                [--family F]
+
+  Leituras (--get, ou nada): um GET por ajuste, um frame cada, e o valor lido:
+      debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)
+      sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)
+      autoos    GET_AUTOOS    0x97
+      kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)
+
+  Escritas (--set, uma por flag, cada uma um frame):
+      --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)
+      --set sleeptime=N         SET_SLEEPTIME 0x11, N nos quatro temporizadores
+      --set sleeptime=a,b,c,d   idem, BT/2.4G/repouso BT/repouso 2.4G em minutos
+      --set autoos=0|1          SET_AUTOOS    0x17
+      --set kboption=HEX        SET_KBOPTION  0x09, cinco bytes: os, fn, anti,
+                                rt/25, wasd (gen2 só: o yc500 não tem setter)
+  As formas --debounce=N, --sleeptime=N, --autoos=N e --kboption=HEX valem igual.
+
+  Cada escrita: imprime o antes, o frame em hex, dorme 10 ms, envia, dorme 100 ms,
+  relê o mesmo bloco e compara. Sem --yes nada é enviado; --plan vence --yes.
+  Nenhuma keymap é lida antes da escrita.
+
+  Um opcode que volta como eco é reportado como 'não suportada nesta placa' com a
+  razão medida (HE65 V2: 0x89 e 0x8C) e não é reenviado; a escrita que dependeria
+  dele não acontece. Saída 3 quando alguma leitura não é suportada.
+
+  --family F (yc500|gen2) resolve um par USB ambíguo como 3151:5030.
+  Escritas marcadas NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
+  (base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), não de uma captura.
+cli.help.sled: |2
+  epomaker sled — luz lateral (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)
+
+  USO:
+      epomaker sled VID PID [--get] \
+          [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \
+                [,color=RRGGBB]] [--plan|--yes] [--family F]
+
+  effect aceita a chave do fornecedor (LightBreath), o rótulo EN (Dynamic
+  Breathing) ou o ZH (呼吸), e também o id de fio da família. gen2 usa
+  {0,1,2,3,4,5,6,14,15}; yc500 usa {0,1,2,3,4,5,20,21,22} — um efeito que só
+  existe na outra família é recusado com o motivo, não remapeado.
+
+  A velocidade da luz lateral vai literal (1..4 na prática, sem inversão).
+  Sem --yes nada é enviado; --plan vence --yes. Escrita = um frame + leitura de
+  volta comparada, marcada NÃO VERIFICADO EM HARDWARE.
+cli.help.via_export: |2
+  epomaker via-export VID PID --out FILE.json [--family via]
+
+  Lê a keymap dinâmica de uma das dez placas QMK/VIA do catálogo e grava um JSON
+  que o VIA abre:
+
+    * a definição oficial embutida (a mesma do via-registry, byte a byte a do
+      vendor): name, vendorId, productId, matrix, layouts.keymap, keycodes…;
+    * `version: 1`, `layout_options: 0` e `layers: N` (o N vem do 0x11 da placa);
+    * `keymap`: N camadas, uma entrada por slot físico do layout oficial, na
+      ordem em que o KLE as publica.
+
+  Leituras: 0x01 (versão do protocolo, checada contra o mínimo 9), 0x11 (número
+  de camadas) e os blocos 0x12 da keymap (28 B por report). Nenhuma escrita no
+  dispositivo — o arquivo de saída não pede --yes.
+
+  --family via é aceito como confirmação; sem ele a placa é resolvida pelo par
+  USB no via-registry. Um par que não está entre as dez placas é recusado com a
+  lista de modelos.
+cli.help.wireless: |2
+  epomaker wireless — conexão 2.4G/Bluetooth por função de keymap (tag 0x0E)
+
+  USAGE:
+      epomaker wireless channels [--json]
+                                    os cinco canais Bluetooth e os destinos fixos,
+                                    com os quatro bytes que vão na slot
+      epomaker wireless status VID PID [--json]
+                                    lê 0x8F e mostra o byte de conexão cru
+      epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|android|ios] [--family gen2|yc500] [--json]
+      epomaker wireless plan --pair 24g|bt [...]        (idem)
+      epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (idem)
+
+  Não existe frame de troca de canal no gen2/yc500: o plano grava uma função
+  0x0E na keymap. `plan` nunca envia nada; imprime o slot e o frame de slot write
+  (0x0A no gen2, 0x13 no yc500) para o writeflow aplicar.
+
+  `status` só faz GET. O 0xF7 do dongle 2.4G é outro comando (`epomaker status`).
+cli.advanced.combo: "combo  : %{a0}"
+cli.advanced.counts: "counts : %{a0}"
+cli.advanced.dks_make_break_mm: "dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm"
+cli.advanced.dpi: "dpi    : %{a0}"
+cli.advanced.dpi_expects_an_integer_value: "dpi espera um valor inteiro"
+cli.advanced.entry_bytes: "entry  : %{a0} (%{a1} bytes)"
+cli.advanced.expected_a_byte_got: "espera um byte, veio `%{a0}`"
+cli.advanced.expected_an_integer_got: "espera um inteiro, veio `%{a0}`"
+cli.advanced.expected_millimetres_got: "espera milímetros, veio `%{a0}`"
+cli.advanced.expects_four_bytes_a_b_c: "%{a0} espera quatro bytes a,b,c,d"
+cli.advanced.levels: "niveis : %{a0}"
+cli.advanced.os_unknown: "--os desconhecido: `%{a0}`"
+cli.advanced.range: "faixa  : %{a0}..=%{a1}"
+cli.advanced.range_expects_min_max_got: "--range espera MIN-MAX, veio `%{a0}`"
+cli.advanced.range_expects_min_max_step: "--range espera MIN-MAX:STEP"
+cli.advanced.range_expects_min_max_step_got: "--range espera MIN-MAX:STEP, veio `%{a0}`"
+cli.advanced.range_mm_step: "faixa  : %{a0}..=%{a1} mm, passo %{a2}"
+cli.advanced.slot: "slot   : %{a0}"
+cli.advanced.step_override: "passo  : %{a0} (%{a1} override)"
+cli.advanced.travel_expects_an_mm_value: "travel espera um valor em mm"
+cli.advanced.travel_mm: "travel : %{a0} mm"
+cli.advanced.unknown_advanced_subcommand: "subcomando advanced desconhecido: `%{a0}`"
+cli.advanced.unknown_sensor: "sensor desconhecido: `%{a0}`"
+cli.board.is_not_in_the_catalogue_nothing: "%{a0}:%{a1} não está no catálogo; nada foi aberto"
+cli.board.no_reversible_family_in_the_catalogue: "nenhuma família reversível no catálogo"
+cli.board.uses_the_per_region_path_not: "%{a0} usa o caminho por região, não o perfil ROYUAN"
+cli.cli.family_unknown_use_gen2_or_yc500: "--family desconhecida: `%{a0}`; use gen2 ou yc500"
+cli.cli.family_unknown_use_yc500_gen2_via: "--family desconhecida: `%{a0}`; use yc500, gen2, via ou ruilianwei"
+cli.cli.os_unknown_use_win_mac_android: "--os desconhecido: `%{a0}`; use win, mac, android ou ios"
+cli.cli.os_unknown_use_win_mac_ios: "--os desconhecido: %{a0}; use win, mac, ios ou android"
+cli.cli.unknown_argument: |2-
+  argumento desconhecido: %{a0}
+  %{a1}
+cli.cli.unknown_flag: "flag desconhecida: %{a0}"
+cli.cli.unknown_subcommand: |2-
+  subcomando desconhecido: %{a0}
+  %{a1}
+cli.cli.unknown_subcommand_2: |2-
+  subcomando desconhecido: `%{a0}`
+
+  %{a1}
+cli.common.dry_run_nothing_was_sent: "dry-run: nada foi enviado"
+cli.common.dry_run_nothing_was_sent_use: "dry-run: nada foi enviado; use --yes para escrever"
+cli.common.frame: "frame  : %{a0}"
+cli.common.frame_2: "  frame     : %{a0}"
+cli.common.frame_3: "frame: %{a0}"
+cli.common.frame_4: "     frame: %{a0}"
+cli.common.no_keymap_is_read_before_the: "  nenhuma keymap é lida antes da escrita"
+cli.common.off: "desligado"
+cli.common.on: "ligado"
+cli.common.page: "  página %{a0}: %{a1}"
+cli.common.path_region: "caminho: região (%{a0})"
+cli.common.read_back: "leitura de volta: %{a0}"
+cli.common.target: "alvo: %{a0}"
+cli.common.text: "%{a0}: %{a1}"
+cli.common.unverified: "NÃO VERIFICADO EM HARDWARE"
+cli.effects.color_is_not_hex: "color: %{a0} não é hex"
+cli.effects.color_is_not_rrggbb: "color: %{a0} não é RRGGBB"
+cli.effects.effect_does_not_exist_in_side: "effect %{a0} não existe na luz lateral do %{a1} (ids %{a2})"
+cli.effects.effects_ids: |2
+
+  %{a0} — %{a1} efeitos, ids %{a2}
+cli.effects.error_get_reads_and_set_writes: "erro: --get lê e --set escreve: escolha um por chamada"
+cli.effects.fixed_colour: "cor fixa"
+cli.effects.get_sledparam_outside_the_layout: "GET_SLEDPARAM fora do layout: %{a0}"
+cli.effects.id_vendor_key_en_zh: |2
+    id  chave do fornecedor    EN                    ZH
+cli.effects.led_effects_of_the_mode_field: |2
+  efeitos de LED do campo de modo (SET_LEDPARAM 0x07)
+cli.effects.plan_side_light_change_1_write: "plano: troca da luz lateral (%{a0}), 1 frame de escrita"
+cli.effects.read_1_get_sledparam_0x88_the: "  leitura 1 : GET_SLEDPARAM 0x88 — o estado antes (1 frame)"
+cli.effects.read_2_get_sledparam_0x88_the: "  leitura 2 : GET_SLEDPARAM 0x88 — a conferência (1 frame)"
+cli.effects.set_does_not_know_use_effect: "--set desconhece %{a0}; use effect, speed, brightness, option, dazzle, color"
+cli.effects.set_expects_key_value_got: "--set espera CHAVE=VALOR, veio %{a0}"
+cli.effects.set_needs_color_rrggbb_or_r: "--set precisa de color=RRGGBB (ou r=, g= e b=)"
+cli.effects.set_needs_effect_speed_and_brightness: "--set precisa de effect, speed e brightness"
+cli.effects.side_light: "luz lateral: %{a0}"
+cli.effects.side_light_before: "luz lateral antes: %{a0}"
+cli.effects.side_light_set_sledparam_0x08_effects: |2
+
+    luz lateral (SET_SLEDPARAM 0x08) — %{a0} efeitos, ids %{a1}
+cli.effects.side_light_speed_brightness_option_colour: "luz lateral %{a0} (%{a1} / %{a2}), velocidade %{a3}, brilho %{a4}, opção %{a5}, %{a6}, cor %{a7} %{a8} %{a9}"
+cli.effects.speed_brightness_option_colour: "%{a0} (%{a1}), velocidade %{a2}, brilho %{a3}, opção %{a4}, %{a5}, cor %{a6} %{a7} %{a8}"
+cli.effects.unknown_family_use_gen2_yc500_all: "família desconhecida: %{a0} (use gen2|yc500|all)"
+cli.effects.verdict_the_side_light_changed_in: "veredito: a luz lateral mudou no firmware"
+cli.effects.write_set_sledparam_0x08: "  escrita   : SET_SLEDPARAM 0x08 — %{a0}"
+cli.error.above_the_maximum: "%{a0}: %{a1} acima do máximo %{a2}"
+cli.error.error: "erro: %{a0}"
+cli.error.family_does_not_match_the_one: "a família %{a0} não confere com a que o catálogo declara para a placa (%{a1})"
+cli.error.gap_ms_is_not_a_number: "--gap-ms: %{a0} não é um número"
+cli.error.hardware: "hardware: %{a0}"
+cli.error.invalid_backup: "backup inválido: %{a0}"
+cli.error.io_at: "io em %{a0}: %{a1}"
+cli.error.is_not_a_hex_byte: "%{a0}: %{a1} não é um byte hex"
+cli.error.is_not_a_number: "%{a0}: %{a1} não é um número"
+cli.error.operation_refused: "operação recusada: %{a0}"
+cli.error.outside_0: "%{a0}: %{a1} fora de 0..=%{a2}"
+cli.error.requires_a_value: "%{a0} exige um valor"
+cli.error.speaks_neither_royuan_yc500_nor_gen2: "%{a0} não fala ROYUAN yc500/gen2; este caminho de escrita não a dirige"
+cli.error.the_board_resolves_to_more_than: "a placa resolve para mais de uma família (%{a0}); passe --family yc500|gen2|via|ruilianwei antes de escrever"
+cli.error.there_is_no_on_disk_backup: "não há backup em disco para esta placa em %{a0}; rode `epomaker backup` antes de escrever"
+cli.error.this_backup_is_from_but_the: "este backup é de %{a0}, mas a placa conectada é %{a1} (diferença em %{a2}); restore recusado, nada foi escrito"
+cli.error.unknown_command: "comando desconhecido: %{a0}"
+cli.extras.0x_is_on_the_blocklist: "0x%{a0} %{a1} está na blocklist: %{a2}"
+cli.extras.ack_outside_the_layout: "ack fora do layout: %{a0}"
+cli.extras.bitfield_is_not_hex: "bitfield %{a0} não é hex"
+cli.extras.bytes_20_64_are_padding_yes: "  (bytes 20..64 são padding; --yes envia)"
+cli.extras.colours: "--colours %{a0}: %{a1}"
+cli.extras.expected_on_off_or_1_0: "%{a0}: esperava on/off (ou 1/0), veio %{a1}"
+cli.extras.forecast_expected_temp_status: "--forecast %{a0}: esperava TEMP,STATUS"
+cli.extras.forecast_expects_temp_status_e_g: "--forecast espera TEMP,STATUS (ex.: 22,1)"
+cli.extras.forecast_status: "--forecast status"
+cli.extras.forecast_temp: "--forecast temp"
+cli.extras.frame_s_nothing_was_sent: "%{a0}: %{a1} frame(s), nada foi enviado"
+cli.extras.frame_s_sent_not_verified_on: "%{a0}: %{a1} frame(s) enviados (NÃO VERIFICADO EM HARDWARE)"
+cli.extras.get_kboption_outside_the_layout: "GET_KBOPTION fora do layout: %{a0}"
+cli.extras.get_report_outside_the_layout: "GET_REPORT fora do layout: %{a0}"
+cli.extras.hex_with_odd_number_of_digits: "%{a0}: hex com número ímpar de dígitos"
+cli.extras.invalid_pid: "PID inválido"
+cli.extras.invalid_vid: "VID inválido"
+cli.extras.is_not_hexadecimal: "%{a0} não é hexadecimal"
+cli.extras.kbopt: "kbopt: %{a0}"
+cli.extras.kbopt_bitfield: "kbopt: bitfield %{a0}"
+cli.extras.kbopt_reply_outside_the_layout: "kbopt: resposta fora do layout: %{a0}"
+cli.extras.kboption_0x06_0x86_is_the_yc500: "kboption 0x06/0x86 é o bitfield do yc500; no gen2 as opções estão em `settings`"
+cli.extras.kboption_channel_bitfield_mac_win_lock: "kboption : canal %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}"
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: "kboption --set espera BITFIELD,FNMATRIX,POWERSAVE (ex.: C4,1,1)"
+cli.extras.kind_is_not_16_or_24: "--kind: %{a0} não é 16 nem 24"
+cli.extras.macro_legacy_empty_blob: "macro-legacy: --blob vazio"
+cli.extras.macro_legacy_is_yc500_base_class: "macro-legacy é o 0x0B da classe base do yc500; no gen2 o SET_MACRO já é 0x0B por `epomaker macro`"
+cli.extras.macro_legacy_slot_n_blob_hex: "macro-legacy --slot N --blob HEX"
+cli.extras.magnetism_pick_at_least_one_of: "magnetism: escolha ao menos uma de --stream, --cal-min, --cal-max, --mode"
+cli.extras.mled: "mled : %{a0}"
+cli.extras.mled_reply_outside_the_layout: "mled : resposta fora do layout: %{a0}"
+cli.extras.mode: "mode : %{a0}"
+cli.extras.mode_is_not_comfort_sensitive_gaming: "--mode: %{a0} não é comfort, sensitive, gaming ou custom"
+cli.extras.mode_reply_outside_the_layout: "mode : resposta fora do layout: %{a0}"
+cli.extras.not_reported: "não reportado"
+cli.extras.oled: "oled : %{a0}"
+cli.extras.oled_flash: "oled : %{a0} (flash %{a1})"
+cli.extras.oled_reply_outside_the_layout: "oled : resposta fora do layout: %{a0}"
+cli.extras.rate: "rate : %{a0}"
+cli.extras.rate_reply_outside_the_layout: "rate : resposta fora do layout: %{a0}"
+cli.extras.rate_unknown_index: "rate : índice desconhecido"
+cli.extras.reply_first_20_bytes: "  resposta (20 primeiros bytes): %{a0}"
+cli.extras.report_rate_index: "report-rate: %{a0} (índice %{a1})"
+cli.extras.report_rate_is_not_a_known: "report-rate: %{a0} não é uma taxa conhecida (8000/4000/2000/1000/500/250/125)"
+cli.extras.report_rate_unknown_index_for_this: "report-rate: índice desconhecido para esta família (o vendor devolve vazio)"
+cli.extras.screen_read_0x_ack_reply_payload: "screen-read 0x%{a0}: ack %{a1} — payload da resposta não decodificado (layout ausente do bundle)"
+cli.extras.screen_read_width_and_height_are: "screen-read: --width e --height são obrigatórios"
+cli.extras.set_key_magnetism_mode_0x1d: "SET_KEY_MAGNETISM_MODE 0x1D = %{a0}"
+cli.extras.set_magnetism_cal_0x1c: "SET_MAGNETISM_CAL 0x1C = %{a0}"
+cli.extras.set_magnetism_maximum_calibration_0x1e: "SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}"
+cli.extras.set_magnetism_repor_0x1b: "SET_MAGNETISM_REPOR 0x1B = %{a0}"
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: "SET_OLEDWEATHER 0x2A é do yc500; o gen2 não tem o comando"
+cli.extras.sku_set_n_company_titanhub: "sku --set N --company TITANHUB"
+cli.extras.sync_color_colours_path_is_required: "sync-color: --colours PATH é obrigatório (triplas RGB, até 384 bytes)"
+cli.extras.the_vendor_only_sends_set_sku: "%{a0} (o vendor só envia SET_SKU quando company == \"%{a1}\"; passe --company %{a2})"
+cli.extras.warning_0x1c_0x1e_start_the_calibration: "aviso: 0x1C/0x1E iniciam a varredura de calibração (2 s no vendor); a tecla fica sem curso utilizável durante a varredura"
+cli.extras.weather_give_at_least_one_forecast: "weather: informe ao menos um --forecast TEMP,STATUS"
+cli.fields.band_profiles: "banda %{a0}, perfis %{a1}"
+cli.fields.brightness_speed: "brilho %{a0}, velocidade %{a1}"
+cli.fields.does_not_land_on_step: "%{a0}=%{a1} não cai no passo %{a2} (%{a3})"
+cli.fields.duplicate_range_in_the_record_two: "faixa duplicada no registro (dois blocos para o mesmo campo)"
+cli.fields.epomaker_lighting_set_mode_0_brightness: "epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}"
+cli.fields.epomaker_magnetic_plan_key: "epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}"
+cli.fields.epomaker_magnetic_plan_key_dead_zone: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}"
+cli.fields.epomaker_magnetic_plan_key_lift: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}"
+cli.fields.epomaker_magnetic_plan_key_travel: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}"
+cli.fields.epomaker_mouse_set_dpi: "epomaker mouse %{a0} %{a1} --set dpi=%{a2}"
+cli.fields.epomaker_settings_set_debounce: "epomaker settings %{a0} %{a1} --set debounce=%{a2}"
+cli.fields.epomaker_settings_set_sleeptime: "epomaker settings %{a0} %{a1} --set sleeptime=%{a2}"
+cli.fields.field_with_no_cli_write_see: "campo sem escrita pela CLI: `%{a0}`; veja a coluna `escrita` na tabela"
+cli.fields.fnlayer_does_not_fit_in_layers: "fnLayer %{a0} não cabe em %{a1} camadas"
+cli.fields.inherited_step: "passo herdado"
+cli.fields.invalid_vid_pid: "VID/PID inválidos: %{a0} %{a1}"
+cli.fields.ios: "ios %{a0}"
+cli.fields.key_expects_a_key_index: "--key espera um índice de tecla"
+cli.fields.key_n_is_required_for_a: "--key N é obrigatório para um campo por tecla"
+cli.fields.key_n_is_required_for_deadzone: "--key N é obrigatório para deadzone"
+cli.fields.key_n_is_required_for_lift: "--key N é obrigatório para lift"
+cli.fields.key_n_is_required_for_travel: "--key N é obrigatório para travel"
+cli.fields.mac: "mac %{a0}"
+cli.fields.min_max: "min %{a0} > max %{a1} (%{a2})"
+cli.fields.min_max_step_default: "min %{a0}, max %{a1}, passo %{a2}, padrão %{a3}"
+cli.fields.mode_layers: "modo %{a0}, camadas [%{a1}]"
+cli.fields.model_max_dpi: "modelo %{a0}, DPI máx %{a1}"
+cli.fields.models_match_pick_a_more_specific: |2-
+  %{a0} modelos casam com %{a1}; escolha um nome mais específico:
+    %{a2}
+cli.fields.no: "não"
+cli.fields.no_model_matched: "nenhum modelo casou com %{a0}"
+cli.fields.no_range_of_its_own: "sem faixa própria"
+cli.fields.null_absent_from_the_vendor: "null (ausente no fornecedor)"
+cli.fields.null_the_vendor_record_for_productnum: |2
+
+  null = o registro do fornecedor para %{a0} (productNum %{a1}) publica o campo como null.
+  Não é zero: é dado que o fornecedor não publica.
+cli.fields.out: "FORA %{a0} %{a1}"
+cli.fields.outside: "%{a0}=%{a1} fora de %{a2} (%{a3})"
+cli.fields.plan_dry_run_nothing_written_epomaker: |2-
+  plano (dry-run, nada é escrito): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}
+               faixa: %{a3} Hz — valor do modelo (capabilities.json)
+cli.fields.plan_dry_run_nothing_written_range: |2-
+  plano (dry-run, nada é escrito): %{a0}
+  faixa: %{a1} — %{a2} dentro, passo ok (%{a3})
+cli.fields.press_range_mm_ends_at_mm: "press_range_mm termina em %{a0} mm, acima do envelope de UI do fornecedor %{a1}"
+cli.fields.productnum_fields_with_value_null_from: |2+
+  %{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} campos (%{a5} com valor, %{a6} null no fornecedor)
+
+cli.fields.range_not_declared: "faixa não declarada"
+cli.fields.range_problem_s: "%{a0} problema(s) de faixa"
+cli.fields.ranges_ok_declared_vendor_envelope_respected: "%{a0}: faixas ok (%{a1} declaradas, envelope do fornecedor respeitado)"
+cli.fields.reportrate_is_not_among_the_model: "reportRate=%{a0} não está entre os valores do modelo (%{a1} Hz)"
+cli.fields.screen_size_has_a_zero_side: "screen.size tem lado zero"
+cli.fields.screen_size_publishes_only_one_side: "screen.size publica só um dos lados (width/height)"
+cli.fields.set_expects_field_value: "--set espera CAMPO=VALOR"
+cli.fields.set_expects_field_value_got: "--set espera CAMPO=VALOR, veio `%{a0}`"
+cli.fields.stages_step: "%{a0} estágios, %{a1}..%{a2}, passo %{a3}"
+cli.fields.step: "%{a0}..=%{a1} (passo %{a2})"
+cli.fields.step_is_not_positive: "passo %{a0} não é positivo (%{a1})"
+cli.fields.step_mm: "passo %{a0} mm"
+cli.fields.supported_press_lift: "suportado=%{a0} press %{a1}, lift %{a2}, %{a3}"
+cli.fields.this_model_s_record_declares_no: "o registro deste modelo não declara faixa para `%{a0}`; não há como validar o valor"
+cli.fields.this_model_s_record_does_not: "o registro deste modelo não publica reportRate; não há faixa para validar"
+cli.fields.too_many_selectors: "seletor demais: %{a0}"
+cli.fields.unknown_flag: |2-
+  flag desconhecida: %{a0}
+
+  %{a1}
+cli.fields.unnamed: "<sem nome>"
+cli.fields.value_of_is_not_a_number: "valor de %{a0} não é número: `%{a1}`"
+cli.fields.win: "win %{a0}"
+cli.fnread.0x90_get_fn_page_the_board: "0x90 GET_FN página %{a0}: a placa devolveu o próprio pedido (eco) — nesta página não há camada Fn para ler"
+cli.fnread.0x90_get_fn_the_pages_came: "0x90 GET_FN: as %{a0} páginas voltaram como o próprio pedido; nada foi escrito e não há camada Fn para imprimir"
+cli.fnread.all_pages_came_back_as_echo: "todas as %{a0} páginas voltaram como eco — esta placa não tem camada Fn atrás de 0x90 (ou o frame não está selado)"
+cli.fnread.bound_slot_s_in_pages_of: "%{a0} slot(s) ligado(s) em %{a1} páginas de 64 bytes (%{a2} slots)"
+cli.fnread.combo: "combo %{a0} + %{a1}"
+cli.fnread.consumer_0x: "consumer 0x%{a0}"
+cli.fnread.dry_run_plan_does_not_open: "dry-run: --plan não abre o dispositivo"
+cli.fnread.fn_layer_family_profile_os: "camada Fn — família %{a0}, perfil %{a1}, os %{a2} (%{a3}), %{a4}"
+cli.fnread.hid: "HID %{a0}"
+cli.fnread.macro_mode: "macro %{a0} (modo %{a1})"
+cli.fnread.mds_group_key: "mds grupo %{a0} tecla %{a1}"
+cli.fnread.mouse_button: "botão de mouse %{a0}"
+cli.fnread.no_function: "sem função"
+cli.fnread.page: "página %{a0}"
+cli.fnread.page_echo_of_the_request_itself: "página %{a0}: eco do próprio pedido — a placa não respondeu 0x90 nesta página, então não há slot para decodificar"
+cli.fnread.pages: "%{a0} páginas"
+cli.fnread.plan_read_the_fn_layer_0x90: "plano: ler a camada Fn (0x90) — %{a0} página(s), um frame de leitura cada, nada é escrito"
+cli.fnread.raw: "cru %{a0}"
+cli.fnread.slot: "  slot %{a0}  [%{a1}]  %{a2}"
+cli.fnread.snapkey_group_key: "snapkey grupo %{a0} tecla %{a1}"
+cli.fnread.special: "especial %{a0}"
+cli.fnread.the_frame_is_what_the_codec: "  %{a0}: o frame é o que o codec monta (base_1ce4de03.pretty.js:1336-1345); o byte 7 selado é o que faz a HE65 V2 responder em vez de ecoar"
+cli.fnread.there_are_echoed_page_s_in: "  (há página(s) em eco nesta leitura)"
+cli.fnread.transparent_falls_to_base: "transparente (cai para a base)"
+cli.fnread.warning_of_page_s_came_back: "aviso: %{a0} de %{a1} página(s) voltaram como eco"
+cli.identify.device_id_0x: "device id       : %{a0} (0x%{a1})"
+cli.identify.device_id_unknown: "device id       : desconhecido"
+cli.identify.identify_opcode_does_not_echo_the: "identify opcode : %{a0} (não ecoa o pedido — layout alternativo aceito)"
+cli.identify.identify_opcode_echoes_the_request: "identify opcode : %{a0} (ecoa o pedido)"
+cli.identify.internal_id_0x_u16_le_in: "internal id     : %{a0} (0x%{a1}) — u16 LE nos bytes 0-1"
+cli.identify.remaining_fields_no_non_zero_byte: "campos restantes: nenhum byte não-zero fora do decodificado"
+cli.identify.remaining_fields_unknown: "campos restantes: desconhecidos (%{a0})"
+cli.keycode.advanced_variant_s: |2-
+
+  %{a0} variante(s) avançada(s)
+cli.keycode.aliases: "aliases:  %{a0}"
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: "binding:  botão do mouse — `epomaker mouse remap VID PID --set N=%{a0}`"
+cli.keycode.button_function_s_they_are_not: |2-
+
+  %{a0} função(ões) de botão: não são keycodes e não entram na tabela de %{a1}
+cli.keycode.category: "category: %{a0} (%{a1})"
+cli.keycode.detail: "detail:   %{a0}"
+cli.keycode.dry_run_frame: "dry-run:  frame %{a0}"
+cli.keycode.dry_run_no_keymap_frame_built: "dry-run:  nenhum frame de keymap montado; o slot inteiro vai no remap (SET_BUTTON 0x00), não em 0x0A/0x13"
+cli.keycode.expects_one_byte_0_255_got: "%{a0} espera um byte (0-255), veio `%{a1}`"
+cli.keycode.family: "family:   %{a0}"
+cli.keycode.invalid_sample: "amostra de `%{a0}` inválida: %{a1}"
+cli.keycode.keycode_s: |2-
+
+  %{a0} keycode(s)
+cli.keycode.kind: "kind:     %{a0}"
+cli.keycode.kind_not_a_keycode: "kind:     %{a0} — NÃO é keycode"
+cli.keycode.name: "name:     %{a0}"
+cli.keycode.show_requires_a_name_or_a: "show exige um NAME ou uma SPEC"
+cli.keycode.slot_method: "slot:     [%{a0}]  método %{a1}"
+cli.keycode.slot_value: "slot:     [%{a0}]  value %{a1}"
+cli.keycode.slot_vendor_page: "slot:     [%{a0}]  página do vendor %{a1}"
+cli.keycode.source: "source:   %{a0}"
+cli.keycode.unknown_category_use_hid_system_consumer: "categoria desconhecida: `%{a0}`; use hid, system, consumer, mouse ou firmware"
+cli.keycode.wire: "wire:     %{a0}"
+cli.kmread.page_came_back_as_echo_the: "página %{a0} voltou como eco: a placa não respondeu (pode precisar de replug)"
+cli.kmread.profile_son_pages_bytes: "perfil %{a0} son %{a1}: %{a2} páginas, %{a3} bytes"
+cli.kmread.slot: "  slot %{a0} = %{a1}  %{a2}"
+cli.kmread.slot_led: "  slot %{a0} = %{a1}  %{a2}  led %{a3}"
+cli.lighting.get_ledparam_outside_the_layout: "GET_LEDPARAM fora do layout: %{a0}"
+cli.lighting.get_reads_and_set_writes_pick: "--get lê e --set escreve: escolha um por chamada"
+cli.lighting.lighting: "iluminação: %{a0}"
+cli.lighting.lighting_before: "iluminação antes: %{a0}"
+cli.lighting.mode_speed_4_brightness_colour_flags: "modo %{a0} (%{a1}), velocidade %{a2}/4, brilho %{a3}, cor %{a4}%{a5}, flags %{a6}"
+cli.lighting.plan_lighting_change_1_write_frame: "plano: troca de iluminação (%{a0}), 1 frame de escrita"
+cli.lighting.read_1_get_ledparam_0x_the: "  leitura 1 : GET_LEDPARAM 0x%{a0} — o estado antes (1 frame)"
+cli.lighting.read_2_get_ledparam_0x_the: "  leitura 2 : GET_LEDPARAM 0x%{a0} — a conferência (1 frame)"
+cli.lighting.set_does_not_know_use_mode: "--set desconhece %{a0}; use mode, speed, brightness, r, g, b (e opcionalmente flags, option)"
+cli.lighting.set_expects_comma_separated_key_value: "--set espera CHAVE=VALOR separado por vírgula, veio %{a0}"
+cli.lighting.set_needs_all_three_colour_components: "--set precisa das três componentes de cor: r=H, g=H, b=H"
+cli.lighting.set_needs_mode_speed_and_brightness: "--set precisa de mode, speed e brightness (além de r, g e b)"
+cli.lighting.speed: "speed: %{a0}"
+cli.lighting.the_frame_comes_from_the_codec: "  %{a0}: o frame vem do codec (led.rs, SET_LEDPARAM), não de uma captura nesta placa"
+cli.lighting.verdict_the_lighting_changed_in_the: "veredito: a iluminação mudou no firmware"
+cli.lighting.white_travels_as_fa_fa_fa: " (branco, viaja como fa fa fa)"
+cli.lighting.write_set_ledparam_0x: "  escrita   : SET_LEDPARAM 0x%{a0} — %{a1}"
+cli.macro.0x8b_get_macro_the_board_returned: "0x8b GET_MACRO: a placa devolveu o próprio pedido (eco) — não respondeu; nada foi lido nem escrito. Recoloque o cabo antes de tentar de novo"
+cli.macro.all_bytes_zero: "todos os bytes zero"
+cli.macro.bytes: "  bytes: %{a0}"
+cli.macro.cadence_ms_before_the_first_1: "  cadência: %{a0} ms antes da primeira, 1 frame por página, %{a1} ms depois de cada, sem esperar resposta"
+cli.macro.delete_slot_the_vendor_only_deletes: "delete slot %{a0}: o vendor só apaga localmente — NÃO existe frame de apagar"
+cli.macro.dry_run_plan_only_confirms_there: "dry-run: --plan só confirma que não há nada a enviar"
+cli.macro.erased_flash_bytes_0x00_0xff: "flash apagada, bytes 0x00/0xff"
+cli.macro.example_frame: "  frame exemplo: %{a0}"
+cli.macro.frame: "frame %{a0}: %{a1}"
+cli.macro.freed: "liberou"
+cli.macro.is_not_a_slot_number: "%{a0}: %{a1} não é um número de slot"
+cli.macro.keys: "  teclas: %{a0}"
+cli.macro.last: ", última"
+cli.macro.list_show_set_and_delete_are: "--list, --show, --set e --delete são exclusivos; escolha um"
+cli.macro.macro: "Macro %{a0}"
+cli.macro.macro_pick_list_show_n_set: "macro: escolha --list, --show N, --set N --text '…' ou --delete N"
+cli.macro.no_occupied_slot_among_the_block: "nenhum slot ocupado nos %{a0} slots do bloco"
+cli.macro.occupied_slot_s_of: "%{a0} slot(s) ocupado(s) de %{a1}"
+cli.macro.page_opcode_0x_slot_bytes: "  página %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bytes%{a4}"
+cli.macro.plan_list_reads_page_0_of: "plano: --list lê a página 0 de %{a0} slots (um frame cada) e as demais páginas só dos slots com conteúdo; nada é escrito"
+cli.macro.plan_macro_in_slot_page_s: "plano: macro no slot %{a0} (%{a1}), %{a2} página(s) de 1 frame cada"
+cli.macro.plan_show_reads_the_pages_of: "plano: --show %{a0} lê as %{a1} páginas do slot %{a0} (frames 0x8B), nada é escrito"
+cli.macro.profile_is_not_a_number: "--profile %{a0} não é um número"
+cli.macro.profile_outside_0_7: "perfil %{a0} fora de 0..=7"
+cli.macro.repeat_event_s_wire_byte_s: "  repeat %{a0} — %{a1} evento(s), %{a2} byte(s) de fio (escrita: até %{a3} páginas de %{a4} bytes)"
+cli.macro.set_requires_text_macro_n_with: "--set exige --text 'macro(N) …' com a macro inteira"
+cli.macro.size_slot_bytes_event_s_repeat: "  tamanho: %{a0}/%{a1} bytes do slot — %{a2} evento(s), repeat %{a3}"
+cli.macro.slot: "slot %{a0}: %{a1}"
+cli.macro.slot_before: "slot %{a0} antes: %{a1}"
+cli.macro.slot_before_empty: "slot %{a0} antes: vazio"
+cli.macro.slot_before_unreadable_the_write_does: "slot %{a0} antes: ilegível — a gravação não acontece"
+cli.macro.slot_empty: "slot %{a0}: vazio (%{a1})"
+cli.macro.slot_event_s_byte_s_repeat: "slot %{a0}: %{a1} evento(s), %{a2} byte(s), repeat %{a3} — %{a4}"
+cli.macro.slot_outside_0_the_block_has: "%{a0}: slot %{a1} fora de 0..=%{a2}: o bloco tem %{a3} slots de %{a4} bytes"
+cli.macro.slot_stays_on_the_board_until: "  o slot %{a0} continua na placa até uma escrita posterior sobrescrever as páginas"
+cli.macro.slot_with_byte_s: "slot %{a0} com %{a1} byte(s) — %{a2}"
+cli.macro.slot_with_wire_byte_s: "slot %{a0} com %{a1} byte(s) de fio"
+cli.macro.text: "--text: %{a0}"
+cli.macro.text_2: "  texto: %{a0}"
+cli.macro.text_names_slot_but_set_asks: "--text nomeia o slot %{a0}, mas --set pede %{a1}; os dois precisam concordar"
+cli.macro.text_only_works_together_with_set: "--text só vale junto de --set N"
+cli.macro.the_frames_come_from_the_codec: "  %{a0}: os frames vêm do codec (base_1ce4de03.pretty.js:718-731), não de uma captura nesta placa"
+cli.macro.the_local_model_the_slot_to: "  o modelo local %{a0} o slot; para apagar de verdade, grave uma macro nova no lugar"
+cli.macro.verdict_slot_confirmed_by_read_back: "veredito: slot %{a0} conferido por leitura (%{a1} byte(s), %{a2} página(s))"
+cli.macro.was_none: "não tinha"
+cli.macro.write_frames_nothing_was_sent_to: "  frames de escrita: %{a0} — nada foi enviado à placa"
+cli.magnetic.0x65_frames_page_s_to_send: "frames 0x65: %{a0} página(s) a enviar de %{a1} que o campo usa%{a2}"
+cli.magnetic.0xe5_came_back_echo_the_board: "0xE5 voltou ECO (a placa devolveu o próprio pedido); ela não tem o bloco magnético ou está surda, nada foi escrito"
+cli.magnetic.backup: "backup: %{a0}"
+cli.magnetic.backup_bytes_magnetic_region: "backup: %{a0} (%{a1} bytes, região magnetic)"
+cli.magnetic.backup_has_no_captured_magnetic_region: "o backup %{a0} não tem a região magnetic capturada (schema %{a1}); capture com `epomaker magnetic set` ou `epomaker backup` antes de restaurar"
+cli.magnetic.base: "base  : %{a0}"
+cli.magnetic.board: "placa: %{a0} %{a1}"
+cli.magnetic.board_read: "leitura da placa"
+cli.magnetic.cannot_open_the_hid_of_run: "não consigo abrir o HID de %{a0}: %{a1}; rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado"
+cli.magnetic.dry_run_nothing_was_sent_use: "dry-run: nada foi enviado; use `epomaker magnetic set ... --yes` para gravar"
+cli.magnetic.dry_run_nothing_written_use_yes: "dry-run: nada foi escrito; use --yes para restaurar a região magnetic em %{a0}"
+cli.magnetic.dry_run_read_done_nothing_written: "dry-run: leitura feita, nada foi escrito; repita com --yes para gravar (o backup vai para %{a0})"
+cli.magnetic.error_the_write_was_not_completed: "erro: %{a0}; a escrita não foi concluída em %{a1}"
+cli.magnetic.field_came_back_empty_in_the: "o campo %{a0} veio vazio na leitura (0x0000/0xFFFF em todas as %{a1} teclas); não há base para gravar sobre"
+cli.magnetic.file: "arquivo %{a0}"
+cli.magnetic.get_0xe5_sub_page: "GET 0xE5 sub %{a0} página %{a1}: %{a2}"
+cli.magnetic.is_not_a_finite_millimetre_number: "`%{a0}` não é um número finito de milímetros"
+cli.magnetic.is_not_a_millimetre_value_use: "`%{a0}` não é um valor em milímetros (use 1.20 ou 1.20mm)"
+cli.magnetic.key: "tecla %{a0} (%{a1})"
+cli.magnetic.key_expects_a_key_index_got: "--key espera um índice de tecla, veio `%{a0}`"
+cli.magnetic.key_is_not_in_this_block: "tecla %{a0} não está neste bloco (0..%{a1})"
+cli.magnetic.key_is_outside_the_model_s: "tecla %{a0} está fora das %{a1} teclas do modelo"
+cli.magnetic.key_n_is_required_the_block: "--key N é obrigatório: o bloco é por tecla"
+cli.magnetic.key_s: "+%{a0} tecla(s)"
+cli.magnetic.key_was_not_read_on_this: "tecla %{a0} não foi lida nesta placa (sentinela 0xFFFF/0x0000) e o plano não tem o valor cru para reenviar; recusado em vez de gravar 0 — passe o valor explicitamente"
+cli.magnetic.magnetic_block_keys_2_bytes_per: "bloco magnético: %{a0} teclas, 2 bytes por tecla, precisão %{a1} (1 count = %{a2} mm, ×%{a3})"
+cli.magnetic.magnetic_plan_key_model_keys_precision: "plano magnetic — tecla %{a0} (modelo: %{a1} teclas, precisão %{a2} ×%{a3})"
+cli.magnetic.magnetic_region_write_s_verified: "região magnetic: %{a0} escrita(s), %{a1} conferida(s)"
+cli.magnetic.no_change_pass_travel_lift_rt: "nenhuma mudança: passe --travel, --lift, --rt-press, --rt-lift ou --dynamic"
+cli.magnetic.nothing_the_key_came_back_with: "nada (a tecla voltou sem valor)"
+cli.magnetic.nothing_to_change_key_already_has: "nada a mudar: a tecla %{a0} já está com esses valores; nenhum frame enviado"
+cli.magnetic.opcode_is_not_set_multi_magnetism: "opcode %{a0} não é SET_MULTI_MAGNETISM"
+cli.magnetic.pass_at_least_one_field_travel: "passe ao menos um campo: --travel, --lift, --rt-press, --rt-lift ou --dynamic"
+cli.magnetic.precision_unknown_use_0_01_0: "--precision desconhecida: `%{a0}`; use 0.01, 0.005 ou 0.001"
+cli.magnetic.read_across_pages_of_64_bytes: "lido em %{a0} páginas de 64 bytes: %{a1}"
+cli.magnetic.refused_no_plan_was_built_and: "recusado: %{a0}; nenhum plano foi montado e nenhum frame seria enviado"
+cli.magnetic.refused_the_baseline_0xe5_read_failed: "recusado: a leitura 0xE5 da base falhou (%{a0}); nenhum plano foi montado e nenhum frame seria enviado"
+cli.magnetic.refused_the_baseline_file_does_not: "recusado: o arquivo de base %{a0} não existe; sem base nenhum plano é montado"
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: "Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}"
+cli.magnetic.sent_frame_s_0x65_across_page: "enviados %{a0} frame(s) 0x65 em %{a1} página(s)"
+cli.magnetic.set_0x65_sub_page: "SET 0x65 sub %{a0} página %{a1}: %{a2}"
+cli.magnetic.state_before_epomaker_magnetic_set: "estado antes de `epomaker magnetic set`"
+cli.magnetic.sub: " (sub %{a0}: %{a1})"
+cli.magnetic.sub_does_not_exist_in_this: "sub %{a0} não existe neste modelo"
+cli.magnetic.summary_of_keys_with_value_without: "resumo: %{a0} de %{a1} teclas com valor; %{a2} sem valor; %{a3} com sentinela de tecla não populada (—)"
+cli.magnetic.the_0xe5_read_decoded_all_128: "a leitura 0xE5 decodificou todas as 128 teclas sem valor (bloco vazio); gravar sobre isso apagaria o ponto de acionamento das teclas"
+cli.magnetic.the_0xe5_read_returned_no_page: "a leitura 0xE5 não devolveu nenhuma página desta placa"
+cli.magnetic.the_field_frame_would_differ_from: "o frame do campo %{a0} diferiria do lido fora da tecla %{a1}; recusado em vez de gravar em cima do bloco lido"
+cli.magnetic.the_measured_magnetic_block_is_gen2: "o bloco magnético medido é o do gen2 (0xE5/0x65); %{a0} (%{a1}) não fala esse comando — nenhum frame foi enviado"
+cli.magnetic.the_read_baseline_does_not_have: "a base lida não tem o campo %{a0} (o blob não cobre esse sub)"
+cli.magnetic.the_read_baseline_does_not_have_2: "a base lida não tem o campo %{a0} na hora de comparar"
+cli.magnetic.this_board_declares_no_magnetic_axis: "esta placa (%{a0} %{a1}) não declara eixo magnético (capability rapid_trigger/magnetic_axis ausente no catálogo); nenhum frame foi enviado"
+cli.magnetic.this_board_s_0xe5_block_does: "o bloco 0xE5 desta placa não carrega %{a0} (o fornecedor escreve esse sub mas não o lê); sem releitura não há como conferir, então nada foi escrito"
+cli.magnetic.timeout_the_board_did_not_answer: "timeout: a placa não respondeu ao 0xE5"
+cli.magnetic.unknown_magnetic_subcommand: |2-
+  subcomando magnetic desconhecido: `%{a0}`
+
+  %{a1}
+cli.magnetic.unread: "— não lida"
+cli.magnetic.verdict_applied_key_confirmed_on_re: "veredito: aplicado — tecla %{a0} conferida na releitura (%{a1} página(s) escrita(s))"
+cli.magnetic.verdict_divergent_key_expected_mm_read: "veredito: divergente — tecla %{a0} %{a1} esperado %{a2} mm, lido %{a3}; o teclado pode estar em outro estado"
+cli.magnetic.verdict_failure_the_re_read_showed: "veredito: FALHA — a releitura mostrou %{a0} tecla(s) fora do plano alteradas: %{a1}; o plano era para mexer só na tecla %{a2} (%{a3} página(s) enviada(s))"
+cli.magnetic.verdict_timeout_the_block_re_read: "veredito: timeout — a releitura do bloco falhou (%{a0}); %{a1} página(s) foram enviadas e o estado não pôde ser conferido"
+cli.main.accept: "accept  : %{a0}"
+cli.main.allowed_read: "leitura permitida: %{a0}"
+cli.main.apply_applied_write_s_page_s: "apply aplicado: %{a0} escrita(s), %{a1} página(s) conferidas, %{a2} slot(s)"
+cli.main.apply_requires_keymap_layer_index_value: "apply exige --keymap CAMADA:INDICE:VALOR (ex.: base:12:hid:04)"
+cli.main.backup_requires_out_path: "backup exige --out PATH"
+cli.main.backup_written_to: "backup gravado em %{a0}"
+cli.main.battery: "battery : %{a0}%"
+cli.main.board_backup: "backup da placa: %{a0} (%{a1})"
+cli.main.candidate: "  candidato         : %{a0} [%{a1}]"
+cli.main.candidate_2: "candidato: %{a0}"
+cli.main.candidate_does_not_exist_the_codec: "candidate %{a0} não existe: o plano do codec tem %{a1} frame(s); veja --list-candidates"
+cli.main.candidate_frame_s_probe_one_with: "%{a0} frame(s) candidato(s); sonda um com --candidate N"
+cli.main.candidate_is_not_a_number_numbering: "candidate: %{a0} não é um número (a numeração começa em 1)"
+cli.main.cannot_enumerate_hid: "não é possível enumerar o HID: %{a0}"
+cli.main.cannot_enumerate_hid_2: "não consigo enumerar HID: %{a0}"
+cli.main.cannot_open_device: "não é possível abrir o dispositivo: %{a0}"
+cli.main.capabilities: "  capabilities      : %{a0}%{a1}%{a2}"
+cli.main.command_name_s_with_more_than: "%{a0} nome(s) de comando com mais de um opcode"
+cli.main.commands: "  %{a0} %{a1} comandos  %{a2}"
+cli.main.config_collection_iface_usage: "  config collection : iface %{a0} usage %{a1}/%{a2}"
+cli.main.config_collection_not_advertised_by_this: "  config collection : não anunciada por este dispositivo"
+cli.main.copy_for_apply_at: "cópia para o apply em %{a0}"
+cli.main.could_not_write: "não consegui gravar %{a0}: %{a1}"
+cli.main.deaf: "SURDA: %{a0}"
+cli.main.direct_identify_failed_trying_relay_flow: "identify direto falhou (%{a0}), tentando o fluxo relay"
+cli.main.dry_run_nothing_read_or_written: "dry-run: nada foi lido nem gravado; sem --plan o backup desta placa vai para %{a0}"
+cli.main.dry_run_nothing_written_use_yes: "dry-run: nada foi escrito; use --yes para aplicar em %{a0}"
+cli.main.entries: |2-
+
+  %{a0} (%{a1} entradas, %{a2}:%{a3})
+cli.main.epomaker_sim_family_does_not_match: "EPOMAKER_SIM_FAMILY=%{a0} não confere com a família da placa (%{a1})"
+cli.main.hid_interface_s_matched_the_registry: |2-
+
+  %{a0} interface(s) HID casaram com o registro
+cli.main.hidapi_init_failed: "falha ao inicializar o hidapi: %{a0}"
+cli.main.identify_echo_of_the_request_itself: "identify: eco do próprio pedido — a placa não respondeu 0x8F"
+cli.main.identify_the_reply_is_the_echo: "identify: resposta é o eco do pedido — não é identidade"
+cli.main.identity: "identidade: %{a0} %{a1} [%{a2}]"
+cli.main.in: "%{a0} em %{a1} = %{a2} (%{a3})"
+cli.main.included: "incluída"
+cli.main.interrupted: "INTERROMPIDO: %{a0}"
+cli.main.is_it_speaks_neither_yc500_nor: "%{a0} é %{a1}: não fala nem yc500 nem gen2"
+cli.main.json_written_to: "json gravado em %{a0}"
+cli.main.known_device_s_attached: |2-
+
+  %{a0} dispositivo(s) conhecido(s) conectado(s)
+cli.main.lighting_included: ", iluminação incluída"
+cli.main.loose_frame_0x: "frame avulso: 0x%{a0} %{a1}"
+cli.main.more_than_one_board_connected_pass: "mais de uma placa conectada (%{a0}); passe VID PID explicitamente"
+cli.main.named_command_table_s_entries: "%{a0} tabela(s) de comandos nomeados, %{a1} entradas"
+cli.main.need_vid_and_pid_e_g: "é preciso VID e PID, ex.: `epomaker identify 3151 5038`"
+cli.main.no_get_commands_in_the_embedded: "nenhum comando GET nas tabelas de comandos embutidas"
+cli.main.no_known_board_connected_pass_vid: "nenhuma placa conhecida conectada; passe VID PID explicitamente"
+cli.main.no_opcode_really_answered: "nenhum opcode respondeu de verdade"
+cli.main.no_vendor_collection_trying_relay_flow: "sem coleção de vendor, tentando o fluxo relay"
+cli.main.not_supported: "não suportada"
+cli.main.note_undocumented_layout_only_the_fields: "nota            : layout não documentado; só os campos marcados acima são justificados, o resto fica como desconhecido"
+cli.main.of_records: |2-
+
+  %{a0} de %{a1} registros
+cli.main.opcodes: "opcodes: %{a0}"
+cli.main.opcodes_frame_and_candidate_are_exclusive: "--opcodes, --frame e --candidate são exclusivos; escolha um só"
+cli.main.open: "open: %{a0}"
+cli.main.path_region_per_key_lighting_in: "caminho: região (%{a0} — per_key_lighting %{a1} no arquivo)"
+cli.main.path_royuan_page_legacy_no_per: "caminho: página ROYUAN (legado — sem per_key_lighting)"
+cli.main.payload: "payload : %{a0}"
+cli.main.payload_2: "payload         : %{a0}"
+cli.main.per_region_apply_applied_write_s: "apply por região aplicado: %{a0} escrita(s), %{a1} região conferida(s)"
+cli.main.per_region_backup_written_to_regions: "backup por região gravado em %{a0} (%{a1}: %{a2} regiões, %{a3} suportadas)"
+cli.main.per_region_restore_write_s_region: "restore por região (%{a0}): %{a1} escrita(s), %{a2} região(ões) com prova%{a3}"
+cli.main.probe_sweep_waiting_up_to_ms: "probe-sweep: aguardando 0x8F por até %{a0} ms antes de sondar %{a1} frame(s)"
+cli.main.profile_invalid: "--profile inválido: %{a0}"
+cli.main.profiles: ", %{a0} perfis"
+cli.main.protocol_variants: "%{a0} variantes de protocolo"
+cli.main.records_in_the_vendor_registry: "%{a0} registros no registro do fornecedor"
+cli.main.refused: "recusado: %{a0}"
+cli.main.refused_outside_the_read_allowlist_nothing: "recusado(s): %{a0} — fora da allowlist de leitura; nada foi enviado à placa"
+cli.main.registered_unsupported: ", não suportadas registradas: %{a0}"
+cli.main.relay_identify_failed: "identify relay falhou: %{a0}"
+cli.main.reply: "resposta: %{a0}"
+cli.main.request: "pedido  : %{a0}"
+cli.main.restore_applied_write_s_page_s: "restore aplicado: %{a0} escrita(s), %{a1} página(s) conferidas%{a2}"
+cli.main.session_end_0x02: "session end (0x02) -> %{a0}"
+cli.main.session_end_0x02_no_reply: "session end (0x02) sem resposta: %{a0}"
+cli.main.session_start_0x01: "session start (0x01) -> %{a0}"
+cli.main.session_start_0x01_no_reply: "session start (0x01) sem resposta: %{a0}"
+cli.main.status: "status  : %{a0}"
+cli.main.status_failed: "status falhou: %{a0}"
+cli.main.stop_on_deaf_and_resume_after: "--stop-on-deaf e --resume-after-timeout se contradizem: um para na surdez, o outro espera a placa voltar; escolha um"
+cli.main.stopped_at_0x_save_the_json: "  parou em 0x%{a0}; grave o JSON, recoloque o cabo e sonda de novo (ou use --resume-after-timeout)"
+cli.main.summary_pages_slots_profiles_lighting: "resumo: %{a0} páginas, %{a1} slots, %{a2} perfis, iluminação %{a3}%{a4}%{a5}"
+cli.main.summary_probe_s_answer_s_echo: "resumo: %{a0} sonda(s), %{a1} resposta(s), %{a2} eco(s), %{a3} timeout(s), %{a4} recusada(s), %{a5} retomada(s)"
+cli.main.target: "target  : %{a0}"
+cli.main.the_hid_transport_of_family_is: "transporte HID da família %{a0} ainda não está implementado nesta crate; rode com EPOMAKER_SIM=1 para exercitar o caminho no backend simulado"
+cli.main.unknown_subcommand_use_variants_variants_collisions: |2-
+  subcomando desconhecido: %{a0}
+
+  use: variants | variants collisions | variants resolve <variant> <NAME>
+cli.main.unsupported_in_this_family: "  não suportada nesta família: %{a0}"
+cli.main.use_epomaker_variants_collisions_for_the: |2-
+
+  use `epomaker variants collisions` para as colisões de nome
+cli.main.value_hex_is_required_e_g: "--value HEX é obrigatório (ex.: 00000a00)"
+cli.main.verdict_device_reply: "veredito: resposta do aparelho"
+cli.main.verdict_echo_of_the_request_itself: "veredito: ECO do próprio pedido — o aparelho não respondeu"
+cli.main.warning_frame_byte_7_is_0x: "aviso: byte 7 do frame é 0x%{a0}, mas o checksum de bytes 0..=6 é 0x%{a1}: a placa devolve o próprio eco e o resultado parece \"não suportado\""
+cli.main.watch: "watch: %{a0}"
+cli.main.watch_cannot_connect_to: "watch: não consigo conectar em %{a0}: %{a1}"
+cli.main.watch_could_not_send_watch_subscribe: "watch: não consegui enviar watch.subscribe: %{a0}"
+cli.main.watch_event_s_stopping_due_to: "watch: %{a0} evento(s); encerrando por --count"
+cli.main.watch_stream_interrupted: "watch: fluxo interrompido: %{a0}"
+cli.main.watch_xdg_runtime_dir_is_not: "watch: XDG_RUNTIME_DIR não está definido; passe --socket PATH"
+cli.mouse.0x_1_frame: "  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 frame"
+cli.mouse.0x_the_board_returned_the_request: "0x%{a0} %{a1}: a placa devolveu o próprio pedido (eco) — nesta família isso é \"comando não entendido\", e um valor 0 produz bytes idênticos ao pedido, o que a hidraw não distingue; nada foi reenviado"
+cli.mouse.always_fire_s: "always-fire := %{a0} s"
+cli.mouse.angle_tune: "angle-tune := %{a0}°"
+cli.mouse.angle_tune_before: "angle-tune antes: %{a0}°"
+cli.mouse.angle_tune_before_undetermined: "angle-tune antes: indeterminado — %{a0}"
+cli.mouse.angle_tune_is_not_a_number: "angle-tune: %{a0} não é um número"
+cli.mouse.angle_tune_outside_90_90_degrees: "angle-tune: %{a0} fora de -90..=90 graus"
+cli.mouse.before: "%{a0} antes: %{a1}"
+cli.mouse.before_after_1_frame_each_the: "     antes/depois: %{a0} (1 frame cada, o bloco do ajuste)"
+cli.mouse.before_undetermined: "%{a0} antes: indeterminado — %{a1}"
+cli.mouse.button: "botão %{a0}: %{a1} → %{a2}"
+cli.mouse.button_appears_more_than_once_use: "o botão %{a0} aparece mais de uma vez; use uma atribuição por botão"
+cli.mouse.button_is_not_a_number: "botão %{a0} não é um número"
+cli.mouse.button_map_of_profile_16_buttons: "mapa de botões do perfil %{a0} (16 botões, SET_BUTTON 0x00):"
+cli.mouse.button_outside_0_15_the_mouse: "botão %{a0} fora de 0..=15: o bloco do mouse tem 16 teclas"
+cli.mouse.button_remapping: "remapeamento de botão: %{a0}"
+cli.mouse.button_set_button_0x00_frame: "  botão %{a0}: %{a1} — SET_BUTTON 0x00, frame %{a2}"
+cli.mouse.cadence_ms_before_1_frame_ms: "  cadência : %{a0} ms antes, 1 frame, %{a1} ms depois, relê e compara"
+cli.mouse.cadence_ms_before_1_frame_ms_2: "  cadência : %{a0} ms antes, 1 frame, %{a1} ms depois, relê o bloco e compara"
+cli.mouse.codec_ch585: "codec CH585: %{a0}"
+cli.mouse.debounce_ms: "debounce := %{a0} ms"
+cli.mouse.does_not_fit_in_the_wire: "%{a0}: %{a1} não cabe nos 16 bits do fio (máximo %{a2})"
+cli.mouse.dpi: "dpi := %{a0}"
+cli.mouse.dpi_above_dpi_max: "dpi %{a0} acima de --dpi-max %{a1}"
+cli.mouse.dpi_before: "dpi antes: %{a0}"
+cli.mouse.dpi_below_dpi_min: "dpi %{a0} abaixo de --dpi-min %{a1}"
+cli.mouse.dpi_expects_1_comma_separated_values: "dpi espera 1..=%{a0} valores separados por vírgula; veio %{a1}"
+cli.mouse.dpi_is_not_a_multiple_of: "dpi %{a0} não é múltiplo de --dpi-step %{a1}"
+cli.mouse.dpi_is_not_a_number: "dpi: %{a0} não é um número"
+cli.mouse.dpi_min_0_the_sensor_minimum: "--dpi-min 0: o mínimo do sensor é pelo menos 1 DPI"
+cli.mouse.dpi_min_greater_than_dpi_max: "--dpi-min %{a0} maior que --dpi-max %{a1}: a faixa ficaria vazia"
+cli.mouse.dpi_step_0_divides_nothing: "--dpi-step 0 não divide nada"
+cli.mouse.dry_run_plan_sends_nothing_without: "dry-run: nada é enviado por --plan; sem --set o comando lê e imprime"
+cli.mouse.dry_run_plan_sends_nothing_without_2: "dry-run: nada é enviado por --plan; sem --set o comando lê e imprime o mapa"
+cli.mouse.error_family_unknown_use_ch585_gen2: "erro: --family desconhecida: `%{a0}`; use ch585, gen2 ou yc500"
+cli.mouse.expected_key_value_got_use_debounce: "esperava CHAVE=VALOR, veio %{a0}; use debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid"
+cli.mouse.expected_n_function_got_e_g: "esperava N=FUNÇÃO, veio %{a0}; ex.: 3=forward, 5=dpi+, 7=disabled"
+cli.mouse.get_all_buttons: "  GET_ALL_BUTTONS              %{a0}"
+cli.mouse.get_reads_and_set_writes_pick: "--get lê e --set escreve: escolha um por chamada, para o relatório não misturar"
+cli.mouse.hz: "%{a0} Hz"
+cli.mouse.index_mm: "índice %{a0} (%{a1} mm)"
+cli.mouse.index_outside_the_table: "índice %{a0} (fora da tabela do %{a1})"
+cli.mouse.is_neither_on_nor_off: "%{a0}: %{a1} não é on nem off"
+cli.mouse.key_response: "key-response := %{a0}"
+cli.mouse.key_response_is_neither_stable_nor: "key-response: %{a0} não é stable nem extreme"
+cli.mouse.led_before: "led antes: %{a0}"
+cli.mouse.led_before_undetermined: "led antes: indeterminado — %{a0}"
+cli.mouse.led_before_undetermined_without_the_current: "led antes: indeterminado — %{a0}; sem os campos atuais, um ajuste parcial não pode preservar o resto (informe MODO,VELOCIDADE,BRILHO,RGB)"
+cli.mouse.lift_off_before: "lift-off antes: %{a0}"
+cli.mouse.lift_off_before_undetermined: "lift-off antes: indeterminado — %{a0}"
+cli.mouse.lift_off_index: "lift-off := índice %{a0}"
+cli.mouse.lift_off_index_outside_0_2: "lift-off: índice %{a0} fora de 0..=2 (o vendor aceita [0,1,2])"
+cli.mouse.lift_off_is_not_a_number: "lift-off: %{a0} não é um número"
+cli.mouse.lift_off_is_not_an_index: "lift-off: %{a0} não é um índice"
+cli.mouse.lift_off_mm_exists_in_no: "lift-off: %{a0} mm não existe em nenhuma tabela (1, 2, 3 e 0.7 mm)"
+cli.mouse.map_after: "mapa depois:"
+cli.mouse.map_before: "mapa antes:"
+cli.mouse.mode_speed_brightness_colour_option: "%{a0} modo %{a1} velocidade %{a2} brilho %{a3} cor #%{a4} opção %{a5}"
+cli.mouse.ms: "%{a0} ms"
+cli.mouse.outside_255: "%{a0}: %{a1} fora de %{a2}..=255"
+cli.mouse.plan_1_get_all_buttons_0x81: "plano: 1 GET_ALL_BUTTONS 0x81 (bloco de 16 botões, 1 frame, %{a0} ms de espera)"
+cli.mouse.plan_mouse_button_s_1_frame: "plano: %{a0} botão(ões) do mouse, 1 frame SET_BUTTON 0x00 cada"
+cli.mouse.plan_mouse_configuration_write_s_one: "plano: %{a0} escrita(s) de configuração do mouse, um frame cada"
+cli.mouse.plan_read_only_gets_one_frame: "plano: só leitura (%{a0} GET, um frame cada, %{a1} ms entre eles)"
+cli.mouse.polling_hz: "polling := %{a0} Hz"
+cli.mouse.polling_hz_is_not_in_the: "polling: %{a0} Hz não está na tabela do vendor (125, 250, 500, 1000, 2000, 4000, 8000)"
+cli.mouse.polling_is_not_a_hz_number: "polling: %{a0} não é um número de Hz"
+cli.mouse.profile: "profile := %{a0}"
+cli.mouse.profile_2: "profile %{a0}"
+cli.mouse.profile_is_not_a_number: "perfil %{a0} não é um número"
+cli.mouse.profile_outside_0_frame_byte_1: "perfil %{a0} fora de 0..=%{a1}: o byte 1 do frame não endereça mais"
+cli.mouse.profile_requires_a_number_0_7: "--profile exige um número (0..=7)"
+cli.mouse.read_back: "leitura de volta: %{a0} %{a1}"
+cli.mouse.read_back_angle_tune: "leitura de volta: angle-tune %{a0}°"
+cli.mouse.read_back_angle_tune_undetermined_the: "leitura de volta: angle-tune indeterminado — %{a0}; o alvo é 0, que tem os mesmos bytes do pedido, então a conferência fica fraca"
+cli.mouse.read_back_lift_off: "leitura de volta: lift-off %{a0}"
+cli.mouse.read_back_motion_sync: "leitura de volta: motion-sync %{a0}"
+cli.mouse.read_back_polling_hz: "leitura de volta: polling %{a0} Hz"
+cli.mouse.read_back_profile: "leitura de volta: profile %{a0}"
+cli.mouse.read_back_undetermined_the_target_is: "leitura de volta: indeterminada — %{a0}; o alvo é 0, que tem os mesmos bytes do pedido, então a conferência fica fraca"
+cli.mouse.read_back_undetermined_the_target_is_2: "leitura de volta: %{a0} indeterminada — %{a1}; o alvo é 0, que tem os mesmos bytes do pedido, então a conferência fica fraca"
+cli.mouse.receiver_led_brightness: "receiver-led brilho"
+cli.mouse.receiver_led_colour_is_not_hexadecimal: "receiver-led: cor %{a0} não é hexadecimal"
+cli.mouse.receiver_led_colour_is_not_rrggbb: "receiver-led: cor %{a0} não é RRGGBB"
+cli.mouse.receiver_led_expects_mode_speed_brightness: "receiver-led espera MODO,VELOCIDADE,BRILHO,RGB (ex.: 3,2,4,ff8000), on ou off"
+cli.mouse.receiver_led_mode: "receiver-led modo"
+cli.mouse.receiver_led_speed: "receiver-led velocidade"
+cli.mouse.refused: "%{a0}: recusado — %{a1}"
+cli.mouse.requires_a_number: "%{a0} exige um número"
+cli.mouse.requires_a_number_0_65535: "%{a0} exige um número (0..=65535)"
+cli.mouse.s: "%{a0} s"
+cli.mouse.sensor_read_with_no_byte_decoder: "leitura de sensor sem decodificador de byte"
+cli.mouse.sensor_requires_a_name: "--sensor exige um nome"
+cli.mouse.set_requires_key_value_e_g: "--set exige CHAVE=VALOR (ex.: --set debounce=4)"
+cli.mouse.set_requires_n_function_e_g: "--set exige N=FUNÇÃO (ex.: --set 4=forward)"
+cli.mouse.stage_s_current: "%{a0} estágio(s), atual %{a1} — %{a2}"
+cli.mouse.text: "%{a0} := %{a1}"
+cli.mouse.the_bytes_come_from_the_vendor: "  %{a0}: os bytes vêm do keymapper do vendor (re/vendor/bundle.pretty.js:80451), não de uma captura nesta placa"
+cli.mouse.the_frames_come_from_the_codec: "  %{a0}: os frames vêm do codec (re/vendor/bundle.pretty.js), não de uma captura nesta placa"
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: "sensor desconhecido: %{a0}; use paw3395, paw3399, paw3950, paw3311 ou s205"
+cli.mouse.unknown_setting_see_the_mouse_help: "ajuste desconhecido: %{a0}; veja o --help do mouse"
+cli.mouse.verdict_button_s_confirmed_by_read: "veredito: %{a0} botão(ões) confirmados por leitura"
+cli.mouse.verdict_confirmed_by_read_back: "veredito: %{a0} confirmado por leitura"
+cli.mouse.wheel_release_ms: "wheel-release := %{a0} ms"
+cli.pan1080.catalogue_lines_in_this_pair_use: "  %{a0} linhas do catálogo neste par; use --device-id para uma só"
+cli.pan1080.codec_pan1080_codec_commands_with_a: "codec: pan1080-codec, %{a0} comandos com builder de envio, %{a1} recusados (%{a2})"
+cli.pan1080.model: "  modelo: %{a0} %{a1} %{a2}"
+cli.pan1080.pan1080_has_more_than_one_family: "pan1080: %{a0}:%{a1} tem mais de uma família no catálogo (%{a2}); passe --device-id com o productNum da linha Pan1080"
+cli.pan1080.pan1080_is_in_the_catalogue_but: "pan1080: %{a0}:%{a1} está no catálogo, mas não é Pan1080 (famílias: %{a2})"
+cli.pan1080.pan1080_is_not_in_the_catalogue: "pan1080: %{a0}:%{a1} não está no catálogo; nada foi aberto"
+cli.pan1080.pan1080_needs_a_catalogue_productnum: |2-
+  pan1080: %{a0} precisa de um productNum do catálogo
+  %{a1}
+cli.pan1080.pan1080_pan1080_family: "pan1080 %{a0}:%{a1}  família Pan1080 (%{a2})"
+cli.pan1080.pan1080_with_productnum_is_not_in: "pan1080: %{a0}:%{a1} com productNum %{a2} não está no catálogo; nada foi aberto"
+cli.pan1080.plan_only_no_device_was_opened: "plano apenas: nenhum dispositivo foi aberto e nenhum frame saiu; Pan1080 não tem caminho de escrita reversível neste workspace"
+cli.pan1080.productnum: "productNum %{a0}"
+cli.pan1080.productnum_2: "productNum -"
+cli.pan1080.read_plan_gets_no_frame_was: "plano de leitura: %{a0} GETs, nenhum frame foi enviado"
+cli.perkey.bench_probe_slot: "probe de bancada: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+cli.perkey.check_re_reading_the_pages_bytes: "  conferência: relendo as %{a0} páginas (%{a1} bytes)"
+cli.perkey.colour_out_of_range_expected_rrggbb: "cor %{a0} fora de faixa: esperado RRGGBB com seis dígitos hex (ex.: ff0000), veio %{a1}"
+cli.perkey.did_not_open: "não abriu %{a0}:%{a1}: %{a2}"
+cli.perkey.diff_another_changed_keys: "  diff      : … mais %{a0} teclas alteradas"
+cli.perkey.diff_no_byte_changes: "  diff      : nenhum byte muda"
+cli.perkey.diff_slot_bytes: "  diff slot %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}"
+cli.perkey.echo_label: "eco"
+cli.perkey.empty_slot_use_a_number_or: "slot vazio: use um número ou o nome de uma tecla"
+cli.perkey.expected_slot_key_rrggbb_e_g: "esperado SLOT|KEY=RRGGBB (ex.: 6=ff0000 ou Q=ff0000), veio %{a0}"
+cli.perkey.file: "arquivo %{a0}: %{a1}"
+cli.perkey.file_bytes: "arquivo: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})"
+cli.perkey.file_bytes_2: "arquivo: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})"
+cli.perkey.file_layer_bytes_expected_the_file: "arquivo %{a0}: %{a1} bytes de camada, esperado %{a2} — o arquivo não é um --out desta camada ou está truncado"
+cli.perkey.first_line_is_not: "primeira linha não é %{a0}"
+cli.perkey.get_set_restore_and_one_key: "--get, --set, --restore e --one-key-probe são excludentes: escolha um por chamada"
+cli.perkey.header_declares_bytes_expected: "cabeçalho declara bytes=%{a0}, esperado %{a1}"
+cli.perkey.header_is_not_utf_8_text: "cabeçalho não é texto UTF-8"
+cli.perkey.invalid: ", INVÁLIDO"
+cli.perkey.json_only_works_with_get: "--json só vale com --get"
+cli.perkey.key_is_not_in_the_he65: "tecla %{a0} não está na tabela medida da HE65 V2; nomes aceitos são os rótulos do led_map (A, Q, ShiftLeft, Space, ArrowUp …)"
+cli.perkey.key_slot: "tecla: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+cli.perkey.no_header_separator_absent: "sem cabeçalho %{a0} (separador --- ausente)"
+cli.perkey.no_verify_the_layer_was_not: "sem --verify: a camada não foi relida (a escrita está sem prova nesta execução)"
+cli.perkey.one_key_probe_writes_to_the: "--one-key-probe escreve na camada (lê, altera uma tripla, grava, relê e restaura): exige --yes"
+cli.perkey.opcode_divergence: "divergência de opcode"
+cli.perkey.opcode_save_custom_layer_0x_layer: "  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (camada 0), %{a1} páginas de %{a2} (a última com %{a3})"
+cli.perkey.out_only_works_with_get_it: "--out só vale com --get: é o arquivo que guarda a camada lida"
+cli.perkey.page_payload_bytes_checksum_0x: "  página %{a0}  : %{a1}  (payload %{a2} bytes, checksum 0x%{a3}%{a4})"
+cli.perkey.per_key_layer_keys_bytes: "camada por tecla — %{a0}:%{a1}, %{a2}, %{a3} teclas × %{a4} bytes (%{a5})"
+cli.perkey.per_key_layer_read_failed_the: "leitura da camada por tecla falhou (%{a0}): a placa devolveu %{a1} bytes, esperado %{a2}; nada foi inventado. %{a3}"
+cli.perkey.per_key_layer_read_failed_the_2: "leitura da camada por tecla falhou (%{a0}): %{a1}. A camada não foi inventada; %{a2}"
+cli.perkey.per_key_layer_write_failed: "escrita da camada por tecla falhou: %{a0}"
+cli.perkey.plan_one_write_and_the_restore: "plano: uma escrita e a restauração na mesma execução"
+cli.perkey.plan_rewrite_the_layer_from_the: "plano: reescrever a camada com o arquivo"
+cli.perkey.plan_save_custom_layer_one_triple: "plano: SAVE_CUSTOM_LAYER, uma tripla alterada"
+cli.perkey.probe_failed: "probe: FALHOU — %{a0}"
+cli.perkey.read_back_diverged_at_byte_wanted: "leitura de volta divergiu no byte %{a0}: pedido %{a1}, lido %{a2}"
+cli.perkey.read_back_diverges_at_byte_wanted: "  leitura de volta diverge no byte %{a0}: pedido %{a1}, lido %{a2}"
+cli.perkey.read_back_failed: "  leitura de volta falhou: %{a0}"
+cli.perkey.read_back_failed_2: "leitura de volta falhou: %{a0}"
+cli.perkey.read_back_has_a_different_size: "  leitura de volta tem tamanho diferente do alvo"
+cli.perkey.read_back_identical_to_the_target: "  leitura de volta: idêntica ao alvo, byte a byte"
+cli.perkey.read_back_the_new_triple_is: "  leitura de volta: a tripla nova está na camada, byte a byte"
+cli.perkey.read_back_with_a_different_size: "leitura de volta com tamanho diferente do alvo"
+cli.perkey.restore_failed_the_re_read_is: "  restauração: FALHOU — a releitura não é o snapshot"
+cli.perkey.restore_failed_to_write: "  restauração: FALHOU ao escrever — %{a0}"
+cli.perkey.restore_ok_the_snapshot_came_back: "  restauração: ok — o snapshot voltou e foi relido byte a byte"
+cli.perkey.restore_undetermined_the_re_read_failed: "  restauração: indeterminada — a releitura falhou: %{a0}"
+cli.perkey.restoring_rewriting_the_byte_snapshot: "  restaurando: reescrevendo o snapshot de %{a0} bytes"
+cli.perkey.slot_does_not_exist_in_the: "slot %{a0} não existe na tabela medida da HE65 V2; os slots sem tecla (buracos da matriz) não são endereçáveis por nome"
+cli.perkey.slot_key_r_g_b_hex: |2
+  slot  tecla         r  g  b   hex
+cli.perkey.slot_the_layer_has_triples_0: "slot %{a0}: a camada tem %{a1} triplas (0..%{a2})"
+cli.perkey.the_board_answered_another_opcode_nothing: "a placa respondeu outro opcode; nada foi enviado e nenhum plano existe. Confira a família e a variante de protocolo (v1/v2) numa sessão nova — sem replug automático"
+cli.perkey.the_file_is_from_family_and: "o arquivo é da família %{a0} e a placa fala %{a1}; nada foi escrito"
+cli.perkey.the_per_key_colour_channel_did: "o canal de cor por tecla não respondeu nesta sessão; nada foi enviado e este comando não repluga nem reenvia — repita a leitura numa sessão nova se quiser confirmar"
+cli.perkey.the_read_did_not_arrive_nothing: "a leitura não chegou; nada foi enviado. Verifique se outra aplicação segura o HID e tente numa sessão nova — sem replug automático"
+cli.perkey.transport_label: "transporte"
+cli.perkey.unknown_date: "data desconhecida"
+cli.perkey.unknown_family: "família desconhecida"
+cli.perkey.unknown_origin: "origem desconhecida"
+cli.perkey.usage_epomaker_light_perkey_vid_pid: "usage: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]"
+cli.perkey.valid: ", válido"
+cli.perkey.verdict_failed_no_read_back_and: "veredito: falhou — sem leitura de volta e sem restauração confirmada"
+cli.perkey.verdict_failed_the_layer_does_not: "veredito: falhou — a camada não confere e a restauração não foi confirmada"
+cli.perkey.verdict_failed_the_probe_did_not: "veredito: falhou — o probe não conferiu e a restauração não foi confirmada"
+cli.perkey.verdict_ok_the_key_changed_was: "veredito: ok — a tecla mudou, foi relida e a camada voltou aos %{a0} bytes originais"
+cli.perkey.verdict_ok_the_written_layer_is: "veredito: ok — a camada gravada é a pedida"
+cli.perkey.verdict_probe_failed_but_the_layer: "veredito: falhou no probe, mas a camada foi restaurada e conferida"
+cli.perkey.verdict_restored_the_original_bytes_came: "veredito: restaurado — os bytes originais voltaram e foram relidos"
+cli.perkey.verify_checks_a_write_use_it: "--verify confere uma escrita: use junto de --set ou --restore"
+cli.perkey.write: "escrita: %{a0}"
+cli.perkey.write_frames_sent: "escrita: %{a0} frames enviados"
+cli.probe.0x_came_back_as_echo_deafness: "0x%{a0} voltou como eco: assinatura de surdez; %{a1}"
+cli.probe.0x_did_not_answer: "0x%{a0} não respondeu: %{a1}"
+cli.probe.0x_did_not_answer_and_0x8f: "0x%{a0} não respondeu e 0x8F não voltou em %{a1} ms: %{a2}"
+cli.probe.deaf_message: "placa surda (board is deaf): nenhuma resposta — tire e recoloque o cabo antes de continuar (replug before continuing)"
+cli.probe.echo_of_the_request_itself: "eco do próprio pedido"
+cli.probe.empty_frame: "frame vazio"
+cli.probe.empty_opcode_list: "lista de opcodes vazia"
+cli.probe.frame_has_bytes_the_maximum_is: "frame tem %{a0} bytes; o máximo é %{a1}"
+cli.probe.initial_liveness_check_reply_attempt_s: "resposta da verificação inicial (%{a0} tentativa(s))"
+cli.probe.invalid_byte: "byte inválido: %{a0}"
+cli.probe.invalid_byte_two_digit_hex_e: "byte inválido: %{a0} (hex de dois dígitos, ex.: e5 07 00)"
+cli.probe.invalid_opcode_hex_from_0_to: "opcode inválido: %{a0} (hex de 0 a ff)"
+cli.probe.liveness_check_after_the_0x_timeout: "verificação de vida depois do timeout de 0x%{a0} (%{a1} tentativa(s)): %{a2}"
+cli.probe.not_on_the_read_allowlist_nothing: "não está na allowlist de leitura; nada foi enviado"
+cli.probe.still_silent: "ainda em silêncio"
+cli.probe.the_board_came_back: "a placa voltou"
+cli.probe.the_board_did_not_answer_0x8f: "a placa não respondeu 0x8F a tempo; nenhum outro opcode foi enviado"
+cli.profile.0x_not_supported_on_this_board: "0x%{a0} %{a1}: não suportada nesta placa (ou o valor é 0) — a placa devolveu o próprio pedido (eco), e uma resposta de valor 0 tem exatamente os mesmos bytes do pedido, o que a hidraw não distingue; a HE65 V2 mede esse eco para 0x89 (KBOPTION) e 0x8C (cor por tecla), e mediu 0x84 (GET_PROFILE) assim também. Nada foi reenviado"
+cli.profile.active_profile: "perfil ativo: %{a0}"
+cli.profile.cadence_ms_before_1_frame_ms: "cadência : %{a0} ms antes, 1 frame, %{a1} ms depois, relê e compara"
+cli.profile.cannot_open_the_hid_of: "não consigo abrir o HID de %{a0}:%{a1}: %{a2}"
+cli.profile.get_autoos_outside_the_layout: "GET_AUTOOS fora do layout: %{a0}"
+cli.profile.get_debounce_outside_the_layout: "GET_DEBOUNCE fora do layout: %{a0}"
+cli.profile.get_profile_outside_the_layout: "GET_PROFILE fora do layout: %{a0}"
+cli.profile.get_sleeptime_outside_the_layout: "GET_SLEEPTIME fora do layout: %{a0}"
+cli.profile.plan_path_tried_to_read_0x: "caminho de plano tentou ler 0x%{a0} sem dispositivo aberto"
+cli.profile.plan_path_tried_to_write_0x: "caminho de plano tentou escrever 0x%{a0} sem dispositivo aberto"
+cli.profile.plan_profile_change_1_write_frame: "plano: troca de perfil (%{a0}), 1 frame de escrita"
+cli.profile.plan_with_no_set_there_is: "plano: sem --set não há escrita; só GET_PROFILE 0x%{a0} (1 frame, %{a1} ms de espera)"
+cli.profile.profile: "perfil %{a0}"
+cli.profile.profile_before: "perfil antes: %{a0}"
+cli.profile.profile_before_undetermined: "perfil antes: indeterminado — %{a0}"
+cli.profile.read_1_get_profile_0x_the: "  leitura 1 : GET_PROFILE 0x%{a0} — o valor antes (1 frame)"
+cli.profile.read_2_get_profile_0x_the: "  leitura 2 : GET_PROFILE 0x%{a0} — a conferência (1 frame)"
+cli.profile.read_back_does_not_match_on: "leitura de volta não confere em %{a0}: esperado %{a1}, lido %{a2}; a placa respondeu mas o firmware não mudou (nada foi reenviado)"
+cli.profile.read_back_profile: "leitura de volta: perfil %{a0}"
+cli.profile.set_is_not_a_profile_number: "--set %{a0} não é um número de perfil (0..=%{a1})"
+cli.profile.the_frame_comes_from_the_codec: "  %{a0}: o frame vem do codec (base_1ce4de03.pretty.js:167-171), não de uma captura nesta placa"
+cli.profile.verdict_the_profile_changed_in_the: "veredito: o perfil mudou no firmware"
+cli.profile.write_set_profile_0x_with_profile: "  escrita   : SET_PROFILE 0x%{a0} com perfil %{a1} — 1 frame"
+cli.profile_ops.byte: "byte %{a0} = %{a1}"
+cli.profile_ops.cadence_10_ms_before_each_frame: "  cadência   : 10 ms antes de cada frame, %{a0} ms depois do último"
+cli.profile_ops.check_0x8a_reads_of_profile_compared: "  conferência: %{a0} leituras 0x8A do perfil %{a1} comparadas byte a byte"
+cli.profile_ops.check_the_file_reopens_through_the: "conferência: o arquivo reabre pelo parser do via-registry com o mesmo USB, a mesma matriz e os mesmos slots do layout oficial"
+cli.profile_ops.embedded_json: "JSON embutido: %{a0}"
+cli.profile_ops.exported: "exportado  : %{a0} %{a1}:%{a2} -> %{a3}"
+cli.profile_ops.family_does_not_apply_to_via: "--family %{a0} não vale para via-export: use via (as dez placas QMK)"
+cli.profile_ops.format_layers_x_matrix_keys_per: "formato    : %{a0} camadas, matriz %{a1}x%{a2}, %{a3} teclas por camada, %{a4} reports"
+cli.profile_ops.from_and_to_are_the_same: "--from %{a0} e --to %{a1} são o mesmo perfil: não há cópia"
+cli.profile_ops.from_n_is_not_a_profile: "--from N não é um número de perfil"
+cli.profile_ops.from_n_is_required: |2-
+  --from N é obrigatório
+
+  %{a0}
+cli.profile_ops.gen2_bulk_did_not_encode_the: "bulk gen2 não codificou a camada: %{a0}"
+cli.profile_ops.geometry_layers_x_28_b_reports: "geometria  : %{a0} camadas, %{a1}x%{a2}, %{a3} reports de 28 B"
+cli.profile_ops.hid: "HID %{a0}:%{a1}: %{a2}"
+cli.profile_ops.invalid_official_definition: "definição oficial inválida: %{a0}"
+cli.profile_ops.is_not_among_via_registry_s: "%{a0}:%{a1} não está entre as dez placas QMK/VIA do via-registry: %{a2}"
+cli.profile_ops.landing_ms_between_the_last_read: "  pouso      : %{a0} ms entre a última leitura e a primeira escrita; nada do perfil de destino é lido antes"
+cli.profile_ops.no_interface_on_usage_page: "nenhuma interface na usage page %{a0}/%{a1}"
+cli.profile_ops.note_was_not_opened_in_the: "nota       : não foi aberto no app VIA nesta bancada; o keymap vem da placa, a definição é a oficial do vendor"
+cli.profile_ops.out_file_json_is_required: |2-
+  --out FILE.json é obrigatório
+
+  %{a0}
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: "plano: profile-copy (gen2), nada foi enviado"
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: "profile-copy só cobre o gen2: o %{a0} transmite 504 dos 512 bytes da camada, então os slots 126 e 127 do destino ficariam indefinidos — nada foi lido nem escrito"
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: "perfil %{a0}/%{a1} fora de 0..=%{a2}: o gen2 endereça %{a3} perfis"
+cli.profile_ops.protocol: "protocolo  : %{a0}"
+cli.profile_ops.read_1_8: "  leitura 1/8: %{a0}"
+cli.profile_ops.serialisation: "serialização: %{a0}"
+cli.profile_ops.short_via_reply_bytes_minimum_32: "resposta curta do VIA: %{a0} bytes (mínimo 32)"
+cli.profile_ops.source_profile_0x8a_reads_b_ms: "  origem     : perfil %{a0} — %{a1} leituras 0x8A (%{a2} B, %{a3} ms entre páginas)"
+cli.profile_ops.source_profile_read_b_pages_ms: "origem     : perfil %{a0} lido (%{a1} B, %{a2} páginas, %{a3} ms entre elas)"
+cli.profile_ops.target_profile_0x0a_writes_56_b: "  destino    : perfil %{a0} — %{a1} escritas 0x0A (56 B por página, commit na última)"
+cli.profile_ops.target_profile_written_pages_in_s: "destino    : perfil %{a0} escrito (%{a1} páginas em %{a2} s)"
+cli.profile_ops.the_board_does_not_know_0xff: "a placa não conhece %{a0} (0xFF na resposta)"
+cli.profile_ops.the_definition_is_not_an_object: "a definição não é um objeto"
+cli.profile_ops.the_export_did_not_preserve_the: "o export não preservou USB/matriz da definição"
+cli.profile_ops.the_export_did_not_preserve_the_2: "o export não preservou os slots do layout oficial"
+cli.profile_ops.the_export_does_not_reopen: "o export não reabre: %{a0}"
+cli.profile_ops.the_frames_come_from_the_codec: "  %{a0}: os frames vêm do codec (0x8a/0x0a, base_1ce4de03.pretty.js), não de uma captura nesta bancada"
+cli.profile_ops.to_m_is_not_a_profile: "--to M não é um número de perfil"
+cli.profile_ops.to_m_is_required: |2-
+  --to M é obrigatório
+
+  %{a0}
+cli.profile_ops.unexpected_reply_to: "resposta inesperada a %{a0}: %{a1}"
+cli.profile_ops.verdict_profile_is_byte_for_byte: "veredito   : o perfil %{a0} é byte a byte o perfil %{a1} (%{a2} comparados)"
+cli.profile_ops.write: "  escrita %{a0}/%{a1} : %{a2}"
+cli.profile_ops.write_1: "  escrita 1/%{a0} : %{a1}"
+cli.profile_ops.zero_layer_keymap_nothing_to_export: "keymap de zero camadas: nada a exportar"
+cli.read_plan.outside_the_read_allowlist_will_not: "  fora da allowlist de leitura (não serão enviados): %{a0}"
+cli.read_plan.page: "page %{a0}"
+cli.read_plan.read_plan_codec_read_plan_regions: "plano de leitura: %{a0} (read_plan do codec + regiões, %{a1}, %{a2} opcode(s))"
+cli.read_plan.read_plan_fixed_list_opcode_s: "plano de leitura: %{a0} (lista fixa, %{a1} opcode(s))"
+cli.read_plan.read_plan_regions_of_opcode_s: "plano de leitura: %{a0} (regiões de %{a1}, %{a2} opcode(s))"
+cli.region.a_per_region_backup_cannot_be: "não se compara um backup por região com um backup selado"
+cli.region.apply_with_no_check_on_the: "apply sem conferência em %{a0}: %{a1}; os frames de escrita saíram, mas a placa não deixou reler — rode de novo quando ela responder"
+cli.region.backup_without_the_keymap_layers_region: "backup sem a região keymap_layers"
+cli.region.before_the_apply: "antes do apply"
+cli.region.change_s_in_compared_region_s: "%{a0} mudança(s) em %{a1} região(ões) comparada(s)"
+cli.region.does_not_use_per_region_keymap: "%{a0} não usa --keymap por região"
+cli.region.dry_run_with_no_backup: "dry-run sem backup"
+cli.region.edit_at_runs_past_the_byte: "edição em %{a0}..%{a1} passa do keymap de %{a2} bytes"
+cli.region.expects_bytes_per_key_got: "%{a0} espera %{a1} bytes por tecla, recebeu %{a2}"
+cli.region.family_field: "família"
+cli.region.index_outside_layer_0: "índice %{a0} fora da camada %{a1} (0..%{a2})"
+cli.region.invalid_hex_value: "valor hex inválido `%{a0}`"
+cli.region.invalid_index: "índice inválido `%{a0}`"
+cli.region.keymap_expects_layer_index_value_e: "--keymap espera CAMADA:INDICE:VALOR (ex.: base:12:hid:04), veio `%{a0}`"
+cli.region.layer_outside_the_matrix_0: "camada %{a0} fora da matriz %{a1} (0..%{a2})"
+cli.region.layer_outside_the_matrix_0_1: "camada %{a0} fora da matriz %{a1} (0..1)"
+cli.region.no_semantic_change: "nenhuma mudança semântica"
+cli.region.per_region_diff: "diff por região (%{a0}):"
+cli.region.read_failure: "FALHA DE LEITURA"
+cli.region.ruilianwei_raw_expects_4_bytes_8: "raw da 睿联威 espera 4 bytes (8 dígitos hex)"
+cli.region.slot_of_the_base_layer_is: "o slot %{a0} da camada base é a tecla Fn ([0x0A,0x01,0x00,0x00]); o fornecedor não permite remapear a Fn (Fn按键无法修改)"
+cli.region.state_before_the_restore: "estado antes do restore"
+cli.region.text: "%{a0}: %{a1} — %{a2}"
+cli.region.the_backend_speaks_another_family_than: "o backend fala outra família que a placa"
+cli.region.unknown_layer_use_base_or_fn: "camada desconhecida `%{a0}`; use base ou fn"
+cli.royuan_region.0x8c_came_back_echo_frame_byte: "0x8c voltou ECO: frame idêntico ao pedido byte a byte; a placa não respondeu"
+cli.royuan_region.0x_came_back_echo_frame_identical: "0x%{a0} voltou ECO: frame idêntico ao pedido nas duas sondas (nonce 0x%{a1} e 0x%{a2}); a placa não responde a este opcode"
+cli.royuan_region.0x_came_back_echo_the_frame: "0x%{a0} voltou ECO: o frame é idêntico ao pedido byte a byte; a placa não respondeu"
+cli.royuan_region.0x_slot_page_came_back_as: "0x%{a0} slot %{a1} página %{a2} voltou como eco do pedido (%{a3}, a partir de %{a4} ms); a placa não respondeu"
+cli.royuan_region.1_new_attempt: "1 nova tentativa"
+cli.royuan_region.7_bytes_expected_received: "7 bytes esperados, %{a0} recebidos"
+cli.royuan_region.addresses_profiles: "%{a0} endereça %{a1} perfis"
+cli.royuan_region.bytes_expected_received: "%{a0} bytes esperados, %{a1} recebidos"
+cli.royuan_region.get_fn_0x90_echoes_on_the: "GET_FN (0x90) volta eco na HE65 V2: a camada Fn não é lida, capturada nem escrita no gen2"
+cli.royuan_region.magnetic_block_of_bytes_is_not: "bloco magnético de %{a0} bytes não é uma sequência de páginas de %{a1} (teto %{a2} bytes); o arquivo não é o que esta placa lê"
+cli.royuan_region.new_attempts: "%{a0} novas tentativas"
+cli.royuan_region.profile_page: "%{a0} (perfil %{a1}, página %{a2})"
+cli.royuan_region.slot: "slot %{a0}"
+cli.royuan_region.slot_of_the_fn_layer: "slot %{a0} da camada Fn"
+cli.royuan_region.sub_page: "%{a0} (sub %{a1}, página %{a2})"
+cli.royuan_region.the_layer_has_bytes_this_slot: "a camada %{a0} tem %{a1} bytes; este slot cai fora"
+cli.royuan_region.the_layer_has_slots: "a camada tem %{a0} slots"
+cli.royuan_region.the_measured_magnetic_block_is_gen2: "o bloco magnético medido é o do gen2 (0xE5/0x65)"
+cli.screen.320x172_240x240_or_394x142: "320x172, 240x240 ou 394x142"
+cli.screen.ack_ac_aa_aa_55_55: "ack     : AC AA AA 55 55 — limpeza confirmada pelo painel"
+cli.screen.ack_no_reply_the_clear_was: "ack     : sem resposta (%{a0}); a limpeza não foi confirmada"
+cli.screen.action_image: "imagem"
+cli.screen.animation: "animação"
+cli.screen.animation_requires_delay_ms_n_1: "--animation exige --delay-ms N (1..=255): 0 é a marca de imagem estática"
+cli.screen.brightness: "brilho"
+cli.screen.brightness_is_not_a_number_0: "--brightness %{a0} não é um número (0..=100)"
+cli.screen.brightness_outside_0: "--brightness %{a0} fora de 0..=%{a1}"
+cli.screen.cadence_ms_between_pages_no_read: "  cadência        : %{a0} ms entre páginas, sem leitura antes da escrita"
+cli.screen.clear: "limpar"
+cli.screen.clock: "  relógio         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}"
+cli.screen.clock_2: "relógio"
+cli.screen.could_not_convert_the_system_clock: "não consegui converter o relógio do sistema para hora local"
+cli.screen.delay_0_still_image: "  atraso          : 0 (imagem estática)"
+cli.screen.delay_ms_is_not_a_millisecond: "--delay-ms %{a0} não é um número de milissegundos"
+cli.screen.delay_ms_outside_1_255_byte: "delay %{a0} ms fora de 1..=255: o byte 3 é um u8 e 0 marca imagem estática; nada foi enviado"
+cli.screen.delay_ms_per_frame: "  atraso          : %{a0} ms por quadro"
+cli.screen.directory: "  diretório       : %{a0}"
+cli.screen.effect: "efeito"
+cli.screen.effect_is_not_a_byte_0: "--effect %{a0} não é um byte (0..=255)"
+cli.screen.effect_raw_byte_the_vendor_publishes: "  efeito          : %{a0} (byte cru: o vendor não publica vocabulário)"
+cli.screen.expected_ack_ac_aa_aa_55: "  ack esperado    : AC AA AA 55 55 depois do frame"
+cli.screen.file: "  arquivo         : %{a0}"
+cli.screen.format: "  formato         : %{a0}"
+cli.screen.format_and_page_ms_only_work: "--format e --page-ms só valem para --image/--animation"
+cli.screen.format_unknown_use_rgb565_or_rgb888: "--format %{a0} desconhecido; use rgb565 ou rgb888"
+cli.screen.frame: "    quadro %{a0}   : %{a1}"
+cli.screen.frame_2: "  frame   : %{a0}"
+cli.screen.frame_b_pages: "  quadro          : %{a0} B, %{a1} páginas"
+cli.screen.frame_page: "quadro %{a0} · página %{a1}"
+cli.screen.frames_b_each_delay_ms: "  quadros         : %{a0} (%{a1} B cada, delay %{a2} ms)"
+cli.screen.image: "imagem %{a0}: %{a1}"
+cli.screen.inconsistent_plan_pages_computed_encoded: "plano inconsistente: %{a0} páginas calculadas, %{a1} codificadas"
+cli.screen.is_x_and_the_first_frame: "%{a0} é %{a1}x%{a2} e o primeiro quadro é %{a3}x%{a4}: todos os quadros precisam da mesma geometria"
+cli.screen.language: "idioma"
+cli.screen.language_code: "  idioma          : %{a0} (código %{a1})"
+cli.screen.language_unknown_use_zh_en_or: "--language %{a0} desconhecido; use zh, en ou ja"
+cli.screen.no_image_file_in_the_directory: "nenhum arquivo de imagem no diretório"
+cli.screen.page_ms_is_not_a_millisecond: "--page-ms %{a0} não é um número de milissegundos"
+cli.screen.page_ms_is_too_large_maximum: "--page-ms %{a0} é grande demais (máximo 1000)"
+cli.screen.panel_x: "  painel          : %{a0}x%{a1}"
+cli.screen.pick_one_action_per_call_image: "escolha uma ação por chamada: --image, --animation, --clock, --clear, --language, --brightness ou --effect"
+cli.screen.plan_frames_pages_of_b: "plano: %{a0} quadros, %{a1} páginas de %{a2} B"
+cli.screen.plan_one_write_frame: "plano: %{a0} — um frame de escrita"
+cli.screen.read_none_before_the_write: "  leitura : nenhuma antes da escrita"
+cli.screen.rgb565_0x25_2_b_pixel_big: "rgb565 (0x25, 2 B/pixel, big-endian)"
+cli.screen.rgb888_0x29_3_b_pixel_channel: "rgb888 (0x29, 3 B/pixel, ordem de canal não estabelecida)"
+cli.screen.screen_animation_plan_nothing_sent: "screen — plano de animação (nada foi enviado)"
+cli.screen.screen_image_plan_nothing_sent: "screen — plano de imagem (nada foi enviado)"
+cli.screen.sending_animation_of_frames_pages_per: "enviando: animação de %{a0} quadros, %{a1} páginas por quadro, delay %{a2} ms"
+cli.screen.sending_image_x_pages_ms_between: "enviando: imagem %{a0}x%{a1}, %{a2} páginas, %{a3} ms entre páginas"
+cli.screen.sent_0x27_language: "enviado: 0x27 idioma %{a0}"
+cli.screen.sent_0x28_with: "enviado: 0x28 com %{a0}:%{a1}:%{a2}"
+cli.screen.sent_0x2b_effect: "enviado: 0x2B efeito %{a0}"
+cli.screen.sent_0x2e_brightness: "enviado: 0x2E brilho %{a0}"
+cli.screen.sent_0xac_clear: "enviado: 0xAC (limpar)"
+cli.screen.sent_pages_frames_in_s: "enviado : %{a0} páginas (%{a1} frames) em %{a2} s"
+cli.screen.sent_pages_in_s: "enviado : %{a0} páginas em %{a1} s"
+cli.screen.system_clock_before_1970: "relógio do sistema antes de 1970: %{a0}"
+cli.screen.target_hid_64_b_feature_report: "  destino : HID %{a0}:%{a1}, feature report de 64 B, report id 0"
+cli.screen.text: "  %{a0}: %{a1}"
+cli.screen.the_frame_comes_from_the_codec: "  %{a0}: o frame vem do codec (sonix-codec/src/screen.rs), não de uma captura nesta bancada"
+cli.screen.the_header_and_checksum_come_from: "  %{a0}: o cabeçalho e o checksum vêm do codec, não de uma captura"
+cli.screen.the_header_says_x_but_decoding: "o cabeçalho diz %{a0}x%{a1} mas a decodificação deu %{a2}x%{a3}"
+cli.screen.the_image_is_x_the_codec: "a imagem é %{a0}x%{a1}; o contrato do codec só aceita %{a2} — nada foi enviado"
+cli.screen.the_panel_replied_instead_of_ac: "o painel respondeu %{a0} em vez de AC AA AA 55 55; a limpeza não foi confirmada"
+cli.screen.too_many_frames_the_x_panel: "quadros demais: %{a0} (o painel %{a1}x%{a2} aceita no máximo %{a3}); nada foi enviado"
+cli.settings.autoos: "autoos := %{a0}"
+cli.settings.autoos_2: "autoos   : %{a0}"
+cli.settings.autoos_3: "autoos %{a0}"
+cli.settings.autoos_before: "autoos antes: %{a0}"
+cli.settings.autoos_before_undetermined: "autoos antes: indeterminado — %{a0}"
+cli.settings.before_after_1_frame_each_never: "     antes/depois: %{a0} (1 frame cada, nunca a keymap)"
+cli.settings.debounce: "debounce := %{a0}"
+cli.settings.debounce_2: "debounce : %{a0}"
+cli.settings.debounce_3: "debounce %{a0}"
+cli.settings.debounce_before: "debounce antes: %{a0}"
+cli.settings.debounce_before_undetermined: "debounce antes: indeterminado — %{a0}"
+cli.settings.expected_key_value_got_use_debounce: "esperava CHAVE=VALOR, veio %{a0}; use debounce=5, sleeptime=120, autoos=1, kboption=00000000"
+cli.settings.kboption: "kboption := %{a0}"
+cli.settings.kboption_anti_mistouch_and_wasd_are: "kboption: anti-mistouch e wasd são 0 ou 1"
+cli.settings.kboption_before: "kboption antes: %{a0}"
+cli.settings.kboption_expects_10_hex_digits_5: "kboption espera 10 dígitos hex (5 bytes: os, fn, anti, rt/25, wasd), veio %{a0}"
+cli.settings.kboption_fn_anti_rt_ms_wasd: "kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}"
+cli.settings.kboption_is_not_hexadecimal: "kboption: %{a0} não é hexadecimal"
+cli.settings.kboption_rt_25_above_5_125: "kboption: rt/25 = %{a0} acima de 5 (125 ms); o vendor lê este byte como 0 acima disso"
+cli.settings.kboption_system_byte_outside_0_3: "kboption: byte do sistema %{a0} fora de 0..=3 (0 win, 1 mac, 2 ios, 3 android)"
+cli.settings.plan_configuration_write_s_one_frame: "plano: %{a0} escrita(s) de configuração (%{a1}), um frame cada"
+cli.settings.read_back_autoos: "leitura de volta: autoos %{a0}"
+cli.settings.read_back_debounce: "leitura de volta: debounce %{a0}"
+cli.settings.read_back_kboption: "leitura de volta: kboption %{a0}"
+cli.settings.read_back_sleeptime_min: "leitura de volta: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min"
+cli.settings.set_requires_key_value_e_g: "--set exige CHAVE=VALOR (ex.: --set debounce=5)"
+cli.settings.sleeptime_before_min: "sleeptime antes: %{a0}/%{a1}/%{a2}/%{a3} min"
+cli.settings.sleeptime_before_undetermined: "sleeptime antes: indeterminado — %{a0}"
+cli.settings.sleeptime_expected_1_or_4_numbers: "sleeptime: esperava 1 ou 4 números (ex.: 120 ou 120,120,1680,1680), veio %{a0}"
+cli.settings.sleeptime_is_not_a_number: "sleeptime: %{a0} não é um número"
+cli.settings.sleeptime_min: "sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min"
+cli.settings.sleeptime_min_2: "sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min"
+cli.settings.the_frames_come_from_the_codec: "  %{a0}: os frames vêm do codec (base_1ce4de03.pretty.js), não de uma captura nesta placa"
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: "ajuste desconhecido: %{a0}; use debounce, sleeptime, autoos ou kboption"
+cli.settings.verdict_auto_os_confirmed_by_read: "veredito: auto-OS confirmado por leitura"
+cli.settings.verdict_debounce_confirmed_by_read_back: "veredito: debounce %{a0} confirmado por leitura"
+cli.settings.verdict_kboption_confirmed_by_read_back: "veredito: kboption confirmado por leitura"
+cli.settings.verdict_sleeptime_confirmed_by_read_back: "veredito: sleeptime confirmado por leitura"
+cli.slotwrite.dry_run_nothing_was_sent_use: "dry-run: nada foi enviado; use --yes para escrever em %{a0}:%{a1}"
+cli.slotwrite.identity: "identidade: %{a0}"
+cli.slotwrite.read_back_slot: "leitura de volta: slot %{a0} = %{a1} (%{a2})"
+cli.slotwrite.restore_confirmed_by_read_back: "restore confirmado por leitura"
+cli.slotwrite.restore_did_not_confirm_the_original: "restore não confirmou o original: esperado %{a0}, lido %{a1}"
+cli.slotwrite.restore_slot: "restore: slot %{a0} = %{a1}"
+cli.slotwrite.slot_profile_writes_with_frame: "slot %{a0} perfil %{a1}: escreve %{a2} com frame %{a3}"
+cli.slotwrite.the_write_did_not_reach_the: "a escrita não chegou ao firmware; o slot segue igual"
+cli.slotwrite.verdict_the_board_answered_but_the: "veredito: a placa respondeu, mas o slot não mudou"
+cli.slotwrite.verdict_the_value_reached_the_firmware: "veredito: o valor chegou ao firmware"
+cli.slotwrite.write_frame_sent: "frame de escrita enviado"
+cli.stream.audio_device_is_not_in_the: "dispositivo de áudio `%{a0}` não está na lista do servidor de som (%{a1}); use --list-devices"
+cli.stream.audio_enumeration_absent_pactl_is_not: "enumeração de áudio ausente: `pactl` não está no PATH; a stack Pulse/PipeWire expõe o socket, mas o CLI não tem ferramenta de listagem e `epomaker-music` não reexporta a introspecção"
+cli.stream.audio_sources: "fontes de áudio (%{a0}):"
+cli.stream.average_colour: "cor média : %{a0}"
+cli.stream.backend: "backend   : %{a0}"
+cli.stream.cannot_open_hid_vendor_collection_0xffff: "não consigo abrir o HID %{a0}:%{a1} (coleção de vendor 0xffff/2): %{a2}"
+cli.stream.cannot_run_pactl: "não consigo executar `pactl`: %{a0}"
+cli.stream.cannot_start_audio_capture: "não consigo iniciar a captura de áudio: %{a0}"
+cli.stream.cannot_validate: "não consigo validar `%{a0}`: %{a1}"
+cli.stream.capture: "captura: %{a0}"
+cli.stream.cpu_at_c: "CPU       : %{a0} % a %{a1} °C"
+cli.stream.default_sink_monitor: "monitor do sink padrão [%{a0}]"
+cli.stream.detected: "%{a0} (detectado)"
+cli.stream.device_with_no_value_use_a: "--device sem valor; use um nome de fonte ou @DEFAULT_MONITOR@"
+cli.stream.disk_gib_free_of_gib: "disco     : %{a0} GiB livres de %{a1} GiB"
+cli.stream.duration: "duração   : %{a0}"
+cli.stream.duration_invalid_use_seconds_greater_than: "--duration inválido: `%{a0}` (use segundos, maior que zero)"
+cli.stream.family: "família   : %{a0}"
+cli.stream.first_frame: "primeiro frame: %{a0}"
+cli.stream.fps: "%{a0} fps"
+cli.stream.fps_invalid_use_a_number_greater: "--fps inválido: `%{a0}` (use um número maior que zero)"
+cli.stream.fps_nominal_capture_fps: "%{a0} fps (captura nominal %{a1} fps)"
+cli.stream.frame: "frame     : %{a0}"
+cli.stream.frame_s_in_s_effective_rate: "%{a0} frame(s) em %{a1} s — taxa efetiva %{a2} fps"
+cli.stream.frame_s_in_s_rate_not: "%{a0} frame(s) em %{a1} s — taxa não medida (frame único)"
+cli.stream.gain_tilt_contrast_release_min_db: "ganho %{a0}, tilt %{a1}, contraste %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} quadros"
+cli.stream.hid: "HID %{a0}: %{a1}"
+cli.stream.hid_64_byte_feature_report_report: "HID %{a0}, relatório de feature de 64 bytes, report id 0"
+cli.stream.hz_hop: "%{a0} (%{a1} Hz, hop %{a2})"
+cli.stream.interval_invalid_use_seconds_greater_than: "--interval inválido: `%{a0}` (use segundos, maior que zero)"
+cli.stream.invalid_0x22_frame: "frame 0x22 inválido: %{a0}"
+cli.stream.invalid_expected_a_number: "%{a0} inválido: `%{a1}` (número esperado)"
+cli.stream.invalid_expected_an_integer: "%{a0} inválido: `%{a1}` (inteiro esperado)"
+cli.stream.invalid_use_an_integer_0: "%{a0} inválido: `%{a1}` (use um inteiro ≥ 0)"
+cli.stream.json: "json: %{a0}"
+cli.stream.kernel_proc_hwmon_statvfs: "kernel: /proc, hwmon, statvfs(%{a0})"
+cli.stream.label_the_frames_do_not_change: "%{a0} (rótulo; os frames não mudam)"
+cli.stream.last_colour: "última cor: %{a0}"
+cli.stream.levels: "níveis    : %{a0}"
+cli.stream.monitor: "monitor   : %{a0}"
+cli.stream.monitor_2: "  (monitor)"
+cli.stream.mount: "montagem  : %{a0}"
+cli.stream.music: "music: %{a0}"
+cli.stream.music_2: "music %{a0}:%{a1} — %{a2}"
+cli.stream.network_gib_sent_gib_received_since: "rede      : %{a0} GiB enviados, %{a1} GiB recebidos (desde o boot)"
+cli.stream.no_audio_on: "sem áudio em %{a0}: %{a1}"
+cli.stream.no_ceiling: "sem teto"
+cli.stream.no_ceiling_nominal_capture_fps: "sem teto (captura nominal %{a0} fps)"
+cli.stream.no_listed_source: "nenhuma fonte listada"
+cli.stream.no_screen: "sem tela: %{a0}"
+cli.stream.no_sensor_no_panel_metric_could: "sem sensor: nenhuma métrica do painel pôde ser lida (%{a0}); recusando enviar um frame 0x22 de zeros"
+cli.stream.note_parameters_validated_in_the_vendor: "nota      : parâmetros validados no Configure do fornecedor; a curva do frame continua a medida em epomaker-music"
+cli.stream.nothing_was_sent: "%{a0}: %{a1}; nada foi enviado"
+cli.stream.oled_panel: "oled-panel %{a0}:%{a1} — %{a2}"
+cli.stream.once_and_interval_contradict_each_other: "--once e --interval se contradizem: um mede uma vez, o outro repete; escolha um"
+cli.stream.outside_the_vendor_range_nothing_was: "%{a0} = %{a1} fora da faixa do fornecedor %{a2}..=%{a3}; nada foi capturado"
+cli.stream.pactl_list_short_sources_failed: "`pactl list short sources` falhou (%{a0}): %{a1}"
+cli.stream.plan_one_0x22_frame_per_measurement: "plano     : um frame 0x22 por medição; nada foi enviado (use --yes para escrever)"
+cli.stream.plan_one_frame_per_capture_nothing: "plano     : um frame por captura; nada foi enviado (use --yes para escrever)"
+cli.stream.plan_one_frame_per_iteration_nothing: "plano     : um frame por iteração; nada foi enviado (use --yes para escrever)"
+cli.stream.ram_gib_used_of_gib: "RAM       : %{a0} GiB usados de %{a1} GiB"
+cli.stream.rhythm: "ritmo     : %{a0}"
+cli.stream.screen_frame_with_bytes_expected: "frame de tela com %{a0} bytes, esperava %{a1}"
+cli.stream.screen_sync: "screen-sync %{a0}:%{a1} — %{a2}"
+cli.stream.sent_sink_confirmed: "enviado   : %{a0} (sink confirmou %{a1})"
+cli.stream.sink: "sink      : %{a0}"
+cli.stream.target: "destino   : %{a0}"
+cli.stream.target_fps: "fps alvo  : %{a0}"
+cli.stream.target_hid_64_b_feature_report: "destino   : HID %{a0}:%{a1}, relatório de feature de 64 B, report id 0"
+cli.stream.text: "%{a0} [%{a1}]"
+cli.stream.the_capture_ended_before_the_first: "a captura terminou antes do primeiro frame"
+cli.stream.the_sources_did_not_answer: "as fontes não responderam"
+cli.stream.undeclared_frames_do_not_change_with: "não declarada (os frames não mudam com a família)"
+cli.stream.until_ctrl_c: "até Ctrl-C"
+cli.stream.warning_write_14_01_is_the: "aviso     : escrita %{a0} — 14 01 é o frame do iot_manager, não confirmado nesta placa"
+cli.stream.warning_write_52_59_0d_is: "aviso     : escrita %{a0} — 52 59 0D é o frame do iot_manager, não confirmado nesta placa"
+cli.stream.warning_write_the_0x22_frame_was: "aviso     : escrita %{a0} — o frame 0x22 nunca foi confirmado nesta placa"
+cli.usage.fn_read: "usage: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]"
+cli.usage.lighting: "usage: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]"
+cli.usage.macro: "usage: epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA'] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]"
+cli.usage.mouse: "usage: epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NOME] [--gap-ms N]"
+cli.usage.mouse_remap: "usage: epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] [--profile N] [--plan|--yes]"
+cli.usage.pan1080: "usage: epomaker pan1080 VID PID [--device-id N]"
+cli.usage.profile: "usage: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]"
+cli.usage.profile_copy: "usage: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]"
+cli.usage.screen: "usage: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]"
+cli.usage.settings: "usage: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]"
+cli.usage.usage_epomaker_backup_vid_pid_out: "usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]"
+cli.usage.usage_epomaker_diff_path_a_path: "usage: epomaker diff PATH_A PATH_B"
+cli.usage.usage_epomaker_extras_vid_pid_info: "usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]"
+cli.usage.usage_epomaker_keymap_read_vid_pid: "usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]"
+cli.usage.usage_epomaker_light_perkey_vid_pid: |2-
+  usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+  %{a0}
+cli.usage.usage_epomaker_magnetic_restore_backup_path: "usage: epomaker magnetic restore --backup PATH [VID PID] [--yes]"
+cli.usage.usage_epomaker_music_vid_pid_family: |2-
+  usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+  ou: epomaker music --list-devices [--json]
+cli.usage.usage_epomaker_oled_panel_vid_pid: "usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]"
+cli.usage.usage_epomaker_probe_sweep_vid_pid: "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
+cli.usage.usage_epomaker_raw_vid_pid_opcode: "usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+cli.usage.usage_epomaker_restore_path_plan_yes: "usage: epomaker restore PATH [--plan|--yes] [VID PID]"
+cli.usage.usage_epomaker_screen_sync_vid_pid: "usage: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]"
+cli.usage.usage_epomaker_sled_vid_pid_get: "usage: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]"
+cli.usage.usage_epomaker_slot_write_vid_pid: "usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]"
+cli.usage.usage_epomaker_variants_resolve_variant_command: "usage: epomaker variants resolve <variant> <COMMAND_NAME>"
+cli.usage.usage_epomaker_vid_pid: "usage: epomaker %{a0} VID PID [...]"
+cli.usage.usage_epomaker_wireless_status_vid_pid: "usage: epomaker wireless status VID PID [--json]"
+cli.usage.via_export: "usage: epomaker via-export VID PID --out FILE.json [--family via]"
+cli.usage.wireless_plan: "usage: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]"
+cli.watch.subscribed_event_s_board_s: "assinado: %{a0} evento(s) [%{a1}], %{a2} placa(s)%{a3}"
+cli.watch.subscription_refused: "assinatura recusada: %{a0}"
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: "canais Bluetooth: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)"
+cli.wireless.command_set_connection_channel_does_not: "comando : SET_CONNECTION_CHANNEL não existe no %{a0} (canal %{a1} validado, mas sem frame)"
+cli.wireless.command_set_connection_channel_does_not_2: "comando : SET_CONNECTION_CHANNEL não existe no %{a0} (pareamento/2.4G também é função 0x0E)"
+cli.wireless.connection_as_a_key_function_tag: "conexão como função de tecla (tag 0x0E) — nada foi enviado"
+cli.wireless.connection_raw_byte_the_vendor_reads: "conexão       : %{a0} (byte cru; o fornecedor lê e não interpreta)"
+cli.wireless.device_id_0x: "device id     : %{a0} (0x%{a1})"
+cli.wireless.dry_run_nothing_was_sent: "dry-run : nada foi enviado"
+cli.wireless.family_expects_gen2_yc500_got: "--family espera gen2|yc500, veio %{a0}"
+cli.wireless.firmware_major_minor: "firmware      : %{a0} (major %{a1} / minor %{a2})"
+cli.wireless.frame_slot_write_profile_slot_commit: "frame   : %{a0} (%{a1} slot write, profile %{a2}, slot %{a3}, %{a4}, commit)"
+cli.wireless.function: "função  : %{a0}"
+cli.wireless.layer_expects_base_fn_got: "--layer espera base|fn, veio %{a0}"
+cli.wireless.note_2_4g_dongle_status_is: "nota          : status do dongle 2.4G é 0xF7 — `epomaker status VID PID`"
+cli.wireless.os_expects_win_mac_android_ios: "--os espera win|mac|android|ios, veio %{a0}"
+cli.wireless.pair_expects_24g_bt_got: "--pair espera 24g|bt, veio %{a0}"
+cli.wireless.plan_write_the_connection_function_into: "plano   : gravar função de conexão na keymap — é assim que o fornecedor troca o link"
+cli.wireless.raw_reply: "resposta crua : %{a0}"
+cli.wireless.reply_0x8f: "resposta 0x8F : %{a0}"
+cli.wireless.slot: "slot    : %{a0}"
+cli.wireless.slot_mode_target: "  %{a0} slot %{a1} mode=%{a2} target=%{a3}"
+cli.wireless.target_expects_24g_wired_cycle_bt1: "--target espera 24g|wired|cycle|bt1..bt5, veio %{a0}"
+cli.wireless.unknown_wireless_subcommand: |2-
+  subcomando wireless desconhecido: %{a0}
+
+  %{a1}
+cli.wireless.wireless_plan: "wireless plan: %{a0}"
+cli.wireless.wireless_plan_requires_channel_n_pair: |2-
+  wireless plan exige --channel N, --pair 24g|bt ou --target ...
+  %{a0}
+cli.wireless.wireless_status_0x8f_no_reply: "wireless status: 0x8F sem resposta: %{a0}"
+cli.wireless.wireless_status_0x8f_reply_outside_the: "wireless status: resposta fora do layout 0x8F: %{a0}"
+cli.wireless.wireless_status_did_not_open: "wireless status: não abriu %{a0}:%{a1}: %{a2}"
+cli.wireless.wireless_status_the_board_returned_the: "wireless status: a placa devolveu o próprio pedido 0x8F (eco) — sem status. Em 2.4G via dongle, use `epomaker status` para o frame 0xF7."
+cli.write_path.applied: "aplicado"
+cli.write_path.change_s_slot_s_macro_s: "%{a0} mudança(s): %{a1} slot(s), %{a2} macro(s), %{a3} iluminação, identidade %{a4}"
+cli.write_path.different: "diferente"
+cli.write_path.index_outside_the_layer_0_127: "índice %{a0} fora da camada (0..127)"
+cli.write_path.invalid_lighting_speed: "velocidade de iluminação inválida: %{a0}"
+cli.write_path.invalid_value: "valor inválido `%{a0}`"
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: "  iluminação: escreve opcode %{a0} (modo %{a1}, brilho %{a2}, cor %{a3}%{a4}%{a5})"
+cli.write_path.macro_expects_macro_mode_index: "macro espera macro:MODO,INDICE"
+cli.write_path.no_byte_was_sent_without_yes: "nenhum byte foi enviado (sem --yes)"
+cli.write_path.nothing_to_write: "nada a escrever"
+cli.write_path.profile_layer_slot_writes_opcode_bytes: "  perfil %{a0} camada %{a1} slot %{a2} → %{a3}: escreve opcode %{a4} (bytes %{a5})"
+cli.write_path.profile_outside_the_protocol_0_7: "perfil %{a0} fora do protocolo (0..7)"
+cli.write_path.raw_expects_exactly_4_bytes: "raw espera exatamente 4 bytes"
+cli.write_path.re_reads_with_opcode_to_check: "    relê %{a0} com opcode %{a1} para conferir"
+cli.write_path.same: "igual"
+cli.write_path.slot_of_profile_is_the_fn: "o slot %{a0} do perfil %{a1} é a tecla Fn ([0x0A,0x01,0x00,0x00]); o fornecedor não permite remapear a Fn (Fn按键无法修改)"
+cli.write_path.the_re_read_file_is_not: "o arquivo relido não é o backup gravado"
+cli.write_path.write_opcodes_verify: "opcodes de escrita: %{a0} | verificação: %{a1}"
+cli.write_path.write_plan_write_s: "Plano de escrita (%{a0}): %{a1} escrita(s)"

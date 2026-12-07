@@ -11,7 +11,9 @@ use std::process::ExitCode;
 use epomaker_registry::{Device, Family, Registry};
 use pan1080_codec::{hex, read_plan, COMMANDS, REFUSED};
 
-const USAGE: &str = "usage: epomaker pan1080 VID PID [--device-id N]";
+fn usage() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.usage.pan1080")
+}
 
 fn parse_u32(text: &str) -> Option<u32> {
     let trimmed = text.trim_start_matches("0x").trim_start_matches("0X");
@@ -54,7 +56,14 @@ pub fn cli(args: &[String]) -> ExitCode {
         let arg = &args[index];
         if arg == "--device-id" || arg == "--product-num" {
             let Some(value) = args.get(index + 1).and_then(|text| parse_u32(text)) else {
-                eprintln!("pan1080: {arg} precisa de um productNum do catálogo\n{USAGE}");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.pan1080.pan1080_needs_a_catalogue_productnum",
+                        a0 = arg,
+                        a1 = usage()
+                    )
+                );
                 return ExitCode::FAILURE;
             };
             device_id = Some(value);
@@ -68,7 +77,7 @@ pub fn cli(args: &[String]) -> ExitCode {
     }
 
     let (Some(&vendor_id), Some(&product_id)) = (ids.first(), ids.get(1)) else {
-        eprintln!("{USAGE}");
+        eprintln!("{}", usage());
         return ExitCode::FAILURE;
     };
 
@@ -77,10 +86,21 @@ pub fn cli(args: &[String]) -> ExitCode {
     if records.is_empty() {
         match device_id {
             Some(id) => eprintln!(
-                "pan1080: {vendor_id:04x}:{product_id:04x} com productNum {id} não está no catálogo; nada foi aberto"
+                "{}",
+                rust_i18n::t!(
+                    "cli.pan1080.pan1080_with_productnum_is_not_in",
+                    a0 = format!("{:04x}", vendor_id),
+                    a1 = format!("{:04x}", product_id),
+                    a2 = id
+                )
             ),
             None => eprintln!(
-                "pan1080: {vendor_id:04x}:{product_id:04x} não está no catálogo; nada foi aberto"
+                "{}",
+                rust_i18n::t!(
+                    "cli.pan1080.pan1080_is_not_in_the_catalogue",
+                    a0 = format!("{:04x}", vendor_id),
+                    a1 = format!("{:04x}", product_id)
+                )
             ),
         }
         return ExitCode::FAILURE;
@@ -102,8 +122,13 @@ pub fn cli(args: &[String]) -> ExitCode {
     };
     if pan.is_empty() {
         eprintln!(
-            "pan1080: {vendor_id:04x}:{product_id:04x} está no catálogo, mas não é Pan1080 (famílias: {})",
-            families.join(", ")
+            "{}",
+            rust_i18n::t!(
+                "cli.pan1080.pan1080_is_in_the_catalogue_but",
+                a0 = format!("{:04x}", vendor_id),
+                a1 = format!("{:04x}", product_id),
+                a2 = families.join(", ")
+            )
         );
         return ExitCode::FAILURE;
     }
@@ -111,36 +136,52 @@ pub fn cli(args: &[String]) -> ExitCode {
         // Escolher a linha Pan1080 num par que também tem outra família seria
         // sondar (ou descrever) a placa errada. O productNum decide.
         eprintln!(
-            "pan1080: {vendor_id:04x}:{product_id:04x} tem mais de uma família no catálogo ({}); \
-             passe --device-id com o productNum da linha Pan1080",
-            families.join(", ")
+            "{}",
+            rust_i18n::t!(
+                "cli.pan1080.pan1080_has_more_than_one_family",
+                a0 = format!("{:04x}", vendor_id),
+                a1 = format!("{:04x}", product_id),
+                a2 = families.join(", ")
+            )
         );
         return ExitCode::FAILURE;
     }
     pan.sort_by_key(|record| record.product_num);
 
     println!(
-        "pan1080 {vendor_id:04x}:{product_id:04x}  família Pan1080 ({})",
-        pan[0]
-            .proto_family
-            .as_deref()
-            .unwrap_or("pan1080.mouse (CommonMsPan1080)")
+        "{}",
+        rust_i18n::t!(
+            "cli.pan1080.pan1080_pan1080_family",
+            a0 = format!("{:04x}", vendor_id),
+            a1 = format!("{:04x}", product_id),
+            a2 = pan[0]
+                .proto_family
+                .as_deref()
+                .unwrap_or("pan1080.mouse (CommonMsPan1080)")
+        )
     );
     for record in &pan {
         let product = record
             .product_num
-            .map(|id| format!("productNum {id}"))
-            .unwrap_or_else(|| "productNum -".to_string());
+            .map(|id| rust_i18n::t!("cli.pan1080.productnum", a0 = id).to_string())
+            .unwrap_or_else(|| rust_i18n::t!("cli.pan1080.productnum_2").to_string());
         println!(
-            "  modelo: {:<34} {:<10} {product}",
-            record.label(),
-            record.device_type.as_deref().unwrap_or("-")
+            "{}",
+            rust_i18n::t!(
+                "cli.pan1080.model",
+                a0 = format!("{:<34}", record.label()),
+                a1 = format!("{:<10}", record.device_type.as_deref().unwrap_or("-")),
+                a2 = product
+            )
         );
     }
     if pan.len() > 1 {
         println!(
-            "  {} linhas do catálogo neste par; use --device-id para uma só",
-            pan.len()
+            "{}",
+            rust_i18n::t!(
+                "cli.pan1080.catalogue_lines_in_this_pair_use",
+                a0 = pan.len()
+            )
         );
     }
 
@@ -149,18 +190,25 @@ pub fn cli(args: &[String]) -> ExitCode {
         .filter(|command| command.kind == pan1080_codec::Kind::Send)
         .count();
     println!(
-        "codec: pan1080-codec, {send} comandos com builder de envio, {} recusados ({})",
-        REFUSED.len(),
-        REFUSED
-            .iter()
-            .map(|refusal| format!("0x{:02x} {}", refusal.opcode, refusal.command))
-            .collect::<Vec<_>>()
-            .join(", ")
+        "{}",
+        rust_i18n::t!(
+            "cli.pan1080.codec_pan1080_codec_commands_with_a",
+            a0 = send,
+            a1 = REFUSED.len(),
+            a2 = REFUSED
+                .iter()
+                .map(|refusal| format!("0x{:02x} {}", refusal.opcode, refusal.command))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     );
 
     println!(
-        "plano de leitura: {} GETs, nenhum frame foi enviado",
-        read_plan().len()
+        "{}",
+        rust_i18n::t!(
+            "cli.pan1080.read_plan_gets_no_frame_was",
+            a0 = read_plan().len()
+        )
     );
     for step in read_plan() {
         println!(
@@ -171,8 +219,8 @@ pub fn cli(args: &[String]) -> ExitCode {
         );
     }
     println!(
-        "plano apenas: nenhum dispositivo foi aberto e nenhum frame saiu; \
-         Pan1080 não tem caminho de escrita reversível neste workspace"
+        "{}",
+        rust_i18n::t!("cli.pan1080.plan_only_no_device_was_opened")
     );
     ExitCode::SUCCESS
 }

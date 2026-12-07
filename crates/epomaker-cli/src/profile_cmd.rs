@@ -60,28 +60,13 @@ pub const READ_SETTLE_MS: u64 = 30;
 
 /// Marca que todo plano de escrita carrega enquanto o caminho não for provado
 /// em bancada.
-pub const UNVERIFIED: &str = "NÃO VERIFICADO EM HARDWARE";
+pub fn unverified() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.common.unverified")
+}
 
-pub const HELP: &str = "\
-epomaker profile — lê o perfil ativo e troca de perfil com um frame
-
-USAGE:
-    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
-
-Sem --set: lê o perfil ativo com GET_PROFILE (0x84 no gen2, 0x85 no yc500) e
-imprime o número. Um frame, nada mais.
-
-Com --set N: troca o perfil com SET_PROFILE (0x04 no gen2, 0x05 no yc500). Um
-frame só: dorme 10 ms, envia, dorme 100 ms, relê 0x84 e compara. Sem --yes o
-comando imprime o plano em hex e não abre o dispositivo; --plan vence --yes.
-Nenhuma keymap é lida antes da escrita.
-
---family F (yc500|gen2) resolve um par USB ambíguo — 3151:5030 é mapeado para
-as duas famílias no catálogo, então a HE65 V2 exige --family gen2.
-
-Escrita marcada NÃO VERIFICADO EM HARDWARE: o frame vem do codec
-(base_1ce4de03.pretty.js:167-171), não de uma captura nesta placa.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.profile")
+}
 
 /// O que o comando fez, para o `main` escolher o código de saída.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -93,33 +78,53 @@ pub struct Outcome {
 }
 
 /// Um erro que diz o que aconteceu com a placa.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum CfgError {
     /// O opcode voltou como eco: não é falha de transporte, é ausência de
     /// suporte nesta placa. Não há retry.
-    #[error("{message}")]
     Unsupported {
         opcode: u8,
+        #[allow(dead_code)]
         command: &'static str,
         message: String,
     },
     /// A placa aceitou o frame e o estado lido não é o escrito.
-    #[error(
-        "leitura de volta não confere em {command}: esperado {expected}, lido {found}; \
-         a placa respondeu mas o firmware não mudou (nada foi reenviado)"
-    )]
     Mismatch {
         command: &'static str,
         expected: String,
         found: String,
     },
     /// Transporte ou resposta fora do layout.
-    #[error("{0}")]
     Hw(String),
     /// Uso errado: nada foi aberto nem enviado.
-    #[error("{0}")]
     Usage(String),
 }
+
+impl std::fmt::Display for CfgError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CfgError::Unsupported { message, .. } => write!(f, "{message}"),
+            CfgError::Mismatch {
+                command,
+                expected,
+                found,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile.read_back_does_not_match_on",
+                    a0 = command,
+                    a1 = expected,
+                    a2 = found
+                )
+            ),
+            CfgError::Hw(text) => write!(f, "{text}"),
+            CfgError::Usage(text) => write!(f, "{text}"),
+        }
+    }
+}
+
+impl std::error::Error for CfgError {}
 
 impl CfgError {
     /// A mensagem tipada de opcode não suportado, com a razão medida.
@@ -127,13 +132,12 @@ impl CfgError {
         Self::Unsupported {
             opcode,
             command,
-            message: format!(
-                "0x{opcode:02x} {command}: não suportada nesta placa (ou o valor é 0) — a placa \
-                 devolveu o próprio pedido (eco), e uma resposta de valor 0 tem exatamente os \
-                 mesmos bytes do pedido, o que a hidraw não distingue; a HE65 V2 mede esse eco \
-                 para 0x89 (KBOPTION) e 0x8C (cor por tecla), e mediu 0x84 (GET_PROFILE) assim \
-                 também. Nada foi reenviado"
-            ),
+            message: rust_i18n::t!(
+                "cli.profile.0x_not_supported_on_this_board",
+                a0 = format!("{:02x}", opcode),
+                a1 = command
+            )
+            .to_string(),
         }
     }
 }
@@ -173,9 +177,15 @@ impl HidBoard {
         Transport::open(vid, pid)
             .map(|transport| Self { transport })
             .map_err(|error| {
-                CfgError::Hw(format!(
-                    "não consigo abrir o HID de {vid:04x}:{pid:04x}: {error}"
-                ))
+                CfgError::Hw(
+                    rust_i18n::t!(
+                        "cli.profile.cannot_open_the_hid_of",
+                        a0 = format!("{:04x}", vid),
+                        a1 = format!("{:04x}", pid),
+                        a2 = error
+                    )
+                    .to_string(),
+                )
             })
     }
 }
@@ -216,10 +226,13 @@ impl Board for ClosedBoard {
         request: &[u8; REPORT_LEN],
         _settle_ms: u64,
     ) -> Result<[u8; REPORT_LEN], CfgError> {
-        Err(CfgError::Hw(format!(
-            "caminho de plano tentou ler 0x{:02x} sem dispositivo aberto",
-            request[0]
-        )))
+        Err(CfgError::Hw(
+            rust_i18n::t!(
+                "cli.profile.plan_path_tried_to_read_0x",
+                a0 = format!("{:02x}", request[0])
+            )
+            .to_string(),
+        ))
     }
 
     fn write(
@@ -228,10 +241,13 @@ impl Board for ClosedBoard {
         _gap_before_ms: u64,
         _gap_after_ms: u64,
     ) -> Result<(), CfgError> {
-        Err(CfgError::Hw(format!(
-            "caminho de plano tentou escrever 0x{:02x} sem dispositivo aberto",
-            frame[0]
-        )))
+        Err(CfgError::Hw(
+            rust_i18n::t!(
+                "cli.profile.plan_path_tried_to_write_0x",
+                a0 = format!("{:02x}", frame[0])
+            )
+            .to_string(),
+        ))
     }
 }
 
@@ -283,45 +299,62 @@ pub fn read_checked(
 pub fn read_profile(board: &mut dyn Board, family: Family) -> Result<u8, CfgError> {
     let request = packet(family.profile_get(), &[]);
     let reply = read_checked(board, &request, "GET_PROFILE")?;
-    decode_profile(&reply)
-        .map_err(|error| CfgError::Hw(format!("GET_PROFILE fora do layout: {error}")))
+    decode_profile(&reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.profile.get_profile_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 /// `GET` de um bloco de configuração, decodificado pelo codec da família.
 pub fn read_debounce(board: &mut dyn Board, family: Family) -> Result<u8, CfgError> {
     let request = packet(family.debounce_get(), &[]);
     let reply = read_checked(board, &request, "GET_DEBOUNCE")?;
-    royuan_codec::read::decode_debounce(family, &reply)
-        .map_err(|error| CfgError::Hw(format!("GET_DEBOUNCE fora do layout: {error}")))
+    royuan_codec::read::decode_debounce(family, &reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.profile.get_debounce_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 pub fn read_sleeptime(board: &mut dyn Board, family: Family) -> Result<SleepTime, CfgError> {
     let request = packet(family.sleep_get(), &[]);
     let reply = read_checked(board, &request, "GET_SLEEPTIME")?;
-    SleepTime::decode(&reply)
-        .map_err(|error| CfgError::Hw(format!("GET_SLEEPTIME fora do layout: {error}")))
+    SleepTime::decode(&reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.profile.get_sleeptime_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 pub fn read_auto_os(board: &mut dyn Board, family: Family) -> Result<bool, CfgError> {
     let request = packet(family.auto_os_get(), &[]);
     let reply = read_checked(board, &request, "GET_AUTOOS")?;
-    config::decode_auto_os(&reply)
-        .map_err(|error| CfgError::Hw(format!("GET_AUTOOS fora do layout: {error}")))
+    config::decode_auto_os(&reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.profile.get_autoos_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 pub fn read_kboption(board: &mut dyn Board, family: Family) -> Result<KbOption, CfgError> {
     let request = packet(family.options_get(), &[]);
     let reply = read_checked(board, &request, "GET_KBOPTION")?;
-    KbOption::decode(&reply)
-        .map_err(|error| CfgError::Hw(format!("GET_KBOPTION fora do layout: {error}")))
+    KbOption::decode(&reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.extras.get_kboption_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 /// A linha de cadência que todo plano de escrita imprime.
 pub fn cadence_line() -> String {
-    format!(
-        "cadência : {WRITE_GAP_BEFORE_MS} ms antes, 1 frame, {WRITE_GAP_AFTER_MS} ms depois, \
-         relê e compara"
+    rust_i18n::t!(
+        "cli.profile.cadence_ms_before_1_frame_ms",
+        a0 = WRITE_GAP_BEFORE_MS,
+        a1 = WRITE_GAP_AFTER_MS
     )
+    .to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -338,7 +371,8 @@ pub struct Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.profile");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -348,18 +382,28 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
         Some(text) => match text.parse::<u8>() {
             Ok(value) => Some(value),
             Err(_) => {
-                return Err(CfgError::Usage(format!(
-                    "--set {text:?} não é um número de perfil (0..={PROFILE_MAX})"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.profile.set_is_not_a_profile_number",
+                        a0 = format!("{:?}", text),
+                        a1 = PROFILE_MAX
+                    )
+                    .to_string(),
+                ))
             }
         },
         None => None,
     };
     if let Some(value) = set {
         if value > PROFILE_MAX {
-            return Err(CfgError::Usage(format!(
-                "perfil {value} fora de 0..={PROFILE_MAX}: o byte 1 do frame não endereça mais"
-            )));
+            return Err(CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.mouse.profile_outside_0_frame_byte_1",
+                    a0 = value,
+                    a1 = PROFILE_MAX
+                )
+                .to_string(),
+            ));
         }
     }
     Ok(Args {
@@ -401,13 +445,20 @@ fn run_with_board(
         None => {
             if plan_only {
                 println!(
-                    "plano: sem --set não há escrita; só GET_PROFILE 0x{:02x} (1 frame, {READ_SETTLE_MS} ms de espera)",
-                    family.profile_get()
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.profile.plan_with_no_set_there_is",
+                        a0 = format!("{:02x}", family.profile_get()),
+                        a1 = READ_SETTLE_MS
+                    )
                 );
                 return Ok(outcome);
             }
             let current = read_profile(board, family)?;
-            println!("perfil ativo: {current}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.profile.active_profile", a0 = current)
+            );
             Ok(outcome)
         }
         Some(target) => {
@@ -418,27 +469,42 @@ fn run_with_board(
             // O "antes" é tolerante: um eco aqui (perfil 0 é byte-idêntico ao
             // pedido) não impede a escrita — quem decide é a conferência.
             match read_profile(board, family) {
-                Ok(current) => println!("perfil antes: {current}"),
+                Ok(current) => println!(
+                    "{}",
+                    rust_i18n::t!("cli.profile.profile_before", a0 = current)
+                ),
                 Err(CfgError::Unsupported { message, .. }) => {
-                    println!("perfil antes: indeterminado — {message}")
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.profile.profile_before_undetermined", a0 = message)
+                    )
                 }
                 Err(other) => return Err(other),
             }
             let frame = config::encode_set_profile(family, target)
                 .map_err(|error| CfgError::Usage(error.to_string()))?;
-            println!("frame: {}", hex(&frame[..8]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..8]))
+            );
             board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
             outcome.writes += 1;
             let after = read_profile(board, family)?;
-            println!("leitura de volta: perfil {after}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.profile.read_back_profile", a0 = after)
+            );
             if after != target {
                 return Err(CfgError::Mismatch {
                     command: "SET_PROFILE",
-                    expected: format!("perfil {target}"),
-                    found: format!("perfil {after}"),
+                    expected: rust_i18n::t!("cli.profile.profile", a0 = target).to_string(),
+                    found: rust_i18n::t!("cli.profile.profile", a0 = after).to_string(),
                 });
             }
-            println!("veredito: o perfil mudou no firmware");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.profile.verdict_the_profile_changed_in_the")
+            );
             Ok(outcome)
         }
     }
@@ -447,29 +513,54 @@ fn run_with_board(
 fn print_plan(family: Family, target: u8) {
     let frame = config::encode_set_profile(family, target).expect("perfil 0..=7 sempre codifica");
     println!(
-        "plano: troca de perfil ({}), 1 frame de escrita",
-        family.name()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile.plan_profile_change_1_write_frame",
+            a0 = family.name()
+        )
     );
     println!(
-        "  leitura 1 : GET_PROFILE 0x{:02x} — o valor antes (1 frame)",
-        family.profile_get()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile.read_1_get_profile_0x_the",
+            a0 = format!("{:02x}", family.profile_get())
+        )
     );
     println!(
-        "  escrita   : SET_PROFILE 0x{:02x} com perfil {target} — 1 frame",
-        family.profile_set()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile.write_set_profile_0x_with_profile",
+            a0 = format!("{:02x}", family.profile_set()),
+            a1 = target
+        )
     );
     println!(
-        "  leitura 2 : GET_PROFILE 0x{:02x} — a conferência (1 frame)",
-        family.profile_get()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile.read_2_get_profile_0x_the",
+            a0 = format!("{:02x}", family.profile_get())
+        )
     );
-    println!("  frame     : {}", hex(&frame[..8]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.frame_2", a0 = hex(&frame[..8]))
+    );
     println!("  {}", cadence_line());
-    println!("  nenhuma keymap é lida antes da escrita");
     println!(
-        "  {UNVERIFIED}: o frame vem do codec (base_1ce4de03.pretty.js:167-171), não de \
-         uma captura nesta placa"
+        "{}",
+        rust_i18n::t!("cli.common.no_keymap_is_read_before_the")
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.profile.the_frame_comes_from_the_codec",
+            a0 = unverified()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -726,17 +817,23 @@ mod tests {
 
     #[test]
     fn o_eco_do_perfil_nao_e_repetido_nem_confirma_a_escrita() {
-        // GET_PROFILE ecoando nas duas pontas: o "antes" fica indeterminado
-        // (tolerado), a escrita sai uma vez, e a conferência ecoa de novo — o
-        // comando aborta sem repetir nada.
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+                                                                   // GET_PROFILE ecoando nas duas pontas: o "antes" fica indeterminado
+                                                                   // (tolerado), a escrita sai uma vez, e a conferência ecoa de novo — o
+                                                                   // comando aborta sem repetir nada.
         let mut board = FakeBoard::he65_v2().echoing(0x84);
         let error = run_with_board(&mut board, Family::Gen2, Some(1), false, true)
             .expect_err("eco na conferência é erro tipado");
         match &error {
-            CfgError::Unsupported { opcode, message, .. } => {
+            CfgError::Unsupported {
+                opcode, message, ..
+            } => {
                 assert_eq!(*opcode, 0x84);
                 assert!(message.contains("não suportada nesta placa"), "{message}");
-                assert!(message.contains("0x8C"), "a razão medida aparece: {message}");
+                assert!(
+                    message.contains("0x8C"),
+                    "a razão medida aparece: {message}"
+                );
             }
             other => panic!("esperava Unsupported, veio {other:?}"),
         }
@@ -757,12 +854,17 @@ mod tests {
 
     #[test]
     fn leitura_de_volta_divergente_aborta() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeBoard::he65_v2();
         board.ignore_writes = true;
         let error = run_with_board(&mut board, Family::Gen2, Some(3), false, true)
             .expect_err("divergência aborta");
         match &error {
-            CfgError::Mismatch { command, expected, found } => {
+            CfgError::Mismatch {
+                command,
+                expected,
+                found,
+            } => {
                 assert_eq!(*command, "SET_PROFILE");
                 assert_eq!(expected, "perfil 3");
                 assert_eq!(found, "perfil 1");

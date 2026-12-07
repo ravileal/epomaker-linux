@@ -30,44 +30,13 @@ use royuan_codec::{
 };
 
 use crate::profile_cmd::{
-    self, hex, parse_id, read_checked, Board, CfgError, ClosedBoard, HidBoard, Outcome,
-    UNVERIFIED, WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
+    self, hex, parse_id, read_checked, unverified, Board, CfgError, ClosedBoard, HidBoard, Outcome,
+    WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker settings — lê e escreve cada ajuste de configuração separadamente
-
-USAGE:
-    epomaker settings VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
-                              [--family F]
-
-Leituras (--get, ou nada): um GET por ajuste, um frame cada, e o valor lido:
-    debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)
-    sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)
-    autoos    GET_AUTOOS    0x97
-    kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)
-
-Escritas (--set, uma por flag, cada uma um frame):
-    --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)
-    --set sleeptime=N         SET_SLEEPTIME 0x11, N nos quatro temporizadores
-    --set sleeptime=a,b,c,d   idem, BT/2.4G/repouso BT/repouso 2.4G em minutos
-    --set autoos=0|1          SET_AUTOOS    0x17
-    --set kboption=HEX        SET_KBOPTION  0x09, cinco bytes: os, fn, anti,
-                              rt/25, wasd (gen2 só: o yc500 não tem setter)
-As formas --debounce=N, --sleeptime=N, --autoos=N e --kboption=HEX valem igual.
-
-Cada escrita: imprime o antes, o frame em hex, dorme 10 ms, envia, dorme 100 ms,
-relê o mesmo bloco e compara. Sem --yes nada é enviado; --plan vence --yes.
-Nenhuma keymap é lida antes da escrita.
-
-Um opcode que volta como eco é reportado como 'não suportada nesta placa' com a
-razão medida (HE65 V2: 0x89 e 0x8C) e não é reenviado; a escrita que dependeria
-dele não acontece. Saída 3 quando alguma leitura não é suportada.
-
---family F (yc500|gen2) resolve um par USB ambíguo como 3151:5030.
-Escritas marcadas NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
-(base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), não de uma captura.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.settings")
+}
 
 /// Um ajuste pedido em `--set`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,15 +51,29 @@ pub enum Setting {
 impl Setting {
     pub fn label(&self) -> String {
         match self {
-            Setting::Debounce(value) => format!("debounce := {value}"),
-            Setting::SleepTime(sleep) => format!(
-                "sleeptime := {}/{}/{}/{} min",
-                sleep.time_bt, sleep.time_24, sleep.deep_bt, sleep.deep_24
-            ),
-            Setting::KbOption(raw) => format!("kboption := {}", hex(raw)),
-            Setting::AutoOs(value) => {
-                format!("autoos := {}", if *value { "ligado" } else { "desligado" })
+            Setting::Debounce(value) => {
+                rust_i18n::t!("cli.settings.debounce", a0 = value).to_string()
             }
+            Setting::SleepTime(sleep) => rust_i18n::t!(
+                "cli.settings.sleeptime_min",
+                a0 = sleep.time_bt,
+                a1 = sleep.time_24,
+                a2 = sleep.deep_bt,
+                a3 = sleep.deep_24
+            )
+            .to_string(),
+            Setting::KbOption(raw) => {
+                rust_i18n::t!("cli.settings.kboption", a0 = hex(raw)).to_string()
+            }
+            Setting::AutoOs(value) => rust_i18n::t!(
+                "cli.settings.autoos",
+                a0 = if *value {
+                    rust_i18n::t!("cli.common.on")
+                } else {
+                    rust_i18n::t!("cli.common.off")
+                }
+            )
+            .to_string(),
         }
     }
 
@@ -160,8 +143,8 @@ pub struct Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker settings VID PID [--get] [--set debounce=N] \
-                         [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.settings");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -185,7 +168,9 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
             "--family" => index += 1, // consumido pelo main, que resolve a família
             "--set" => {
                 let pair = args.get(index + 1).ok_or_else(|| {
-                    CfgError::Usage("--set exige CHAVE=VALOR (ex.: --set debounce=5)".to_string())
+                    CfgError::Usage(
+                        rust_i18n::t!("cli.settings.set_requires_key_value_e_g").to_string(),
+                    )
                 })?;
                 parsed.changes.push(parse_pair(pair)?);
                 index += 1;
@@ -201,9 +186,14 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
                     }
                 }
                 if !matched {
-                    return Err(CfgError::Usage(format!(
-                        "argumento desconhecido: {other:?}\n{USAGE}"
-                    )));
+                    return Err(CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.cli.unknown_argument",
+                            a0 = format!("{:?}", other),
+                            a1 = USAGE
+                        )
+                        .to_string(),
+                    ));
                 }
             }
         }
@@ -214,17 +204,18 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
 
 fn parse_pair(pair: &str) -> Result<Setting, CfgError> {
     let (key, value) = pair.split_once('=').ok_or_else(|| {
-        CfgError::Usage(format!(
-            "esperava CHAVE=VALOR, veio {pair:?}; use debounce=5, sleeptime=120, autoos=1, \
-             kboption=00000000"
-        ))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.settings.expected_key_value_got_use_debounce",
+                a0 = format!("{:?}", pair)
+            )
+            .to_string(),
+        )
     })?;
     match key.trim().to_ascii_lowercase().as_str() {
-        "debounce" => Ok(Setting::Debounce(number(
-            value,
-            u8::MAX as u64,
-            "debounce",
-        )? as u8)),
+        "debounce" => Ok(Setting::Debounce(
+            number(value, u8::MAX as u64, "debounce")? as u8,
+        )),
         "sleeptime" | "sleep" => Ok(Setting::SleepTime(parse_sleep(value)?)),
         "autoos" | "auto-os" => match number(value, 1, "autoos")? {
             0 => Ok(Setting::AutoOs(false)),
@@ -232,21 +223,38 @@ fn parse_pair(pair: &str) -> Result<Setting, CfgError> {
             _ => unreachable!("number limita a 1"),
         },
         "kboption" => Ok(Setting::KbOption(parse_kboption(value)?)),
-        other => Err(CfgError::Usage(format!(
-            "ajuste desconhecido: {other}; use debounce, sleeptime, autoos ou kboption"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.settings.unknown_setting_use_debounce_sleeptime_autoos",
+                a0 = other
+            )
+            .to_string(),
+        )),
     }
 }
 
 fn number(text: &str, max: u64, what: &str) -> Result<u64, CfgError> {
     let text = text.trim();
-    let value = text
-        .parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value = text.parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > max {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} acima do máximo {max}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.above_the_maximum",
+                a0 = what,
+                a1 = value,
+                a2 = max
+            )
+            .to_string(),
+        ));
     }
     Ok(value)
 }
@@ -261,8 +269,15 @@ fn parse_sleep(text: &str) -> Result<SleepTime, CfgError> {
     let words: Vec<u16> = parts
         .iter()
         .map(|part| {
-            part.parse::<u16>()
-                .map_err(|_| CfgError::Usage(format!("sleeptime: {part:?} não é um número")))
+            part.parse::<u16>().map_err(|_| {
+                CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.settings.sleeptime_is_not_a_number",
+                        a0 = format!("{:?}", part)
+                    )
+                    .to_string(),
+                )
+            })
         })
         .collect::<Result<_, _>>()?;
     match words.as_slice() {
@@ -278,10 +293,13 @@ fn parse_sleep(text: &str) -> Result<SleepTime, CfgError> {
             deep_bt: *deep_bt,
             deep_24: *deep_24,
         }),
-        other => Err(CfgError::Usage(format!(
-            "sleeptime: esperava 1 ou 4 números (ex.: 120 ou 120,120,1680,1680), veio {}",
-            other.len()
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.settings.sleeptime_expected_1_or_4_numbers",
+                a0 = other.len()
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -291,32 +309,40 @@ fn parse_kboption(text: &str) -> Result<[u8; 5], CfgError> {
         .filter(|c| !c.is_whitespace() && *c != ',')
         .collect();
     if clean.len() != 10 {
-        return Err(CfgError::Usage(format!(
-            "kboption espera 10 dígitos hex (5 bytes: os, fn, anti, rt/25, wasd), veio {text:?}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.settings.kboption_expects_10_hex_digits_5",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        ));
     }
     let mut raw = [0u8; 5];
     for (index, slot) in raw.iter_mut().enumerate() {
         *slot = u8::from_str_radix(&clean[index * 2..index * 2 + 2], 16).map_err(|_| {
-            CfgError::Usage(format!("kboption: {text:?} não é hexadecimal"))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.settings.kboption_is_not_hexadecimal",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
     }
     if raw[0] > 3 {
-        return Err(CfgError::Usage(format!(
-            "kboption: byte do sistema {} fora de 0..=3 (0 win, 1 mac, 2 ios, 3 android)",
-            raw[0]
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.settings.kboption_system_byte_outside_0_3", a0 = raw[0]).to_string(),
+        ));
     }
     if raw[2] > 1 || raw[4] > 1 {
         return Err(CfgError::Usage(
-            "kboption: anti-mistouch e wasd são 0 ou 1".to_string(),
+            rust_i18n::t!("cli.settings.kboption_anti_mistouch_and_wasd_are").to_string(),
         ));
     }
     if raw[3] > 5 {
-        return Err(CfgError::Usage(format!(
-            "kboption: rt/25 = {} acima de 5 (125 ms); o vendor lê este byte como 0 acima disso",
-            raw[3]
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.settings.kboption_rt_25_above_5_125", a0 = raw[3]).to_string(),
+        ));
     }
     Ok(raw)
 }
@@ -325,8 +351,7 @@ fn parse_kboption(text: &str) -> Result<[u8; 5], CfgError> {
 pub fn run(vid: u16, pid: u16, family: Family, args: &Args) -> Result<Outcome, CfgError> {
     if args.get && !args.changes.is_empty() {
         return Err(CfgError::Usage(
-            "--get lê e --set escreve: escolha um por chamada, para o relatório não misturar"
-                .to_string(),
+            rust_i18n::t!("cli.mouse.get_reads_and_set_writes_pick").to_string(),
         ));
     }
     let writes = !args.changes.is_empty();
@@ -338,11 +363,7 @@ pub fn run(vid: u16, pid: u16, family: Family, args: &Args) -> Result<Outcome, C
     run_with_board(&mut board, family, args)
 }
 
-fn run_with_board(
-    board: &mut dyn Board,
-    family: Family,
-    args: &Args,
-) -> Result<Outcome, CfgError> {
+fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<Outcome, CfgError> {
     let mut outcome = Outcome::default();
     if args.changes.is_empty() {
         read_all(board, family, &mut outcome)?;
@@ -359,30 +380,49 @@ fn run_with_board(
 }
 
 /// `--get`: um GET por ajuste; um eco é anunciado e a leitura seguinte segue.
-fn read_all(
-    board: &mut dyn Board,
-    family: Family,
-    outcome: &mut Outcome,
-) -> Result<(), CfgError> {
+fn read_all(board: &mut dyn Board, family: Family, outcome: &mut Outcome) -> Result<(), CfgError> {
     match profile_cmd::read_debounce(board, family) {
-        Ok(value) => println!("debounce : {value}"),
+        Ok(value) => println!("{}", rust_i18n::t!("cli.settings.debounce_2", a0 = value)),
         Err(error) => note_unsupported(error, "debounce", outcome)?,
     }
     match profile_cmd::read_sleeptime(board, family) {
         Ok(sleep) => println!(
-            "sleeptime: {}/{}/{}/{} min",
-            sleep.time_bt, sleep.time_24, sleep.deep_bt, sleep.deep_24
+            "{}",
+            rust_i18n::t!(
+                "cli.settings.sleeptime_min_2",
+                a0 = sleep.time_bt,
+                a1 = sleep.time_24,
+                a2 = sleep.deep_bt,
+                a3 = sleep.deep_24
+            )
         ),
         Err(error) => note_unsupported(error, "sleeptime", outcome)?,
     }
     match profile_cmd::read_auto_os(board, family) {
-        Ok(value) => println!("autoos   : {}", if value { "ligado" } else { "desligado" }),
+        Ok(value) => println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.settings.autoos_2",
+                a0 = if value {
+                    rust_i18n::t!("cli.common.on")
+                } else {
+                    rust_i18n::t!("cli.common.off")
+                }
+            )
+        ),
         Err(error) => note_unsupported(error, "autoos", outcome)?,
     }
     match profile_cmd::read_kboption(board, family) {
         Ok(option) => println!(
-            "kboption : {:?} fn {} anti {} rt {} ms wasd {}",
-            option.system, option.fn_index, option.anti_mistouch, option.rt_stab, option.wasd_swap
+            "{}",
+            rust_i18n::t!(
+                "cli.settings.kboption_fn_anti_rt_ms_wasd",
+                a0 = format!("{:?}", option.system),
+                a1 = option.fn_index,
+                a2 = option.anti_mistouch,
+                a3 = option.rt_stab,
+                a4 = option.wasd_swap
+            )
         ),
         Err(error) => note_unsupported(error, "kboption", outcome)?,
     }
@@ -390,14 +430,19 @@ fn read_all(
 }
 
 /// Um erro `Unsupported` vira uma linha do relatório; os outros sobem.
-fn note_unsupported(
-    error: CfgError,
-    label: &str,
-    outcome: &mut Outcome,
-) -> Result<(), CfgError> {
+fn note_unsupported(error: CfgError, label: &str, outcome: &mut Outcome) -> Result<(), CfgError> {
     match error {
-        CfgError::Unsupported { opcode, message, .. } => {
-            println!("{label:<9}: {message}");
+        CfgError::Unsupported {
+            opcode, message, ..
+        } => {
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.common.text",
+                    a0 = format!("{:<9}", label),
+                    a1 = message
+                )
+            );
             outcome.unsupported.push(opcode);
             Ok(())
         }
@@ -424,46 +469,82 @@ fn apply(
             // O "antes" tolera o eco do valor 0 (byte-idêntico ao pedido); a
             // conferência depois da escrita, não.
             match profile_cmd::read_debounce(board, family) {
-                Ok(before) => println!("debounce antes: {before}"),
+                Ok(before) => println!(
+                    "{}",
+                    rust_i18n::t!("cli.settings.debounce_before", a0 = before)
+                ),
                 Err(CfgError::Unsupported { message, .. }) => {
-                    println!("debounce antes: indeterminado — {message}")
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.settings.debounce_before_undetermined", a0 = message)
+                    )
                 }
                 Err(other) => return Err(other),
             }
             let frame = setting.frame(family)?;
-            println!("frame: {}", hex(&frame[..setting.used()]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..setting.used()]))
+            );
             board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
             outcome.writes += 1;
             let after = profile_cmd::read_debounce(board, family)?;
-            println!("leitura de volta: debounce {after}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.read_back_debounce", a0 = after)
+            );
             if after != *target {
                 return Err(CfgError::Mismatch {
                     command: setting.set_command(),
-                    expected: format!("debounce {target}"),
-                    found: format!("debounce {after}"),
+                    expected: rust_i18n::t!("cli.settings.debounce_3", a0 = target).to_string(),
+                    found: rust_i18n::t!("cli.settings.debounce_3", a0 = after).to_string(),
                 });
             }
-            println!("veredito: debounce {after} confirmado por leitura");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.settings.verdict_debounce_confirmed_by_read_back",
+                    a0 = after
+                )
+            );
         }
         Setting::SleepTime(target) => {
             match profile_cmd::read_sleeptime(board, family) {
                 Ok(before) => println!(
-                    "sleeptime antes: {}/{}/{}/{} min",
-                    before.time_bt, before.time_24, before.deep_bt, before.deep_24
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.settings.sleeptime_before_min",
+                        a0 = before.time_bt,
+                        a1 = before.time_24,
+                        a2 = before.deep_bt,
+                        a3 = before.deep_24
+                    )
                 ),
                 Err(CfgError::Unsupported { message, .. }) => {
-                    println!("sleeptime antes: indeterminado — {message}")
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.settings.sleeptime_before_undetermined", a0 = message)
+                    )
                 }
                 Err(other) => return Err(other),
             }
             let frame = setting.frame(family)?;
-            println!("frame: {}", hex(&frame[..setting.used()]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..setting.used()]))
+            );
             board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
             outcome.writes += 1;
             let after = profile_cmd::read_sleeptime(board, family)?;
             println!(
-                "leitura de volta: sleeptime {}/{}/{}/{} min",
-                after.time_bt, after.time_24, after.deep_bt, after.deep_24
+                "{}",
+                rust_i18n::t!(
+                    "cli.settings.read_back_sleeptime_min",
+                    a0 = after.time_bt,
+                    a1 = after.time_24,
+                    a2 = after.deep_bt,
+                    a3 = after.deep_24
+                )
             );
             if after != *target {
                 return Err(CfgError::Mismatch {
@@ -478,42 +559,84 @@ fn apply(
                     ),
                 });
             }
-            println!("veredito: sleeptime confirmado por leitura");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.verdict_sleeptime_confirmed_by_read_back")
+            );
         }
         Setting::AutoOs(target) => {
             match profile_cmd::read_auto_os(board, family) {
                 Ok(before) => {
-                    println!("autoos antes: {}", if before { "ligado" } else { "desligado" })
+                    println!(
+                        "{}",
+                        rust_i18n::t!(
+                            "cli.settings.autoos_before",
+                            a0 = if before {
+                                rust_i18n::t!("cli.common.on")
+                            } else {
+                                rust_i18n::t!("cli.common.off")
+                            }
+                        )
+                    )
                 }
                 Err(CfgError::Unsupported { message, .. }) => {
-                    println!("autoos antes: indeterminado — {message}")
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.settings.autoos_before_undetermined", a0 = message)
+                    )
                 }
                 Err(other) => return Err(other),
             }
             let frame = setting.frame(family)?;
-            println!("frame: {}", hex(&frame[..setting.used()]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..setting.used()]))
+            );
             board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
             outcome.writes += 1;
             let after = profile_cmd::read_auto_os(board, family)?;
-            println!("leitura de volta: autoos {}", if after { "ligado" } else { "desligado" });
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.settings.read_back_autoos",
+                    a0 = if after {
+                        rust_i18n::t!("cli.common.on")
+                    } else {
+                        rust_i18n::t!("cli.common.off")
+                    }
+                )
+            );
             if after != *target {
                 return Err(CfgError::Mismatch {
                     command: setting.set_command(),
-                    expected: format!("autoos {}", u8::from(*target)),
-                    found: format!("autoos {}", u8::from(after)),
+                    expected: rust_i18n::t!("cli.settings.autoos_3", a0 = u8::from(*target))
+                        .to_string(),
+                    found: rust_i18n::t!("cli.settings.autoos_3", a0 = u8::from(after)).to_string(),
                 });
             }
-            println!("veredito: auto-OS confirmado por leitura");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.verdict_auto_os_confirmed_by_read")
+            );
         }
         Setting::KbOption(target) => {
             let before = read_kboption_raw(board, family)?;
-            println!("kboption antes: {}", hex(&before));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.kboption_before", a0 = hex(&before))
+            );
             let frame = setting.frame(family)?;
-            println!("frame: {}", hex(&frame[..setting.used()]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..setting.used()]))
+            );
             board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
             outcome.writes += 1;
             let after = read_kboption_raw(board, family)?;
-            println!("leitura de volta: kboption {}", hex(&after));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.read_back_kboption", a0 = hex(&after))
+            );
             if after != *target {
                 return Err(CfgError::Mismatch {
                     command: setting.set_command(),
@@ -521,7 +644,10 @@ fn apply(
                     found: hex(&after),
                 });
             }
-            println!("veredito: kboption confirmado por leitura");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.settings.verdict_kboption_confirmed_by_read_back")
+            );
         }
     }
     Ok(())
@@ -529,31 +655,49 @@ fn apply(
 
 fn print_plan(family: Family, changes: &[Setting]) -> Result<(), CfgError> {
     println!(
-        "plano: {} escrita(s) de configuração ({}), um frame cada",
-        changes.len(),
-        family.name()
+        "{}",
+        rust_i18n::t!(
+            "cli.settings.plan_configuration_write_s_one_frame",
+            a0 = changes.len(),
+            a1 = family.name()
+        )
     );
     for (index, setting) in changes.iter().enumerate() {
         let frame = setting.frame(family)?;
         println!(
-            "  {}. {} — {} 0x{:02x}, 1 frame",
-            index + 1,
-            setting.label(),
-            setting.set_command(),
-            frame[0]
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.0x_1_frame",
+                a0 = index + 1,
+                a1 = setting.label(),
+                a2 = setting.set_command(),
+                a3 = format!("{:02x}", frame[0])
+            )
         );
-        println!("     frame: {}", hex(&frame[..setting.used()]));
         println!(
-            "     antes/depois: {} (1 frame cada, nunca a keymap)",
-            setting.get_command()
+            "{}",
+            rust_i18n::t!("cli.common.frame_4", a0 = hex(&frame[..setting.used()]))
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.settings.before_after_1_frame_each_never",
+                a0 = setting.get_command()
+            )
         );
     }
     println!("  {}", profile_cmd::cadence_line());
     println!(
-        "  {UNVERIFIED}: os frames vêm do codec (base_1ce4de03.pretty.js), não de uma \
-         captura nesta placa"
+        "{}",
+        rust_i18n::t!(
+            "cli.settings.the_frames_come_from_the_codec",
+            a0 = unverified()
+        )
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
     Ok(())
 }
 
@@ -576,10 +720,7 @@ mod tests {
     #[test]
     fn o_plano_nao_envia_nada() {
         let mut board = FakeBoard::he65_v2();
-        let mut parsed = args(vec![
-            Setting::Debounce(9),
-            Setting::AutoOs(true),
-        ]);
+        let mut parsed = args(vec![Setting::Debounce(9), Setting::AutoOs(true)]);
         parsed.yes = false;
         let outcome = run_with_board(&mut board, Family::Gen2, &parsed).expect("plano");
         assert_eq!(board.reads.len(), 0);
@@ -658,6 +799,7 @@ mod tests {
 
     #[test]
     fn o_kboption_que_ecoa_vira_nao_suportada_sem_retry_e_sem_escrita() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeBoard::he65_v2().echoing(0x89);
         let error = run_with_board(
             &mut board,
@@ -666,7 +808,9 @@ mod tests {
         )
         .expect_err("eco é erro tipado");
         match &error {
-            CfgError::Unsupported { opcode, message, .. } => {
+            CfgError::Unsupported {
+                opcode, message, ..
+            } => {
                 assert_eq!(*opcode, 0x89);
                 assert!(message.contains("não suportada nesta placa"), "{message}");
             }
@@ -694,7 +838,11 @@ mod tests {
         let error = run_with_board(&mut board, Family::Gen2, &args(vec![Setting::Debounce(9)]))
             .expect_err("divergência aborta");
         match &error {
-            CfgError::Mismatch { command, expected, found } => {
+            CfgError::Mismatch {
+                command,
+                expected,
+                found,
+            } => {
                 assert_eq!(*command, "SET_DEBOUNCE");
                 assert_eq!(expected, "debounce 9");
                 assert_eq!(found, "debounce 5");
@@ -714,7 +862,11 @@ mod tests {
 
     #[test]
     fn o_parse_aceita_as_duas_formas() {
-        let v = |text: &str| text.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let v = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
         let parsed = parse(&v("3151 5030 --set debounce=7 --autoos=1 --sleeptime=120")).unwrap();
         assert_eq!(parsed.vid, 0x3151);
         assert_eq!(parsed.changes.len(), 3);
@@ -735,7 +887,10 @@ mod tests {
     fn o_kboption_exige_cinco_bytes_validos() {
         assert!(parse_kboption("0000000000").is_ok());
         assert!(parse_kboption("0000").is_err());
-        assert!(parse_kboption("0700000000").is_err(), "sistema fora de 0..=3");
+        assert!(
+            parse_kboption("0700000000").is_err(),
+            "sistema fora de 0..=3"
+        );
         assert!(parse_kboption("0000060000").is_err(), "rt/25 acima de 5");
     }
 }

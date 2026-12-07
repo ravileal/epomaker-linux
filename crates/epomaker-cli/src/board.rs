@@ -72,9 +72,14 @@ impl Board {
         let registry = Registry::embedded();
         let records = registry.by_usb_ids(vendor_id, product_id);
         if records.is_empty() {
-            return Err(CliError::Usage(format!(
-                "{vendor_id:04x}:{product_id:04x} não está no catálogo; nada foi aberto"
-            )));
+            return Err(CliError::Usage(
+                rust_i18n::t!(
+                    "cli.board.is_not_in_the_catalogue_nothing",
+                    a0 = format!("{:04x}", vendor_id),
+                    a1 = format!("{:04x}", product_id)
+                )
+                .to_string(),
+            ));
         }
 
         let mut candidates: Vec<BoardFamily> = Vec::new();
@@ -127,10 +132,10 @@ impl Board {
             BoardFamily::RoyuanYc500 | BoardFamily::RoyuanGen2 => {
                 Ok(BoardProfile::open(&self.scope)?)
             }
-            other => Err(CliError::NotRoyuan(format!(
-                "{} usa o caminho por região, não o perfil ROYUAN",
-                other.label()
-            ))),
+            other => Err(CliError::NotRoyuan(
+                rust_i18n::t!("cli.board.uses_the_per_region_path_not", a0 = other.label())
+                    .to_string(),
+            )),
         }
     }
 
@@ -194,10 +199,10 @@ pub fn resolve_family(
 ) -> Result<BoardFamily, CliError> {
     match (candidates, requested) {
         ([], None) => Err(CliError::NotRoyuan(
-            "nenhuma família reversível no catálogo".to_string(),
+            rust_i18n::t!("cli.board.no_reversible_family_in_the_catalogue").to_string(),
         )),
         ([], Some(_)) => Err(CliError::NotRoyuan(
-            "nenhuma família reversível no catálogo".to_string(),
+            rust_i18n::t!("cli.board.no_reversible_family_in_the_catalogue").to_string(),
         )),
         ([one], None) => Ok(*one),
         (many, None) => Err(CliError::FamilyAmbiguous {

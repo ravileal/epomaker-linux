@@ -47,46 +47,13 @@ use royuan_codec::{
 };
 
 use crate::profile_cmd::{
-    has, hex, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS, UNVERIFIED,
+    has, hex, unverified, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS,
     WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = r#"epomaker macro — macros do teclado pelo modelo de texto do codec
-
-USAGE:
-    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINHA'] [--delete N]
-                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]
-                           [--gap-ms N] [--family F]
-
-Leituras:
-    --list        página 0 de cada um dos 50 slots; os slots com conteúdo têm as
-                  outras páginas lidas também, e o resumo é uma linha por macro
-    --show N      as quatro páginas do slot N e a macro decodificada, em texto
-
-Escrita:
-    --set N --text 'macro(N) name="Combo" repeat=1: press(A) delay(50) release(A)'
-                  grava o slot N. A linha é o formato do codec (o mesmo que
-                  `--show` imprime), o índice precisa ser N, o slot tem 256
-                  bytes e o bloco 50 slots. Um frame por página usada (até 5),
-                  cabeçalho gen2 [0x0B, slot, página, 56, última, 0, 0]; dorme
-                  10 ms antes da primeira e 100 ms depois de cada; sem esperar
-                  resposta. Relê e compara byte a byte.
-    --delete N    apaga a macro do modelo local. NÃO HÁ FRAME DE APAGAR: o
-                  vendor só apaga localmente e o comando diz isso; nada é
-                  enviado e o slot continua na placa até uma escrita posterior.
-
-Sem --yes a escrita imprime o plano em hex e não abre o dispositivo; --plan
-vence --yes. --profile N (0..=7) é o perfil cujo bloco de macros é lido;
---os escolhe o byte de sistema das leituras de Fn (aqui só afeta o pedido).
---gap-ms (padrão 40) separa as leituras de uma mesma macro.
-
---family F (gen2|yc500) escolhe o cabeçalho de página: gen2 usa
-[0x0B, slot, página, 56, última, 0, 0] e yc500 [0x0B, slot, 0, 1, página, 0, 0].
-
-Escrita marcada NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
-(base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), não de uma
-captura nesta placa.
-"#;
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.macro")
+}
 
 #[derive(Debug, Clone)]
 pub struct Args {
@@ -124,9 +91,8 @@ impl Default for Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker macro VID PID [--list] [--show N] \
-                         [--set N --text 'LINHA'] [--delete N] [--plan|--yes] [--profile N] \
-                         [--os win|mac|ios|android] [--gap-ms N] [--family F]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.macro");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -152,9 +118,15 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
             }
             "--gap-ms" => {
                 let text = value_at(args, index, "--gap-ms")?;
-                parsed.gap_ms = text
-                    .parse()
-                    .map_err(|_| CfgError::Usage(format!("--gap-ms: {text:?} não é um número")))?;
+                parsed.gap_ms = text.parse().map_err(|_| {
+                    CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.error.gap_ms_is_not_a_number",
+                            a0 = format!("{:?}", text)
+                        )
+                        .to_string(),
+                    )
+                })?;
                 index += 1;
             }
             "--os" => {
@@ -177,9 +149,14 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
                 index += 1;
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "argumento desconhecido: {other:?}\n{USAGE}"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.cli.unknown_argument",
+                        a0 = format!("{:?}", other),
+                        a1 = USAGE
+                    )
+                    .to_string(),
+                ))
             }
         }
         index += 1;
@@ -195,17 +172,17 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
     .count();
     if actions > 1 {
         return Err(CfgError::Usage(
-            "--list, --show, --set e --delete são exclusivos; escolha um".to_string(),
+            rust_i18n::t!("cli.macro.list_show_set_and_delete_are").to_string(),
         ));
     }
     if parsed.set.is_some() && parsed.text.is_none() {
         return Err(CfgError::Usage(
-            "--set exige --text 'macro(N) …' com a macro inteira".to_string(),
+            rust_i18n::t!("cli.macro.set_requires_text_macro_n_with").to_string(),
         ));
     }
     if parsed.text.is_some() && parsed.set.is_none() {
         return Err(CfgError::Usage(
-            "--text só vale junto de --set N".to_string(),
+            rust_i18n::t!("cli.macro.text_only_works_together_with_set").to_string(),
         ));
     }
     Ok(parsed)
@@ -216,7 +193,9 @@ fn value_at(args: &[String], index: usize, name: &str) -> Result<String, CfgErro
     args.get(index + 1)
         .filter(|value| !value.starts_with("--"))
         .cloned()
-        .ok_or_else(|| CfgError::Usage(format!("{name} exige um valor")))
+        .ok_or_else(|| {
+            CfgError::Usage(rust_i18n::t!("cli.error.requires_a_value", a0 = name).to_string())
+        })
 }
 
 fn parse_id(text: &str) -> Option<u16> {
@@ -225,11 +204,19 @@ fn parse_id(text: &str) -> Option<u16> {
 }
 
 fn profile_number(text: &str) -> Result<u8, CfgError> {
-    let value = text
-        .parse::<u8>()
-        .map_err(|_| CfgError::Usage(format!("--profile {text:?} não é um número")))?;
+    let value = text.parse::<u8>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.macro.profile_is_not_a_number",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > 7 {
-        return Err(CfgError::Usage(format!("perfil {value} fora de 0..=7")));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.macro.profile_outside_0_7", a0 = value).to_string(),
+        ));
     }
     Ok(value)
 }
@@ -240,24 +227,36 @@ fn os_named(text: &str) -> Result<Os, CfgError> {
         "mac" | "macos" => Ok(Os::Mac),
         "ios" => Ok(Os::Ios),
         "android" => Ok(Os::Android),
-        other => Err(CfgError::Usage(format!(
-            "--os desconhecido: {other}; use win, mac, ios ou android"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!("cli.cli.os_unknown_use_win_mac_ios", a0 = other).to_string(),
+        )),
     }
 }
 
 /// `N` de 0..=49, recusando o 50º slot imaginário.
 fn slot_index(text: &str, what: &str) -> Result<usize, CfgError> {
-    let slot: usize = text
-        .trim()
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número de slot")))?;
+    let slot: usize = text.trim().parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.macro.is_not_a_slot_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if slot >= MACRO_SLOTS {
-        return Err(CfgError::Usage(format!(
-            "{what}: slot {slot} fora de 0..={}: o bloco tem {MACRO_SLOTS} slots de {SLOT_BYTES} \
-             bytes",
-            MACRO_SLOTS - 1
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.macro.slot_outside_0_the_block_has",
+                a0 = what,
+                a1 = slot,
+                a2 = MACRO_SLOTS - 1,
+                a3 = MACRO_SLOTS,
+                a4 = SLOT_BYTES
+            )
+            .to_string(),
+        ));
     }
     Ok(slot)
 }
@@ -281,41 +280,68 @@ fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<
     if args.list {
         if args.plan_only {
             println!(
-                "plano: --list lê a página 0 de {MACRO_SLOTS} slots (um frame cada) e as demais \
-                 páginas só dos slots com conteúdo; nada é escrito"
+                "{}",
+                rust_i18n::t!("cli.macro.plan_list_reads_page_0_of", a0 = MACRO_SLOTS)
             );
             let request = encode_macro_read(family, 0, 0, Framing::Classic)
                 .map_err(|error| CfgError::Usage(error.to_string()))?;
-            println!("  frame exemplo: {}", hex(&request[..8]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.macro.example_frame", a0 = hex(&request[..8]))
+            );
             return Ok(outcome);
         }
         let found = list_slots(board, family, args)?;
         if found.is_empty() {
-            println!("nenhum slot ocupado nos {MACRO_SLOTS} slots do bloco");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.macro.no_occupied_slot_among_the_block",
+                    a0 = MACRO_SLOTS
+                )
+            );
         } else {
             for (slot, mac) in &found {
                 println!(
-                    "slot {slot:>2}: {:>3} evento(s), {:>3} byte(s), repeat {} — {}",
-                    mac.events.len(),
-                    mac.wire_len().unwrap_or(0),
-                    mac.repeat,
-                    mac.to_text(*slot)
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.macro.slot_event_s_byte_s_repeat",
+                        a0 = format!("{:>2}", slot),
+                        a1 = format!("{:>3}", mac.events.len()),
+                        a2 = format!("{:>3}", mac.wire_len().unwrap_or(0)),
+                        a3 = mac.repeat,
+                        a4 = mac.to_text(*slot)
+                    )
                 );
             }
-            println!("{} slot(s) ocupado(s) de {MACRO_SLOTS}", found.len());
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.macro.occupied_slot_s_of",
+                    a0 = found.len(),
+                    a1 = MACRO_SLOTS
+                )
+            );
         }
         return Ok(outcome);
     }
     if let Some(slot) = args.show {
         if args.plan_only {
             println!(
-                "plano: --show {slot} lê as {MACRO_READ_PAGES} páginas do slot {slot} \
-                 (frames 0x8B), nada é escrito"
+                "{}",
+                rust_i18n::t!(
+                    "cli.macro.plan_show_reads_the_pages_of",
+                    a0 = slot,
+                    a1 = MACRO_READ_PAGES
+                )
             );
             for page in 0..MACRO_READ_PAGES {
                 let request = encode_macro_read(family, slot as u8, page, Framing::Classic)
                     .map_err(|error| CfgError::Usage(error.to_string()))?;
-                println!("  página {page}: {}", hex(&request[..8]));
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.common.page", a0 = page, a1 = hex(&request[..8]))
+                );
             }
             return Ok(outcome);
         }
@@ -332,7 +358,7 @@ fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<
         return Ok(outcome);
     }
     Err(CfgError::Usage(
-        "macro: escolha --list, --show N, --set N --text '…' ou --delete N".to_string(),
+        rust_i18n::t!("cli.macro.macro_pick_list_show_n_set").to_string(),
     ))
 }
 
@@ -346,9 +372,7 @@ fn echo_error() -> CfgError {
     CfgError::Unsupported {
         opcode: 0x8B,
         command: "GET_MACRO",
-        message: "0x8b GET_MACRO: a placa devolveu o próprio pedido (eco) — não respondeu; \
-                  nada foi lido nem escrito. Recoloque o cabo antes de tentar de novo"
-            .to_string(),
+        message: rust_i18n::t!("cli.macro.0x8b_get_macro_the_board_returned").to_string(),
     }
 }
 
@@ -394,10 +418,19 @@ pub fn read_slot(
     // isso como evento daria "127 × press(0xFF)" com repeat 65535 — um slot
     // vazio disfarçado de macro. Vazio é vazio: zero ou 0xFF.
     if slot_is_blank(&read.bytes) {
-        return Ok((Macro::new(format!("Macro {}", slot + 1), 0), read.bytes));
+        return Ok((
+            Macro::new(
+                rust_i18n::t!("cli.macro.macro", a0 = slot + 1).to_string(),
+                0,
+            ),
+            read.bytes,
+        ));
     }
-    let mac = Macro::decode(&read.bytes, format!("Macro {}", slot + 1))
-        .map_err(|error| CfgError::Usage(error.to_string()))?;
+    let mac = Macro::decode(
+        &read.bytes,
+        rust_i18n::t!("cli.macro.macro", a0 = slot + 1).to_string(),
+    )
+    .map_err(|error| CfgError::Usage(error.to_string()))?;
     Ok((mac, read.bytes))
 }
 
@@ -446,26 +479,40 @@ pub fn list_slots(
 fn print_macro(slot: usize, mac: &Macro, raw: &[u8]) {
     if slot_is_blank(raw) {
         println!(
-            "slot {slot}: vazio ({})",
-            if slot_is_erased(raw) {
-                "flash apagada, bytes 0x00/0xff"
-            } else {
-                "todos os bytes zero"
-            }
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.slot_empty",
+                a0 = slot,
+                a1 = if slot_is_erased(raw) {
+                    rust_i18n::t!("cli.macro.erased_flash_bytes_0x00_0xff")
+                } else {
+                    rust_i18n::t!("cli.macro.all_bytes_zero")
+                }
+            )
         );
         return;
     }
-    println!("slot {slot}: {}", mac.to_text(slot));
     println!(
-        "  repeat {} — {} evento(s), {} byte(s) de fio (escrita: até {PAGES} páginas de \
-         {PAGE_PAYLOAD} bytes)",
-        mac.repeat,
-        mac.events.len(),
-        mac.wire_len().unwrap_or(0)
+        "{}",
+        rust_i18n::t!("cli.macro.slot", a0 = slot, a1 = mac.to_text(slot))
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.macro.repeat_event_s_wire_byte_s",
+            a0 = mac.repeat,
+            a1 = mac.events.len(),
+            a2 = mac.wire_len().unwrap_or(0),
+            a3 = PAGES,
+            a4 = PAGE_PAYLOAD
+        )
     );
     let used = mac.wire_len().unwrap_or(0).min(raw.len());
     if used > 0 {
-        println!("  bytes: {}", hex(&raw[..used]));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.macro.bytes", a0 = hex(&raw[..used]))
+        );
     }
     let mut names = Vec::new();
     for event in &mac.events {
@@ -474,7 +521,7 @@ fn print_macro(slot: usize, mac: &Macro, raw: &[u8]) {
         }
     }
     if !names.is_empty() {
-        println!("  teclas: {}", names.join(" "));
+        println!("{}", rust_i18n::t!("cli.macro.keys", a0 = names.join(" ")));
     }
 }
 
@@ -487,12 +534,18 @@ fn write_slot(
     outcome: &mut Outcome,
 ) -> Result<(), CfgError> {
     let text = args.text.as_deref().unwrap_or_default();
-    let (index, mac) =
-        Macro::parse_text(text).map_err(|error| CfgError::Usage(format!("--text: {error}")))?;
+    let (index, mac) = Macro::parse_text(text).map_err(|error| {
+        CfgError::Usage(rust_i18n::t!("cli.macro.text", a0 = error).to_string())
+    })?;
     if index != slot {
-        return Err(CfgError::Usage(format!(
-            "--text nomeia o slot {index}, mas --set pede {slot}; os dois precisam concordar"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.macro.text_names_slot_but_set_asks",
+                a0 = index,
+                a1 = slot
+            )
+            .to_string(),
+        ));
     }
     // `replace` codifica antes de aceitar: uma macro acima de 256 bytes é
     // recusada aqui, nunca truncada.
@@ -512,78 +565,139 @@ fn write_slot(
 
     if args.plan_only || !args.yes {
         println!(
-            "plano: macro no slot {slot} ({}), {} página(s) de 1 frame cada",
-            family.name(),
-            frames.len()
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.plan_macro_in_slot_page_s",
+                a0 = slot,
+                a1 = family.name(),
+                a2 = frames.len()
+            )
         );
-        println!("  texto: {}", mac.to_text(slot));
         println!(
-            "  tamanho: {}/{} bytes do slot — {} evento(s), repeat {}",
-            needed,
-            SLOT_BYTES,
-            mac.events.len(),
-            mac.repeat
+            "{}",
+            rust_i18n::t!("cli.macro.text_2", a0 = mac.to_text(slot))
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.size_slot_bytes_event_s_repeat",
+                a0 = needed,
+                a1 = SLOT_BYTES,
+                a2 = mac.events.len(),
+                a3 = mac.repeat
+            )
         );
         for (page, frame) in frames.iter().enumerate() {
             println!(
-                "  página {page}: opcode 0x{:02x}, slot {}, {} bytes{}",
-                frame[0],
-                frame[1],
-                frame[3] as usize,
-                if frame[4] != 0 { ", última" } else { "" }
+                "{}",
+                rust_i18n::t!(
+                    "cli.macro.page_opcode_0x_slot_bytes",
+                    a0 = page,
+                    a1 = format!("{:02x}", frame[0]),
+                    a2 = frame[1],
+                    a3 = frame[3] as usize,
+                    a4 = if frame[4] != 0 {
+                        rust_i18n::t!("cli.macro.last").into_owned()
+                    } else {
+                        String::new()
+                    }
+                )
             );
-            println!("     frame: {}", hex(&frame[..8 + 56]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.frame_4", a0 = hex(&frame[..8 + 56]))
+            );
         }
         println!(
-            "  cadência: {WRITE_GAP_BEFORE_MS} ms antes da primeira, 1 frame por página, \
-             {WRITE_GAP_AFTER_MS} ms depois de cada, sem esperar resposta"
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.cadence_ms_before_the_first_1",
+                a0 = WRITE_GAP_BEFORE_MS,
+                a1 = WRITE_GAP_AFTER_MS
+            )
         );
         println!(
-            "  {UNVERIFIED}: os frames vêm do codec (base_1ce4de03.pretty.js:718-731), não de \
-             uma captura nesta placa"
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.the_frames_come_from_the_codec",
+                a0 = unverified()
+            )
         );
-        println!("dry-run: nada foi enviado; use --yes para escrever");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+        );
         return Ok(());
     }
 
     // O "antes" é informativo: o slot pode estar vazio ou ter outra macro.
     match read_slot(board, family, slot, args.gap_ms) {
         Ok((before, _)) if !before.is_empty() => {
-            println!("slot {slot} antes: {}", before.to_text(slot))
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.macro.slot_before",
+                    a0 = slot,
+                    a1 = before.to_text(slot)
+                )
+            )
         }
-        Ok(_) => println!("slot {slot} antes: vazio"),
+        Ok(_) => println!(
+            "{}",
+            rust_i18n::t!("cli.macro.slot_before_empty", a0 = slot)
+        ),
         // Sem ler o "antes" não há como conferir o "depois": um eco aqui é
         // motivo para parar, não para escrever às cegas.
         Err(other) => {
-            println!("slot {slot} antes: ilegível — a gravação não acontece");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.macro.slot_before_unreadable_the_write_does", a0 = slot)
+            );
             return Err(other);
         }
     }
 
     for (page, frame) in frames.iter().enumerate() {
-        println!("frame {page}: {}", hex(&frame[..8 + usize::from(frame[3])]));
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.macro.frame",
+                a0 = page,
+                a1 = hex(&frame[..8 + usize::from(frame[3])])
+            )
+        );
         let lead = if page == 0 { WRITE_GAP_BEFORE_MS } else { 0 };
         board.write(frame, lead, WRITE_GAP_AFTER_MS)?;
         outcome.writes += 1;
     }
 
     let (after, raw) = read_slot(board, family, slot, args.gap_ms)?;
-    println!("leitura de volta: {}", after.to_text(slot));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.read_back", a0 = after.to_text(slot))
+    );
     if raw.len() < needed || raw[..needed] != slot_bytes[..needed] {
         return Err(CfgError::Mismatch {
             command: "SET_MACRO",
-            expected: format!("slot {slot} com {needed} byte(s) de fio"),
-            found: format!(
-                "slot {slot} com {} byte(s) — {}",
-                raw.len(),
-                hex(&raw[..raw.len().min(needed)])
-            ),
+            expected: rust_i18n::t!("cli.macro.slot_with_wire_byte_s", a0 = slot, a1 = needed)
+                .to_string(),
+            found: rust_i18n::t!(
+                "cli.macro.slot_with_byte_s",
+                a0 = slot,
+                a1 = raw.len(),
+                a2 = hex(&raw[..raw.len().min(needed)])
+            )
+            .to_string(),
         });
     }
     println!(
-        "veredito: slot {slot} conferido por leitura ({} byte(s), {} página(s))",
-        needed,
-        frames.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.macro.verdict_slot_confirmed_by_read_back",
+            a0 = slot,
+            a1 = needed,
+            a2 = frames.len()
+        )
     );
     Ok(())
 }
@@ -597,18 +711,37 @@ fn delete_slot(args: &Args, slot: usize, outcome: &mut Outcome) -> Result<(), Cf
     let frames = block
         .delete(slot)
         .map_err(|error| CfgError::Usage(error.to_string()))?;
-    println!("delete slot {slot}: o vendor só apaga localmente — NÃO existe frame de apagar");
     println!(
-        "  frames de escrita: {} — nada foi enviado à placa",
-        frames.len()
+        "{}",
+        rust_i18n::t!("cli.macro.delete_slot_the_vendor_only_deletes", a0 = slot)
     );
-    println!("  o slot {slot} continua na placa até uma escrita posterior sobrescrever as páginas");
     println!(
-        "  o modelo local {} o slot; para apagar de verdade, grave uma macro nova no lugar",
-        if existed { "liberou" } else { "não tinha" }
+        "{}",
+        rust_i18n::t!(
+            "cli.macro.write_frames_nothing_was_sent_to",
+            a0 = frames.len()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.macro.slot_stays_on_the_board_until", a0 = slot)
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.macro.the_local_model_the_slot_to",
+            a0 = if existed {
+                rust_i18n::t!("cli.macro.freed")
+            } else {
+                rust_i18n::t!("cli.macro.was_none")
+            }
+        )
     );
     if args.plan_only {
-        println!("dry-run: --plan só confirma que não há nada a enviar");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.macro.dry_run_plan_only_confirms_there")
+        );
     }
     let _ = outcome;
     Ok(())
@@ -618,13 +751,13 @@ fn delete_slot(args: &Args, slot: usize, outcome: &mut Outcome) -> Result<(), Cf
 pub fn cli(args: &[String], family: Family) -> std::process::ExitCode {
     use std::process::ExitCode;
     if has(args, "--help") || has(args, "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::FAILURE;
         }
     };
@@ -632,7 +765,7 @@ pub fn cli(args: &[String], family: Family) -> std::process::ExitCode {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }

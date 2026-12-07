@@ -33,12 +33,12 @@ use std::time::{Duration, Instant};
 use epomaker_hid::{packet, REPORT_LEN};
 use royuan_codec::keymap::{GEN2_BULK_PAGES, GEN2_READ_PAGES, LAYER_BYTES};
 use royuan_codec::{Family, LayerKind, Os};
-use via_codec::{Geometry, Plan, Report, Request, Response};
-use via_registry::{DefinitionEntry, Definition};
 use serde_json::json;
+use via_codec::{Geometry, Plan, Report, Request, Response};
+use via_registry::{Definition, DefinitionEntry};
 
 use crate::profile_cmd::{
-    hex, has, option_value, parse_id, Board, CfgError, ClosedBoard, HidBoard, Outcome, UNVERIFIED,
+    has, hex, option_value, parse_id, unverified, Board, CfgError, ClosedBoard, HidBoard, Outcome,
     WRITE_GAP_AFTER_MS,
 };
 
@@ -54,77 +54,103 @@ pub const READ_SETTLE_MS: u64 = 20;
 /// origem da cópia), então a rajada termina e a placa descansa antes do `0x0A`.
 pub const WRITE_LANDING_MS: u64 = 300;
 
-pub const COPY_HELP: &str = "\
-epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+pub fn copy_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.profile_copy")
+}
 
-Copia a keymap base (128 slots) do perfil N para o perfil M, no gen2:
-
-  1. oito leituras 0x8A do perfil de origem, 30 ms entre páginas (512 B);
-  2. 300 ms de pouso — a rajada de leitura termina antes da escrita;
-  3. dez escritas 0x0A de 56 B no perfil de destino, commit na última;
-  4. oito leituras 0x8A do destino, comparadas byte a byte com a origem.
-
-Nada do perfil de destino é lido antes da escrita. Sem --yes o comando imprime
-o plano em hex (cabeçalho do primeiro e do último frame de escrita), a
-contagem de frames e a etiqueta NÃO VERIFICADO EM HARDWARE; --plan vence --yes
-e não abre o dispositivo.
-
---from/--to: 0..=3 no gen2 (4 perfis). O yc500 é recusado: ele transmite 504
-dos 512 bytes da camada, então os slots 126 e 127 do destino ficariam
-indefinidos.
-
---family F (yc500|gen2) resolve um par USB ambíguo antes de qualquer frame.
-";
-
-pub const EXPORT_HELP: &str = "\
-epomaker via-export VID PID --out FILE.json [--family via]
-
-Lê a keymap dinâmica de uma das dez placas QMK/VIA do catálogo e grava um JSON
-que o VIA abre:
-
-  * a definição oficial embutida (a mesma do via-registry, byte a byte a do
-    vendor): name, vendorId, productId, matrix, layouts.keymap, keycodes…;
-  * `version: 1`, `layout_options: 0` e `layers: N` (o N vem do 0x11 da placa);
-  * `keymap`: N camadas, uma entrada por slot físico do layout oficial, na
-    ordem em que o KLE as publica.
-
-Leituras: 0x01 (versão do protocolo, checada contra o mínimo 9), 0x11 (número
-de camadas) e os blocos 0x12 da keymap (28 B por report). Nenhuma escrita no
-dispositivo — o arquivo de saída não pede --yes.
-
---family via é aceito como confirmação; sem ele a placa é resolvida pelo par
-USB no via-registry. Um par que não está entre as dez placas é recusado com a
-lista de modelos.
-";
+pub fn export_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.via_export")
+}
 
 /// Erro do caminho VIA: diz o que a placa respondeu, sem inventar.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum ViaError {
-    #[error("{0}")]
     Usage(String),
-    #[error("definição oficial inválida: {0}")]
     Registry(String),
-    #[error("resposta inesperada a {command}: {detail}")]
     Unexpected {
         command: &'static str,
         detail: String,
     },
-    #[error("a placa não conhece {command} (0xFF na resposta)")]
-    Unhandled { command: &'static str },
-    #[error("keymap de zero camadas: nada a exportar")]
+    Unhandled {
+        command: &'static str,
+    },
     ZeroLayers,
-    #[error("HID {vid:04x}:{pid:04x}: {reason}")]
     Hid {
         vid: u16,
         pid: u16,
         reason: String,
     },
-    #[error("resposta curta do VIA: {got} bytes (mínimo 32)")]
-    ShortReply { got: usize },
-    #[error(transparent)]
-    Codec(#[from] via_codec::Error),
-    #[error("io em {path}: {reason}")]
-    Io { path: String, reason: String },
+    ShortReply {
+        got: usize,
+    },
+    Codec(via_codec::Error),
+    Io {
+        path: String,
+        reason: String,
+    },
+}
+
+impl std::fmt::Display for ViaError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ViaError::Usage(text) => write!(f, "{text}"),
+            ViaError::Registry(reason) => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.profile_ops.invalid_official_definition", a0 = reason)
+            ),
+            ViaError::Unexpected { command, detail } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile_ops.unexpected_reply_to",
+                    a0 = command,
+                    a1 = detail
+                )
+            ),
+            ViaError::Unhandled { command } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.profile_ops.the_board_does_not_know_0xff", a0 = command)
+            ),
+            ViaError::ZeroLayers => {
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.profile_ops.zero_layer_keymap_nothing_to_export")
+                )
+            }
+            ViaError::Hid { vid, pid, reason } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile_ops.hid",
+                    a0 = format!("{vid:04x}"),
+                    a1 = format!("{pid:04x}"),
+                    a2 = reason
+                )
+            ),
+            ViaError::ShortReply { got } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.profile_ops.short_via_reply_bytes_minimum_32", a0 = got)
+            ),
+            ViaError::Codec(error) => write!(f, "{error}"),
+            ViaError::Io { path, reason } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.io_at", a0 = path, a1 = reason)
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ViaError {}
+
+impl From<via_codec::Error> for ViaError {
+    fn from(error: via_codec::Error) -> Self {
+        ViaError::Codec(error)
+    }
 }
 
 impl From<CfgError> for ViaError {
@@ -151,33 +177,54 @@ pub struct CopyArgs {
 pub const GEN2_PROFILES: u8 = 4;
 
 pub fn parse_copy(args: &[String]) -> Result<CopyArgs, CfgError> {
-    const USAGE: &str = "usage: epomaker profile-copy VID PID --from N --to M [--plan|--yes] \
-                         [--family F]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.profile_copy");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
         return Err(CfgError::Usage(USAGE.to_string()));
     };
     let from = option_value(args, "--from")
-        .ok_or_else(|| CfgError::Usage(format!("--from N é obrigatório\n\n{USAGE}")))?
+        .ok_or_else(|| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.profile_ops.from_n_is_required", a0 = USAGE).to_string(),
+            )
+        })?
         .parse::<u8>()
-        .map_err(|_| CfgError::Usage("--from N não é um número de perfil".to_string()))?;
+        .map_err(|_| {
+            CfgError::Usage(rust_i18n::t!("cli.profile_ops.from_n_is_not_a_profile").to_string())
+        })?;
     let to = option_value(args, "--to")
-        .ok_or_else(|| CfgError::Usage(format!("--to M é obrigatório\n\n{USAGE}")))?
+        .ok_or_else(|| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.profile_ops.to_m_is_required", a0 = USAGE).to_string(),
+            )
+        })?
         .parse::<u8>()
-        .map_err(|_| CfgError::Usage("--to M não é um número de perfil".to_string()))?;
+        .map_err(|_| {
+            CfgError::Usage(rust_i18n::t!("cli.profile_ops.to_m_is_not_a_profile").to_string())
+        })?;
     if from >= GEN2_PROFILES || to >= GEN2_PROFILES {
-        return Err(CfgError::Usage(format!(
-            "perfil {}/{} fora de 0..={}: o gen2 endereça {GEN2_PROFILES} perfis",
-            from,
-            to,
-            GEN2_PROFILES - 1
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.profile_ops.profile_outside_0_gen2_addresses_profiles",
+                a0 = from,
+                a1 = to,
+                a2 = GEN2_PROFILES - 1,
+                a3 = GEN2_PROFILES
+            )
+            .to_string(),
+        ));
     }
     if from == to {
-        return Err(CfgError::Usage(format!(
-            "--from {from} e --to {to} são o mesmo perfil: não há cópia"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.profile_ops.from_and_to_are_the_same",
+                a0 = from,
+                a1 = to
+            )
+            .to_string(),
+        ));
     }
     Ok(CopyArgs {
         vid,
@@ -194,10 +241,7 @@ fn page_request(profile: u8, page: u8) -> [u8; REPORT_LEN] {
 }
 
 /// Lê a camada base inteira de um perfil: oito reports de 64 B, espaçados.
-pub fn read_layer(
-    board: &mut dyn Board,
-    profile: u8,
-) -> Result<Vec<u8>, CfgError> {
+pub fn read_layer(board: &mut dyn Board, profile: u8) -> Result<Vec<u8>, CfgError> {
     let mut out = Vec::with_capacity(LAYER_BYTES);
     for page in 0..GEN2_READ_PAGES {
         if page > 0 {
@@ -216,7 +260,12 @@ pub fn read_layer(
 /// Os dez frames de escrita de uma camada no perfil de destino, na ordem.
 pub fn write_frames(profile: u8, layer: &[u8]) -> Result<Vec<[u8; REPORT_LEN]>, CfgError> {
     royuan_codec::keymap::encode_layer(Family::Gen2, LayerKind::Base, profile, Os::Win, layer)
-        .map_err(|error| CfgError::Usage(format!("bulk gen2 não codificou a camada: {error}")))
+        .map_err(|error| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.profile_ops.gen2_bulk_did_not_encode_the", a0 = error)
+                    .to_string(),
+            )
+        })
 }
 
 fn print_copy_plan(args: &CopyArgs) {
@@ -225,47 +274,87 @@ fn print_copy_plan(args: &CopyArgs) {
     let zero = vec![0u8; LAYER_BYTES];
     let frames = write_frames(args.to, &zero).expect("camada de zeros sempre codifica");
     let read = page_request(args.from, 0);
-    println!("plano: profile-copy (gen2), nada foi enviado");
     println!(
-        "  origem     : perfil {} — {} leituras 0x8A ({} B, {} ms entre páginas)",
-        args.from, GEN2_READ_PAGES, LAYER_BYTES, READ_SPACING_MS
+        "{}",
+        rust_i18n::t!("cli.profile_ops.plan_profile_copy_gen2_nothing_was")
     );
     println!(
-        "  destino    : perfil {} — {} escritas 0x0A (56 B por página, commit na última)",
-        args.to, GEN2_BULK_PAGES
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.source_profile_0x8a_reads_b_ms",
+            a0 = args.from,
+            a1 = GEN2_READ_PAGES,
+            a2 = LAYER_BYTES,
+            a3 = READ_SPACING_MS
+        )
     );
     println!(
-        "  conferência: {} leituras 0x8A do perfil {} comparadas byte a byte",
-        GEN2_READ_PAGES, args.to
-    );
-    println!("  leitura 1/8: {}", hex(&read[..8]));
-    println!("  escrita 1/{} : {}", frames.len(), hex(&frames[0][..8]));
-    println!(
-        "  escrita {}/{} : {}",
-        frames.len(),
-        frames.len(),
-        hex(&frames[frames.len() - 1][..8])
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.target_profile_0x0a_writes_56_b",
+            a0 = args.to,
+            a1 = GEN2_BULK_PAGES
+        )
     );
     println!(
-        "  pouso      : {WRITE_LANDING_MS} ms entre a última leitura e a primeira escrita; \
-         nada do perfil de destino é lido antes"
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.check_0x8a_reads_of_profile_compared",
+            a0 = GEN2_READ_PAGES,
+            a1 = args.to
+        )
     );
     println!(
-        "  cadência   : 10 ms antes de cada frame, {WRITE_GAP_AFTER_MS} ms depois do último"
+        "{}",
+        rust_i18n::t!("cli.profile_ops.read_1_8", a0 = hex(&read[..8]))
     );
     println!(
-        "  {UNVERIFIED}: os frames vêm do codec (0x8a/0x0a, base_1ce4de03.pretty.js), não de \
-         uma captura nesta bancada"
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.write_1",
+            a0 = frames.len(),
+            a1 = hex(&frames[0][..8])
+        )
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.write",
+            a0 = frames.len(),
+            a1 = frames.len(),
+            a2 = hex(&frames[frames.len() - 1][..8])
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.landing_ms_between_the_last_read",
+            a0 = WRITE_LANDING_MS
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.cadence_10_ms_before_each_frame",
+            a0 = WRITE_GAP_AFTER_MS
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.the_frames_come_from_the_codec",
+            a0 = unverified()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
 }
 
 /// Executa o plano com uma placa (falsa nos testes). Devolve o que foi escrito e
 /// o que foi lido, para o relatório.
-pub fn run_copy_with_board(
-    board: &mut dyn Board,
-    args: &CopyArgs,
-) -> Result<Outcome, CfgError> {
+pub fn run_copy_with_board(board: &mut dyn Board, args: &CopyArgs) -> Result<Outcome, CfgError> {
     let mut outcome = Outcome::default();
     if args.plan_only || !args.yes {
         print_copy_plan(args);
@@ -274,11 +363,14 @@ pub fn run_copy_with_board(
 
     let source = read_layer(board, args.from)?;
     println!(
-        "origem     : perfil {} lido ({} B, {} páginas, {} ms entre elas)",
-        args.from,
-        source.len(),
-        GEN2_READ_PAGES,
-        READ_SPACING_MS
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.source_profile_read_b_pages_ms",
+            a0 = args.from,
+            a1 = source.len(),
+            a2 = GEN2_READ_PAGES,
+            a3 = READ_SPACING_MS
+        )
     );
 
     let frames = write_frames(args.to, &source)?;
@@ -298,10 +390,13 @@ pub fn run_copy_with_board(
         outcome.writes += 1;
     }
     println!(
-        "destino    : perfil {} escrito ({} páginas em {:.1} s)",
-        args.to,
-        frames.len(),
-        started.elapsed().as_secs_f64()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.target_profile_written_pages_in_s",
+            a0 = args.to,
+            a1 = frames.len(),
+            a2 = format!("{:.1}", started.elapsed().as_secs_f64())
+        )
     );
 
     let written = read_layer(board, args.to)?;
@@ -313,31 +408,41 @@ pub fn run_copy_with_board(
             .unwrap_or(0);
         return Err(CfgError::Mismatch {
             command: "profile-copy",
-            expected: format!("byte {offset:04x} = {:02x}", source[offset]),
-            found: format!("byte {offset:04x} = {:02x}", written[offset]),
+            expected: rust_i18n::t!(
+                "cli.profile_ops.byte",
+                a0 = format!("{:04x}", offset),
+                a1 = format!("{:02x}", source[offset])
+            )
+            .to_string(),
+            found: rust_i18n::t!(
+                "cli.profile_ops.byte",
+                a0 = format!("{:04x}", offset),
+                a1 = format!("{:02x}", written[offset])
+            )
+            .to_string(),
         });
     }
     println!(
-        "veredito   : o perfil {} é byte a byte o perfil {} ({} comparados)",
-        args.to,
-        args.from,
-        written.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.verdict_profile_is_byte_for_byte",
+            a0 = args.to,
+            a1 = args.from,
+            a2 = written.len()
+        )
     );
     Ok(outcome)
 }
 
-pub fn run_copy(
-    vid: u16,
-    pid: u16,
-    family: Family,
-    args: &CopyArgs,
-) -> Result<Outcome, CfgError> {
+pub fn run_copy(vid: u16, pid: u16, family: Family, args: &CopyArgs) -> Result<Outcome, CfgError> {
     if family != Family::Gen2 {
-        return Err(CfgError::Usage(format!(
-            "profile-copy só cobre o gen2: o {} transmite 504 dos 512 bytes da camada, então os \
-             slots 126 e 127 do destino ficariam indefinidos — nada foi lido nem escrito",
-            family.name()
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.profile_ops.profile_copy_only_covers_gen2_transmits",
+                a0 = family.name()
+            )
+            .to_string(),
+        ));
     }
     if args.plan_only || !args.yes {
         let mut closed = ClosedBoard;
@@ -385,11 +490,12 @@ impl HidVia {
             .ok_or(ViaError::Hid {
                 vid,
                 pid,
-                reason: format!(
-                    "nenhuma interface na usage page {:04x}/{}",
-                    via_codec::RAW_USAGE_PAGE,
-                    via_codec::RAW_USAGE
-                ),
+                reason: rust_i18n::t!(
+                    "cli.profile_ops.no_interface_on_usage_page",
+                    a0 = format!("{:04x}", via_codec::RAW_USAGE_PAGE),
+                    a1 = via_codec::RAW_USAGE
+                )
+                .to_string(),
             })?;
         let device = info.open_device(&api).map_err(|error| ViaError::Hid {
             vid,
@@ -435,7 +541,8 @@ pub struct ExportArgs {
 }
 
 pub fn parse_export(args: &[String]) -> Result<ExportArgs, CfgError> {
-    const USAGE: &str = "usage: epomaker via-export VID PID --out FILE.json [--family via]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.via_export");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -443,13 +550,17 @@ pub fn parse_export(args: &[String]) -> Result<ExportArgs, CfgError> {
     };
     if let Some(family) = option_value(args, "--family") {
         if family != "via" && family != "qmk" {
-            return Err(CfgError::Usage(format!(
-                "--family {family} não vale para via-export: use via (as dez placas QMK)"
-            )));
+            return Err(CfgError::Usage(
+                rust_i18n::t!("cli.profile_ops.family_does_not_apply_to_via", a0 = family)
+                    .to_string(),
+            ));
         }
     }
-    let out = option_value(args, "--out")
-        .ok_or_else(|| CfgError::Usage(format!("--out FILE.json é obrigatório\n\n{USAGE}")))?;
+    let out = option_value(args, "--out").ok_or_else(|| {
+        CfgError::Usage(
+            rust_i18n::t!("cli.profile_ops.out_file_json_is_required", a0 = USAGE).to_string(),
+        )
+    })?;
     Ok(ExportArgs {
         vid,
         pid,
@@ -473,10 +584,9 @@ pub fn keycode_name(raw: u16) -> String {
         "KC_F6", "KC_F7", "KC_F8", "KC_F9", "KC_F10", "KC_F11", "KC_F12", "KC_PSCR", "KC_SLCK",
         "KC_PAUS", "KC_INS", "KC_HOME", "KC_PGUP", "KC_DEL", "KC_END", "KC_PGDN", "KC_RGHT",
         "KC_LEFT", "KC_DOWN", "KC_UP", "KC_NUM", "KC_PSLS", "KC_PAST", "KC_PMNS", "KC_PPLS",
-        "KC_PENT", "KC_P1", "KC_P2", "KC_P3", "KC_P4", "KC_P5", "KC_P6", "KC_P7", "KC_P8",
-        "KC_P9", "KC_P0", "KC_PDOT", "KC_NUBS", "KC_APP", "KC_PWR", "KC_PEQL", "KC_F13",
-        "KC_F14", "KC_F15", "KC_F16", "KC_F17", "KC_F18", "KC_F19", "KC_F20", "KC_F21", "KC_F22",
-        "KC_F23", "KC_F24",
+        "KC_PENT", "KC_P1", "KC_P2", "KC_P3", "KC_P4", "KC_P5", "KC_P6", "KC_P7", "KC_P8", "KC_P9",
+        "KC_P0", "KC_PDOT", "KC_NUBS", "KC_APP", "KC_PWR", "KC_PEQL", "KC_F13", "KC_F14", "KC_F15",
+        "KC_F16", "KC_F17", "KC_F18", "KC_F19", "KC_F20", "KC_F21", "KC_F22", "KC_F23", "KC_F24",
     ];
     const MODS: [&str; 8] = [
         "KC_LCTL", "KC_LSFT", "KC_LALT", "KC_LGUI", "KC_RCTL", "KC_RSFT", "KC_RALT", "KC_RGUI",
@@ -510,11 +620,14 @@ pub fn export_json(
     blob: &[u8],
     layers: u8,
 ) -> Result<String, ViaError> {
-    let mut root: serde_json::Value = serde_json::from_str(entry.json)
-        .map_err(|error| ViaError::Registry(format!("JSON embutido: {error}")))?;
-    let object = root
-        .as_object_mut()
-        .ok_or_else(|| ViaError::Registry("a definição não é um objeto".to_string()))?;
+    let mut root: serde_json::Value = serde_json::from_str(entry.json).map_err(|error| {
+        ViaError::Registry(rust_i18n::t!("cli.profile_ops.embedded_json", a0 = error).to_string())
+    })?;
+    let object = root.as_object_mut().ok_or_else(|| {
+        ViaError::Registry(
+            rust_i18n::t!("cli.profile_ops.the_definition_is_not_an_object").to_string(),
+        )
+    })?;
     object.insert("version".to_string(), json!(1));
     object.insert("layout_options".to_string(), json!(0));
     object.insert("layers".to_string(), json!(layers));
@@ -531,8 +644,9 @@ pub fn export_json(
         layers_json.push(json!(row));
     }
     object.insert("keymap".to_string(), json!(layers_json));
-    serde_json::to_string_pretty(&root)
-        .map_err(|error| ViaError::Registry(format!("serialização: {error}")))
+    serde_json::to_string_pretty(&root).map_err(|error| {
+        ViaError::Registry(rust_i18n::t!("cli.profile_ops.serialisation", a0 = error).to_string())
+    })
 }
 
 fn roundtrip(
@@ -562,7 +676,11 @@ pub fn export(
         .parse()
         .map_err(|problem| ViaError::Registry(problem.to_string()))?;
 
-    let version_reply = roundtrip(link, Request::get_protocol_version(), "GET_PROTOCOL_VERSION")?;
+    let version_reply = roundtrip(
+        link,
+        Request::get_protocol_version(),
+        "GET_PROTOCOL_VERSION",
+    )?;
     let version = match Response::decode(&version_reply)? {
         Response::ProtocolVersion { version } => version,
         other => {
@@ -573,7 +691,10 @@ pub fn export(
         }
     };
     via_codec::check_protocol(version)?;
-    println!("protocolo  : {version}");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.profile_ops.protocol", a0 = version)
+    );
 
     let layers_reply = roundtrip(link, Request::GetLayerCount, "GET_LAYER_COUNT")?;
     let layers = match Response::decode(&layers_reply)? {
@@ -592,11 +713,14 @@ pub fn export(
     let geometry = definition.geometry(layers)?;
     let plan = Plan::keymap(&geometry)?;
     println!(
-        "geometria  : {} camadas, {}x{}, {} reports de 28 B",
-        layers,
-        geometry.rows(),
-        geometry.cols(),
-        plan.chunk_count()
+        "{}",
+        rust_i18n::t!(
+            "cli.profile_ops.geometry_layers_x_28_b_reports",
+            a0 = layers,
+            a1 = geometry.rows(),
+            a2 = geometry.cols(),
+            a3 = plan.chunk_count()
+        )
     );
 
     let mut replies = Vec::with_capacity(plan.chunk_count());
@@ -615,16 +739,19 @@ pub fn export(
 
     // Reabrir antes de gravar: nunca entregar ao VIA um arquivo que o próprio
     // parser do registry não lê.
-    let reparsed = Definition::parse(&json)
-        .map_err(|problem| ViaError::Registry(format!("o export não reabre: {problem}")))?;
+    let reparsed = Definition::parse(&json).map_err(|problem| {
+        ViaError::Registry(
+            rust_i18n::t!("cli.profile_ops.the_export_does_not_reopen", a0 = problem).to_string(),
+        )
+    })?;
     if reparsed.usb() != definition.usb() || reparsed.matrix() != definition.matrix() {
         return Err(ViaError::Registry(
-            "o export não preservou USB/matriz da definição".to_string(),
+            rust_i18n::t!("cli.profile_ops.the_export_did_not_preserve_the").to_string(),
         ));
     }
     if reparsed.positions() != definition.positions() {
         return Err(ViaError::Registry(
-            "o export não preservou os slots do layout oficial".to_string(),
+            rust_i18n::t!("cli.profile_ops.the_export_did_not_preserve_the_2").to_string(),
         ));
     }
 
@@ -647,14 +774,22 @@ pub fn export(
 
 fn definition_for(vid: u16, pid: u16) -> Result<&'static DefinitionEntry, CfgError> {
     via_registry::for_usb_id(vid, pid).ok_or_else(|| {
-        CfgError::Usage(format!(
-            "{vid:04x}:{pid:04x} não está entre as dez placas QMK/VIA do via-registry: {}",
-            via_registry::definitions()
-                .iter()
-                .map(|board| format!("{} ({:04x}:{:04x})", board.model, board.vendor_id, board.product_id))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.profile_ops.is_not_among_via_registry_s",
+                a0 = format!("{:04x}", vid),
+                a1 = format!("{:04x}", pid),
+                a2 = via_registry::definitions()
+                    .iter()
+                    .map(|board| format!(
+                        "{} ({:04x}:{:04x})",
+                        board.model, board.vendor_id, board.product_id
+                    ))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+            .to_string(),
+        )
     })
 }
 
@@ -665,42 +800,52 @@ pub fn run_export(args: &ExportArgs) -> Result<ExportSummary, ViaError> {
 }
 
 fn via_fail(error: ViaError) -> ExitCode {
-    eprintln!("erro: {error}");
+    eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
     ExitCode::FAILURE
 }
 
 pub fn export_cli(args: &[String]) -> ExitCode {
     if has(args, "--help") || has(args, "-h") {
-        print!("{EXPORT_HELP}");
+        print!("{}", export_help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse_export(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::from(2);
         }
     };
     match run_export(&parsed) {
         Ok(summary) => {
             println!(
-                "exportado  : {} {:04x}:{:04x} -> {}",
-                summary.model,
-                parsed.vid,
-                parsed.pid,
-                summary.path.display()
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile_ops.exported",
+                    a0 = summary.model,
+                    a1 = format!("{:04x}", parsed.vid),
+                    a2 = format!("{:04x}", parsed.pid),
+                    a3 = summary.path.display()
+                )
             );
             println!(
-                "formato    : {} camadas, matriz {}x{}, {} teclas por camada, {} reports",
-                summary.layers, summary.rows, summary.cols, summary.keys_per_layer, summary.chunks
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile_ops.format_layers_x_matrix_keys_per",
+                    a0 = summary.layers,
+                    a1 = summary.rows,
+                    a2 = summary.cols,
+                    a3 = summary.keys_per_layer,
+                    a4 = summary.chunks
+                )
             );
             println!(
-                "conferência: o arquivo reabre pelo parser do via-registry com o mesmo USB, a \
-                 mesma matriz e os mesmos slots do layout oficial"
+                "{}",
+                rust_i18n::t!("cli.profile_ops.check_the_file_reopens_through_the")
             );
             println!(
-                "nota       : não foi aberto no app VIA nesta bancada; o keymap vem da placa, a \
-                 definição é a oficial do vendor"
+                "{}",
+                rust_i18n::t!("cli.profile_ops.note_was_not_opened_in_the")
             );
             ExitCode::SUCCESS
         }
@@ -755,11 +900,7 @@ mod tests {
     }
 
     impl Board for FakeGen2 {
-        fn read(
-            &mut self,
-            request: &[u8; LEN],
-            _settle_ms: u64,
-        ) -> Result<[u8; LEN], CfgError> {
+        fn read(&mut self, request: &[u8; LEN], _settle_ms: u64) -> Result<[u8; LEN], CfgError> {
             self.reads.push(*request);
             if request[0] != 0x8A {
                 return Err(CfgError::Hw(format!(
@@ -795,8 +936,7 @@ mod tests {
             let page = frame[3] as usize;
             let len = frame[4] as usize;
             let start = page * 56;
-            self.profiles[profile][start..start + len]
-                .copy_from_slice(&frame[8..8 + len]);
+            self.profiles[profile][start..start + len].copy_from_slice(&frame[8..8 + len]);
             Ok(())
         }
     }
@@ -833,7 +973,10 @@ mod tests {
         assert_eq!(board.writes[0][5], 0, "só a última commita");
         assert_eq!(board.writes[9][3], 9);
         assert_eq!(board.writes[9][5], 1, "commit na última página");
-        assert_eq!(board.profiles[3], source, "o destino é byte a byte a origem");
+        assert_eq!(
+            board.profiles[3], source,
+            "o destino é byte a byte a origem"
+        );
         assert_eq!(board.profiles[1], source, "a origem não muda");
 
         // 8 leituras da origem, 10 escritas, 8 leituras da conferência.
@@ -848,18 +991,17 @@ mod tests {
             vec![3; 8]
         );
         // Nenhuma leitura do perfil de destino antes da primeira escrita.
-        assert_eq!(board.reads[8][1], 3, "a primeira leitura do destino é a conferência");
+        assert_eq!(
+            board.reads[8][1], 3,
+            "a primeira leitura do destino é a conferência"
+        );
     }
 
     #[test]
     fn a_conferencia_divergente_aborta() {
         struct Deaf(FakeGen2);
         impl Board for Deaf {
-            fn read(
-                &mut self,
-                request: &[u8; LEN],
-                settle: u64,
-            ) -> Result<[u8; LEN], CfgError> {
+            fn read(&mut self, request: &[u8; LEN], settle: u64) -> Result<[u8; LEN], CfgError> {
                 let mut reply = self.0.read(request, settle)?;
                 reply[0] ^= 0xFF;
                 Ok(reply)
@@ -876,7 +1018,13 @@ mod tests {
         let mut board = Deaf(FakeGen2::new());
         let args = FakeGen2::args(1, 2, true);
         let error = run_copy_with_board(&mut board, &args).expect_err("divergência aborta");
-        assert!(matches!(error, CfgError::Mismatch { command: "profile-copy", .. }));
+        assert!(matches!(
+            error,
+            CfgError::Mismatch {
+                command: "profile-copy",
+                ..
+            }
+        ));
         assert_eq!(board.0.writes.len(), 10);
     }
 
@@ -974,7 +1122,10 @@ mod tests {
         let layers = value["keymap"].as_array().expect("keymap");
         assert_eq!(layers.len(), 3);
         for layer in layers {
-            assert_eq!(layer.as_array().expect("camada").len(), official.key_count());
+            assert_eq!(
+                layer.as_array().expect("camada").len(),
+                official.key_count()
+            );
         }
         // O slot físico (0,0) é a primeira entrada e carrega o KC_A lido.
         assert_eq!(layers[0][0], "KC_A");
@@ -990,9 +1141,15 @@ mod tests {
 
     #[test]
     fn o_export_recusa_par_fora_do_registry() {
-        let error = definition_for(0x1234, 0x5678).err().expect("fora do registry");
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+        let error = definition_for(0x1234, 0x5678)
+            .err()
+            .expect("fora do registry");
         assert!(error.to_string().contains("Luma84"), "{error}");
-        assert!(error.to_string().contains("não está entre as dez"), "{error}");
+        assert!(
+            error.to_string().contains("não está entre as dez"),
+            "{error}"
+        );
     }
 
     #[test]

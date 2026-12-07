@@ -26,7 +26,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// Etiqueta obrigatória em tudo que estes comandos imprimem.
-pub const UNVERIFIED: &str = "NÃO VERIFICADO EM HARDWARE";
+pub fn unverified() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.common.unverified")
+}
 
 /// Tamanho do relatório de feature que os três frames ocupam.
 pub const FRAME_LEN: usize = 64;
@@ -34,44 +36,9 @@ pub const FRAME_LEN: usize = 64;
 /// Taxa nominal da captura de áudio: 48 kHz / hop 1024.
 pub const MUSIC_NOMINAL_FPS: f64 = 48_000.0 / 1_024.0;
 
-pub const MUSIC_HELP: &str = "\
-epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
-                       [--gain N] [--tilt N] [--contrast N] [--release N]
-                       [--min-db N] [--max-db N] [--attack-frames N]
-                       [--plan|--yes] [--json]
-epomaker music --list-devices [--json]
-
-Captura o monitor do sink (Pulse/PipeWire via libpulse-simple, ou parec),
-analisa 2048 amostras com hop 1024 e envia um frame de ritmo de 64 bytes
-(52 59 0d 00 ...) por iteração, até --duration ou Ctrl-C.
-
-  --family F        rótulo de família no relatório (yc500|gen2|via|ruilianwei)
-  --duration S      tempo total em segundos (padrão: até Ctrl-C)
-  --device SINK     fonte Pulse; padrão @DEFAULT_MONITOR@ (monitor do sink atual)
-  --list-devices    lista as fontes que o servidor de som expõe e sai
-  --fps N           teto de frames por segundo (padrão: sem teto, ~46.9 fps)
-  --gain N          1..20 (padrão 10)
-  --tilt N          0..2 (padrão 0.5)
-  --contrast N      0.5..4 (padrão 2)
-  --release N       0.5..0.99 (padrão 0.85)
-  --min-db N        -80..-20 (padrão -60)
-  --max-db N        -20..20 (padrão 0)
-  --attack-frames N 1..20, inteiro (padrão 5)
-  --plan            mostra o primeiro frame e a configuração, sem abrir o HID
-  --yes             abre o HID e escreve os frames
-  --json            resumo final em uma linha JSON
-
-As sete faixas acima e os padrões são os do Configure do serviço de ritmo do
-fornecedor (rhythm_analysis.RhythmAnalysisService), conferidos no bundle em
-crates/epomaker-daemon/src/music.rs. Valor fora da faixa é recusado com erro
-tipado antes de abrir o HID. O frame em si continua usando a curva medida do
-daemon do fornecedor (epomaker-music); estes parâmetros são a superfície de
-configuração exposta e validada, não um segundo analisador.
-
-Sem --yes nada é escrito: um frame é capturado, impresso em hex, e o comando
-sai. NÃO VERIFICADO EM HARDWARE: o frame 52 59 0D vem do caminho do
-iot_manager e nunca foi confirmado numa HE65 V2 3151:5030.
-";
+pub fn music_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.music")
+}
 
 /// Fonte Pulse que o servidor resolve para o monitor do sink padrão.
 pub const MUSIC_DEFAULT_DEVICE: &str = epomaker_music::DEFAULT_MONITOR;
@@ -212,16 +179,17 @@ impl RhythmConfig {
 
     /// Linha curta para o relatório de texto.
     pub fn describe(&self) -> String {
-        format!(
-            "ganho {}, tilt {}, contraste {}, release {}, min {} dB, max {} dB, attack {} quadros",
-            self.gain,
-            self.tilt_factor,
-            self.contrast_factor,
-            self.release_factor,
-            self.min_db,
-            self.max_db,
-            self.attack_frames
+        rust_i18n::t!(
+            "cli.stream.gain_tilt_contrast_release_min_db",
+            a0 = self.gain,
+            a1 = self.tilt_factor,
+            a2 = self.contrast_factor,
+            a3 = self.release_factor,
+            a4 = self.min_db,
+            a5 = self.max_db,
+            a6 = self.attack_frames
         )
+        .to_string()
     }
 }
 
@@ -258,26 +226,54 @@ impl fmt::Display for MusicConfigError {
                 max,
             } => write!(
                 f,
-                "{param} = {value} fora da faixa do fornecedor {min}..={max}; nada foi capturado"
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.outside_the_vendor_range_nothing_was",
+                    a0 = param,
+                    a1 = value,
+                    a2 = min,
+                    a3 = max
+                )
             ),
             MusicConfigError::NotNumeric { param, value } => {
-                write!(f, "{param} inválido: `{value}` (número esperado)")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.invalid_expected_a_number",
+                        a0 = param,
+                        a1 = value
+                    )
+                )
             }
             MusicConfigError::NotInteger { param, value } => {
-                write!(f, "{param} inválido: `{value}` (inteiro esperado)")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.invalid_expected_an_integer",
+                        a0 = param,
+                        a1 = value
+                    )
+                )
             }
             MusicConfigError::UnknownDevice {
                 requested,
                 available,
             } => {
                 let list = if available.is_empty() {
-                    "nenhuma fonte listada".to_string()
+                    rust_i18n::t!("cli.stream.no_listed_source").to_string()
                 } else {
                     available.join(", ")
                 };
                 write!(
                     f,
-                    "dispositivo de áudio `{requested}` não está na lista do servidor de som ({list}); use --list-devices"
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.audio_device_is_not_in_the",
+                        a0 = requested,
+                        a1 = list
+                    )
                 )
             }
             MusicConfigError::DeviceList(reason) => write!(f, "{reason}"),
@@ -402,22 +398,24 @@ pub fn list_audio_sources() -> Result<Vec<AudioSource>, MusicConfigError> {
         Ok(output) if output.status.success() => Ok(parse_pactl_sources(&String::from_utf8_lossy(
             &output.stdout,
         ))),
-        Ok(output) => Err(MusicConfigError::DeviceList(format!(
-            "`pactl list short sources` falhou ({}): {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr).trim()
-        ))),
+        Ok(output) => Err(MusicConfigError::DeviceList(
+            rust_i18n::t!(
+                "cli.stream.pactl_list_short_sources_failed",
+                a0 = output.status,
+                a1 = String::from_utf8_lossy(&output.stderr).trim()
+            )
+            .to_string(),
+        )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             Err(MusicConfigError::DeviceList(
-                "enumeração de áudio ausente: `pactl` não está no PATH; a stack \
-                 Pulse/PipeWire expõe o socket, mas o CLI não tem ferramenta de \
-                 listagem e `epomaker-music` não reexporta a introspecção"
+                rust_i18n::t!("cli.stream.audio_enumeration_absent_pactl_is_not")
+                    .into_owned()
                     .to_string(),
             ))
         }
-        Err(error) => Err(MusicConfigError::DeviceList(format!(
-            "não consigo executar `pactl`: {error}"
-        ))),
+        Err(error) => Err(MusicConfigError::DeviceList(
+            rust_i18n::t!("cli.stream.cannot_run_pactl", a0 = error).to_string(),
+        )),
     }
 }
 
@@ -441,52 +439,19 @@ pub fn resolve_music_device(
                 })
             }
         }
-        Err(error) => Err(MusicConfigError::DeviceList(format!(
-            "não consigo validar `{requested}`: {error}"
-        ))),
+        Err(error) => Err(MusicConfigError::DeviceList(
+            rust_i18n::t!("cli.stream.cannot_validate", a0 = requested, a1 = error).to_string(),
+        )),
     }
 }
 
-pub const SCREEN_HELP: &str = "\
-epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
-                             [--plan|--yes]
+pub fn screen_sync_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.screen_sync")
+}
 
-Captura a tela (portal ScreenCast quando a sessão é Wayland, senão X11
-MIT-SHM), reduz a cor média e envia o frame de cor de tela de 64 bytes
-(14 01 RR GG BB ...), uma vez por iteração, até --duration ou Ctrl-C.
-Relata qual backend capturou e a taxa efetiva.
-
-  --monitor N    índice do monitor; 0 = primário (padrão)
-  --fps N        teto de frames por segundo (padrão: 10)
-  --duration S   tempo total em segundos (padrão: até Ctrl-C)
-  --plan         mostra a cor, o frame e o backend, sem abrir o HID
-  --yes          abre o HID e escreve os frames
-
-Sem --yes nada é escrito. NÃO VERIFICADO EM HARDWARE: a palavra 0x0114
-(bytes 14 01) e o checksum vêm do caminho do iot_manager e nunca foram
-confirmados numa HE65 V2 3151:5030.
-";
-
-pub const OLED_HELP: &str = "\
-epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
-                            [--plan|--yes] [--json]
-
-Lê CPU, RAM, disco, rede e temperatura do kernel, monta o frame 0x22 do
-painel OLED de sistema e envia. --once mede uma vez e sai; --interval repete
-até Ctrl-C.
-
-  --family F     rótulo de família no relatório (yc500|gen2|via|ruilianwei)
-  --mount PATH   ponto de montagem medido por statvfs (padrão: /)
-  --once         uma medição e sai (padrão quando --interval não é dado)
-  --interval S   segundos entre medições; repete até Ctrl-C
-  --plan         mostra o painel e o frame, sem abrir o HID
-  --yes          abre o HID e escreve o frame
-  --json         resumo em uma linha JSON
-
-Sem --yes nada é escrito. Falha de leitura de todas as fontes aborta com
-mensagem clara em vez de enviar um painel de zeros. NÃO VERIFICADO EM
-HARDWARE: o frame 0x22 nunca foi confirmado numa HE65 V2 3151:5030.
-";
+pub fn oled_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.oled_panel")
+}
 
 /// Falhas dos três comandos de streaming.
 #[derive(Debug)]
@@ -500,8 +465,12 @@ pub enum StreamError {
 impl fmt::Display for StreamError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            StreamError::Capture(message) => write!(f, "captura: {message}"),
-            StreamError::Send(message) => write!(f, "escrita: {message}"),
+            StreamError::Capture(message) => {
+                write!(f, "{}", rust_i18n::t!("cli.stream.capture", a0 = message))
+            }
+            StreamError::Send(message) => {
+                write!(f, "{}", rust_i18n::t!("cli.perkey.write", a0 = message))
+            }
         }
     }
 }
@@ -530,9 +499,15 @@ impl HidSink {
     /// Abre a coleção de vendor (`0xFFFF/2`) do par USB.
     pub fn open(vid: u16, pid: u16) -> Result<Self, StreamError> {
         let transport = epomaker_hid::Transport::open(vid, pid).map_err(|error| {
-            StreamError::Send(format!(
-                "não consigo abrir o HID {vid:04x}:{pid:04x} (coleção de vendor 0xffff/2): {error}"
-            ))
+            StreamError::Send(
+                rust_i18n::t!(
+                    "cli.stream.cannot_open_hid_vendor_collection_0xffff",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid),
+                    a2 = error
+                )
+                .to_string(),
+            )
         })?;
         Ok(Self {
             transport,
@@ -544,16 +519,19 @@ impl HidSink {
 
 impl FrameSink for HidSink {
     fn describe(&self) -> String {
-        format!(
-            "HID {}, relatório de feature de 64 bytes, report id 0",
-            self.usb
+        rust_i18n::t!(
+            "cli.stream.hid_64_byte_feature_report_report",
+            a0 = self.usb
         )
+        .to_string()
     }
 
     fn send_frame(&mut self, frame: &[u8; FRAME_LEN]) -> Result<(), StreamError> {
-        self.transport
-            .send(frame)
-            .map_err(|error| StreamError::Send(format!("HID {}: {error}", self.usb)))?;
+        self.transport.send(frame).map_err(|error| {
+            StreamError::Send(
+                rust_i18n::t!("cli.stream.hid", a0 = self.usb, a1 = error).to_string(),
+            )
+        })?;
         self.sent += 1;
         Ok(())
     }
@@ -672,7 +650,9 @@ pub fn pump(
 /// Caminho do plano: puxa **um** frame e devolve, sem sink e sem abrir HID.
 pub fn plan_frame(source: &mut dyn FrameSource) -> Result<[u8; FRAME_LEN], StreamError> {
     source.next_frame()?.ok_or_else(|| {
-        StreamError::Capture("a captura terminou antes do primeiro frame".to_string())
+        StreamError::Capture(
+            rust_i18n::t!("cli.stream.the_capture_ended_before_the_first").to_string(),
+        )
     })
 }
 
@@ -716,10 +696,15 @@ impl MusicSource {
                 });
                 if let Ok(stats) = &result {
                     if let Ok(mut label) = shared.lock() {
-                        *label = Some(format!(
-                            "{} ({} Hz, hop {})",
-                            stats.backend, stats.sample_rate, stats.hop
-                        ));
+                        *label = Some(
+                            rust_i18n::t!(
+                                "cli.stream.hz_hop",
+                                a0 = stats.backend,
+                                a1 = stats.sample_rate,
+                                a2 = stats.hop
+                            )
+                            .to_string(),
+                        );
                     }
                 }
                 let _ = tx.send(match result {
@@ -728,7 +713,9 @@ impl MusicSource {
                 });
             })
             .map_err(|error| {
-                StreamError::Capture(format!("não consigo iniciar a captura de áudio: {error}"))
+                StreamError::Capture(
+                    rust_i18n::t!("cli.stream.cannot_start_audio_capture", a0 = error).to_string(),
+                )
             })?;
         Ok(Self {
             rx,
@@ -745,24 +732,23 @@ impl FrameSource for MusicSource {
         match self.rx.recv() {
             Ok(MusicEvent::Frame(bytes)) => Ok(Some(bytes)),
             Ok(MusicEvent::Done) | Err(_) => Ok(None),
-            Ok(MusicEvent::Failed(message)) => Err(StreamError::Capture(format!(
-                "sem áudio em {}: {message}",
-                self.device
-            ))),
+            Ok(MusicEvent::Failed(message)) => Err(StreamError::Capture(
+                rust_i18n::t!("cli.stream.no_audio_on", a0 = self.device, a1 = message).to_string(),
+            )),
         }
     }
 
     fn backend(&self) -> String {
         let label = match self.backend.lock() {
-            Ok(value) => value
-                .clone()
-                .unwrap_or_else(|| format!("{} (detectado)", self.detected)),
+            Ok(value) => value.clone().unwrap_or_else(|| {
+                rust_i18n::t!("cli.stream.detected", a0 = self.detected).to_string()
+            }),
             Err(_) => "desconhecido".to_string(),
         };
         if self.device == epomaker_music::DEFAULT_MONITOR {
-            format!("monitor do sink padrão [{label}]")
+            rust_i18n::t!("cli.stream.default_sink_monitor", a0 = label).to_string()
         } else {
-            format!("{} [{label}]", self.device)
+            rust_i18n::t!("cli.stream.text", a0 = self.device, a1 = label).to_string()
         }
     }
 }
@@ -778,8 +764,9 @@ pub struct ScreenSource {
 
 impl ScreenSource {
     pub fn open(monitor: epomaker_screen::Monitor) -> Result<Self, StreamError> {
-        let grabber = epomaker_screen::Grabber::open()
-            .map_err(|error| StreamError::Capture(format!("sem tela: {error}")))?;
+        let grabber = epomaker_screen::Grabber::open().map_err(|error| {
+            StreamError::Capture(rust_i18n::t!("cli.stream.no_screen", a0 = error).to_string())
+        })?;
         let backend = grabber.backend().to_string();
         Ok(Self {
             grabber,
@@ -797,10 +784,9 @@ impl ScreenSource {
 
 impl FrameSource for ScreenSource {
     fn next_frame(&mut self) -> Result<Option<[u8; FRAME_LEN]>, StreamError> {
-        let capture = self
-            .grabber
-            .grab(self.monitor)
-            .map_err(|error| StreamError::Capture(format!("sem tela: {error}")))?;
+        let capture = self.grabber.grab(self.monitor).map_err(|error| {
+            StreamError::Capture(rust_i18n::t!("cli.stream.no_screen", a0 = error).to_string())
+        })?;
         let rgb = capture.average_color();
         self.backend = capture.backend().to_string();
         self.last_color = Some(rgb);
@@ -808,10 +794,14 @@ impl FrameSource for ScreenSource {
         let frame = epomaker_screen::Frame::from_color(rgb);
         let bytes = frame.as_bytes();
         if bytes.len() != FRAME_LEN {
-            return Err(StreamError::Capture(format!(
-                "frame de tela com {} bytes, esperava {FRAME_LEN}",
-                bytes.len()
-            )));
+            return Err(StreamError::Capture(
+                rust_i18n::t!(
+                    "cli.stream.screen_frame_with_bytes_expected",
+                    a0 = bytes.len(),
+                    a1 = FRAME_LEN
+                )
+                .to_string(),
+            ));
         }
         let mut out = [0u8; FRAME_LEN];
         out.copy_from_slice(bytes);
@@ -842,7 +832,11 @@ impl FrameSource for SensorsSource {
     }
 
     fn backend(&self) -> String {
-        format!("kernel: /proc, hwmon, statvfs({})", self.mount.display())
+        rust_i18n::t!(
+            "cli.stream.kernel_proc_hwmon_statvfs",
+            a0 = self.mount.display()
+        )
+        .to_string()
     }
 }
 
@@ -855,14 +849,13 @@ pub fn sensor_frame(sample: &epomaker_sensors::Sample) -> Result<[u8; FRAME_LEN]
         && sample.cpu_usage_percent.is_none();
     if no_sources {
         let detail = if sample.problems.is_empty() {
-            "as fontes não responderam".to_string()
+            rust_i18n::t!("cli.stream.the_sources_did_not_answer").to_string()
         } else {
             sample.problems.join("; ")
         };
-        return Err(StreamError::Capture(format!(
-            "sem sensor: nenhuma métrica do painel pôde ser lida ({detail}); \
-             recusando enviar um frame 0x22 de zeros"
-        )));
+        return Err(StreamError::Capture(
+            rust_i18n::t!("cli.stream.no_sensor_no_panel_metric_could", a0 = detail).to_string(),
+        ));
     }
     Ok(sample.frame())
 }
@@ -873,7 +866,7 @@ pub fn sensor_frame(sample: &epomaker_sensors::Sample) -> Result<[u8; FRAME_LEN]
 
 pub fn music_cmd(args: &[String]) -> ExitCode {
     if has(args, "--help") || has(args, "-h") {
-        print!("{MUSIC_HELP}");
+        print!("{}", music_help());
         return ExitCode::SUCCESS;
     }
     if has(args, "--list-devices") {
@@ -894,16 +887,19 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                         })).collect::<Vec<_>>(),
                     }));
                 } else {
-                    println!("fontes de áudio ({}):", sources.len());
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.stream.audio_sources", a0 = sources.len())
+                    );
                     for source in &sources {
                         println!(
                             "{:>4}  {}{}  [{}]",
                             source.index,
                             source.name,
                             if source.is_monitor() {
-                                "  (monitor)"
+                                rust_i18n::t!("cli.stream.monitor_2").into_owned()
                             } else {
-                                ""
+                                String::new()
                             },
                             source.state
                         );
@@ -912,17 +908,15 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(error) => {
-                eprintln!("music: {error}");
+                eprintln!("{}", rust_i18n::t!("cli.stream.music", a0 = error));
                 ExitCode::FAILURE
             }
         };
     }
     let Some((vid, pid)) = ids(args) else {
         eprintln!(
-            "usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] \
-             [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] \
-             [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]\n\
-             ou: epomaker music --list-devices [--json]"
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_music_vid_pid_family")
         );
         return ExitCode::from(2);
     };
@@ -949,9 +943,7 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                 Ok(device) => device,
                 Err(error) => return usage_fail(&error.to_string()),
             },
-            None => {
-                return usage_fail("--device sem valor; use um nome de fonte ou @DEFAULT_MONITOR@")
-            }
+            None => return usage_fail(&rust_i18n::t!("cli.stream.device_with_no_value_use_a")),
         }
     } else {
         MUSIC_DEFAULT_DEVICE.to_string()
@@ -975,7 +967,7 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                 "command": "music",
                 "usb": format!("{vid:04x}:{pid:04x}"),
                 "verified": false,
-                "label": UNVERIFIED,
+                "label": unverified().into_owned(),
                 "plan": true,
                 "family": family,
                 "device": device,
@@ -988,23 +980,52 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                 "frame": hex(&frame),
             }));
         } else {
-            println!("music {vid:04x}:{pid:04x} — {UNVERIFIED}");
-            println!("família   : {family}");
-            println!("sink      : {backend}");
-            println!("ritmo     : {}", rhythm.describe());
-            println!("fps alvo  : {}", fps_label(fps, MUSIC_NOMINAL_FPS));
-            println!("duração   : {}", duration_label(duration));
-            println!("frame     : {}", hex(&frame));
-            println!("níveis    : {}", levels_line(&frame));
             println!(
-                "destino   : HID {vid:04x}:{pid:04x}, relatório de feature de 64 B, report id 0"
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.music_2",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid),
+                    a2 = unverified()
+                )
+            );
+            println!("{}", rust_i18n::t!("cli.stream.family", a0 = family));
+            println!("{}", rust_i18n::t!("cli.stream.sink", a0 = backend));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.rhythm", a0 = rhythm.describe())
             );
             println!(
-                "plano     : um frame por iteração; nada foi enviado (use --yes para escrever)"
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.target_fps",
+                    a0 = fps_label(fps, MUSIC_NOMINAL_FPS)
+                )
             );
             println!(
-                "nota      : parâmetros validados no Configure do fornecedor; \
-                 a curva do frame continua a medida em epomaker-music"
+                "{}",
+                rust_i18n::t!("cli.stream.duration", a0 = duration_label(duration))
+            );
+            println!("{}", rust_i18n::t!("cli.stream.frame", a0 = hex(&frame)));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.levels", a0 = levels_line(&frame))
+            );
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.target_hid_64_b_feature_report",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid)
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.plan_one_frame_per_iteration_nothing")
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.note_parameters_validated_in_the_vendor")
             );
         }
         return ExitCode::SUCCESS;
@@ -1019,8 +1040,14 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
         Err(error) => return capture_fail("music", error),
     };
     if !json {
-        println!("destino   : {}", sink.describe());
-        println!("ritmo     : {}", rhythm.describe());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.target", a0 = sink.describe())
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.rhythm", a0 = rhythm.describe())
+        );
     }
     let config = StreamConfig {
         fps,
@@ -1034,7 +1061,7 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                     "command": "music",
                     "usb": format!("{vid:04x}:{pid:04x}"),
                     "verified": false,
-                    "label": UNVERIFIED,
+                    "label": unverified().into_owned(),
                     "plan": false,
                     "family": family,
                     "device": device,
@@ -1048,19 +1075,42 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
                     "rhythm_applied_to_frame": false,
                 }));
             } else {
-                println!("music {vid:04x}:{pid:04x} — {UNVERIFIED}");
-                println!("sink      : {}", report.backend);
-                println!("fps alvo  : {}", fps_label(fps, MUSIC_NOMINAL_FPS));
                 println!(
-                    "primeiro frame: {}",
-                    hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.music_2",
+                        a0 = format!("{:04x}", vid),
+                        a1 = format!("{:04x}", pid),
+                        a2 = unverified()
+                    )
+                );
+                println!("{}", rust_i18n::t!("cli.stream.sink", a0 = report.backend));
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.target_fps",
+                        a0 = fps_label(fps, MUSIC_NOMINAL_FPS)
+                    )
                 );
                 println!(
-                    "enviado   : {} (sink confirmou {})",
-                    rate_text(&report),
-                    sink.sent()
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.first_frame",
+                        a0 = hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                    )
                 );
-                println!("aviso     : escrita {UNVERIFIED} — 52 59 0D é o frame do iot_manager, não confirmado nesta placa");
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.sent_sink_confirmed",
+                        a0 = rate_text(&report),
+                        a1 = sink.sent()
+                    )
+                );
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.stream.warning_write_52_59_0d_is", a0 = unverified())
+                );
             }
             ExitCode::SUCCESS
         }
@@ -1070,13 +1120,13 @@ pub fn music_cmd(args: &[String]) -> ExitCode {
 
 pub fn screen_cmd(args: &[String]) -> ExitCode {
     if has(args, "--help") || has(args, "-h") {
-        print!("{SCREEN_HELP}");
+        print!("{}", screen_sync_help());
         return ExitCode::SUCCESS;
     }
     let Some((vid, pid)) = ids(args) else {
         eprintln!(
-            "usage: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] \
-             [--plan|--yes]"
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_screen_sync_vid_pid")
         );
         return ExitCode::from(2);
     };
@@ -1109,15 +1159,45 @@ pub fn screen_cmd(args: &[String]) -> ExitCode {
             .last_color()
             .map(|rgb| rgb.to_hex())
             .unwrap_or_else(|| "-".to_string());
-        println!("screen-sync {vid:04x}:{pid:04x} — {UNVERIFIED}");
-        println!("monitor   : {}", monitor.index);
-        println!("backend   : {}", source.backend());
-        println!("fps alvo  : {}", fps_label(fps, 0.0));
-        println!("duração   : {}", duration_label(duration));
-        println!("cor média : {color}");
-        println!("frame     : {}", hex(&frame));
-        println!("destino   : HID {vid:04x}:{pid:04x}, relatório de feature de 64 B, report id 0");
-        println!("plano     : um frame por captura; nada foi enviado (use --yes para escrever)");
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.stream.screen_sync",
+                a0 = format!("{:04x}", vid),
+                a1 = format!("{:04x}", pid),
+                a2 = unverified()
+            )
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.monitor", a0 = monitor.index)
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.backend", a0 = source.backend())
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.target_fps", a0 = fps_label(fps, 0.0))
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.duration", a0 = duration_label(duration))
+        );
+        println!("{}", rust_i18n::t!("cli.stream.average_colour", a0 = color));
+        println!("{}", rust_i18n::t!("cli.stream.frame", a0 = hex(&frame)));
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.stream.target_hid_64_b_feature_report",
+                a0 = format!("{:04x}", vid),
+                a1 = format!("{:04x}", pid)
+            )
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.plan_one_frame_per_capture_nothing")
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -1129,7 +1209,10 @@ pub fn screen_cmd(args: &[String]) -> ExitCode {
         Ok(source) => source,
         Err(error) => return capture_fail("screen-sync", error),
     };
-    println!("destino   : {}", sink.describe());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.stream.target", a0 = sink.describe())
+    );
     let config = StreamConfig {
         fps,
         duration,
@@ -1137,23 +1220,52 @@ pub fn screen_cmd(args: &[String]) -> ExitCode {
     };
     match pump(&mut sink, &mut source, &config) {
         Ok(report) => {
-            println!("screen-sync {vid:04x}:{pid:04x} — {UNVERIFIED}");
-            println!("backend   : {}", report.backend);
-            println!("monitor   : {}", monitor.index);
-            println!("fps alvo  : {}", fps_label(fps, 0.0));
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.screen_sync",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid),
+                    a2 = unverified()
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.backend", a0 = report.backend)
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.monitor", a0 = monitor.index)
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.target_fps", a0 = fps_label(fps, 0.0))
+            );
             if let Some(color) = source.last_color() {
-                println!("última cor: {}", color.to_hex());
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.stream.last_colour", a0 = color.to_hex())
+                );
             }
             println!(
-                "primeiro frame: {}",
-                hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.first_frame",
+                    a0 = hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                )
             );
             println!(
-                "enviado   : {} (sink confirmou {})",
-                rate_text(&report),
-                sink.sent()
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.sent_sink_confirmed",
+                    a0 = rate_text(&report),
+                    a1 = sink.sent()
+                )
             );
-            println!("aviso     : escrita {UNVERIFIED} — 14 01 é o frame do iot_manager, não confirmado nesta placa");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.stream.warning_write_14_01_is_the", a0 = unverified())
+            );
             ExitCode::SUCCESS
         }
         Err(error) => stream_fail("screen-sync", error),
@@ -1162,13 +1274,13 @@ pub fn screen_cmd(args: &[String]) -> ExitCode {
 
 pub fn oled_cmd(args: &[String]) -> ExitCode {
     if has(args, "--help") || has(args, "-h") {
-        print!("{OLED_HELP}");
+        print!("{}", oled_help());
         return ExitCode::SUCCESS;
     }
     let Some((vid, pid)) = ids(args) else {
         eprintln!(
-            "usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] \
-             [--plan|--yes] [--json]"
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_oled_panel_vid_pid")
         );
         return ExitCode::from(2);
     };
@@ -1178,9 +1290,9 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
         Err(message) => return usage_fail(&message),
     };
     if once && interval.is_some() {
-        return usage_fail(
-            "--once e --interval se contradizem: um mede uma vez, o outro repete; escolha um",
-        );
+        return usage_fail(&rust_i18n::t!(
+            "cli.stream.once_and_interval_contradict_each_other"
+        ));
     }
     let family = match family_label(args) {
         Ok(value) => value,
@@ -1211,7 +1323,9 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
             Err(error) => {
                 return capture_fail(
                     "oled-panel",
-                    StreamError::Capture(format!("frame 0x22 inválido: {error}")),
+                    StreamError::Capture(
+                        rust_i18n::t!("cli.stream.invalid_0x22_frame", a0 = error).to_string(),
+                    ),
                 )
             }
         };
@@ -1220,7 +1334,7 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
                 "command": "oled-panel",
                 "usb": format!("{vid:04x}:{pid:04x}"),
                 "verified": false,
-                "label": UNVERIFIED,
+                "label": unverified().into_owned(),
                 "plan": true,
                 "family": family,
                 "mount": mount,
@@ -1228,16 +1342,30 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
                 "frame": hex(&frame),
             }));
         } else {
-            println!("oled-panel {vid:04x}:{pid:04x} — {UNVERIFIED}");
-            println!("família   : {family}");
-            println!("montagem  : {mount}");
-            print_panel(&panel);
-            println!("frame     : {}", hex(&frame));
             println!(
-                "destino   : HID {vid:04x}:{pid:04x}, relatório de feature de 64 B, report id 0"
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.oled_panel",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid),
+                    a2 = unverified()
+                )
+            );
+            println!("{}", rust_i18n::t!("cli.stream.family", a0 = family));
+            println!("{}", rust_i18n::t!("cli.stream.mount", a0 = mount));
+            print_panel(&panel);
+            println!("{}", rust_i18n::t!("cli.stream.frame", a0 = hex(&frame)));
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.stream.target_hid_64_b_feature_report",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid)
+                )
             );
             println!(
-                "plano     : um frame 0x22 por medição; nada foi enviado (use --yes para escrever)"
+                "{}",
+                rust_i18n::t!("cli.stream.plan_one_0x22_frame_per_measurement")
             );
         }
         return ExitCode::SUCCESS;
@@ -1249,7 +1377,10 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
     };
     let mut source = SensorsSource::open(PathBuf::from(&mount), window);
     if !json {
-        println!("destino   : {}", sink.describe());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.stream.target", a0 = sink.describe())
+        );
     }
     let config = StreamConfig {
         fps,
@@ -1263,7 +1394,7 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
                     "command": "oled-panel",
                     "usb": format!("{vid:04x}:{pid:04x}"),
                     "verified": false,
-                    "label": UNVERIFIED,
+                    "label": unverified().into_owned(),
                     "plan": false,
                     "family": family,
                     "mount": mount,
@@ -1273,19 +1404,39 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
                     "first_frame": report.first_frame.map(|frame| hex(&frame)),
                 }));
             } else {
-                println!("oled-panel {vid:04x}:{pid:04x} — {UNVERIFIED}");
-                println!("família   : {family}");
-                println!("montagem  : {mount}");
                 println!(
-                    "primeiro frame: {}",
-                    hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.oled_panel",
+                        a0 = format!("{:04x}", vid),
+                        a1 = format!("{:04x}", pid),
+                        a2 = unverified()
+                    )
+                );
+                println!("{}", rust_i18n::t!("cli.stream.family", a0 = family));
+                println!("{}", rust_i18n::t!("cli.stream.mount", a0 = mount));
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.first_frame",
+                        a0 = hex(&report.first_frame.unwrap_or([0; FRAME_LEN]))
+                    )
                 );
                 println!(
-                    "enviado   : {} (sink confirmou {})",
-                    rate_text(&report),
-                    sink.sent()
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.sent_sink_confirmed",
+                        a0 = rate_text(&report),
+                        a1 = sink.sent()
+                    )
                 );
-                println!("aviso     : escrita {UNVERIFIED} — o frame 0x22 nunca foi confirmado nesta placa");
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.stream.warning_write_the_0x22_frame_was",
+                        a0 = unverified()
+                    )
+                );
             }
             ExitCode::SUCCESS
         }
@@ -1299,20 +1450,36 @@ pub fn oled_cmd(args: &[String]) -> ExitCode {
 
 fn print_panel(panel: &epomaker_sensors::Panel) {
     println!(
-        "disco     : {} GiB livres de {} GiB",
-        panel.disk_available_gb, panel.disk_total_gb
+        "{}",
+        rust_i18n::t!(
+            "cli.stream.disk_gib_free_of_gib",
+            a0 = panel.disk_available_gb,
+            a1 = panel.disk_total_gb
+        )
     );
     println!(
-        "RAM       : {} GiB usados de {} GiB",
-        panel.mem_used_gb, panel.mem_total_gb
+        "{}",
+        rust_i18n::t!(
+            "cli.stream.ram_gib_used_of_gib",
+            a0 = panel.mem_used_gb,
+            a1 = panel.mem_total_gb
+        )
     );
     println!(
-        "CPU       : {} % a {} °C",
-        panel.cpu_usage_percent, panel.cpu_temperature_c
+        "{}",
+        rust_i18n::t!(
+            "cli.stream.cpu_at_c",
+            a0 = panel.cpu_usage_percent,
+            a1 = panel.cpu_temperature_c
+        )
     );
     println!(
-        "rede      : {} GiB enviados, {} GiB recebidos (desde o boot)",
-        panel.net_up_gb, panel.net_down_gb
+        "{}",
+        rust_i18n::t!(
+            "cli.stream.network_gib_sent_gib_received_since",
+            a0 = panel.net_up_gb,
+            a1 = panel.net_down_gb
+        )
     );
 }
 
@@ -1328,56 +1495,78 @@ fn levels_line(frame: &[u8; FRAME_LEN]) -> String {
 
 fn fps_label(fps: Option<f64>, nominal: f64) -> String {
     match (fps, nominal) {
-        (Some(fps), 0.0) => format!("{fps:.0} fps"),
-        (Some(fps), nominal) => format!("{fps:.0} fps (captura nominal {nominal:.1} fps)"),
-        (None, 0.0) => "sem teto".to_string(),
-        (None, nominal) => format!("sem teto (captura nominal {nominal:.1} fps)"),
+        (Some(fps), 0.0) => rust_i18n::t!("cli.stream.fps", a0 = format!("{:.0}", fps)).to_string(),
+        (Some(fps), nominal) => rust_i18n::t!(
+            "cli.stream.fps_nominal_capture_fps",
+            a0 = format!("{:.0}", fps),
+            a1 = format!("{:.1}", nominal)
+        )
+        .to_string(),
+        (None, 0.0) => rust_i18n::t!("cli.stream.no_ceiling").to_string(),
+        (None, nominal) => rust_i18n::t!(
+            "cli.stream.no_ceiling_nominal_capture_fps",
+            a0 = format!("{:.1}", nominal)
+        )
+        .to_string(),
     }
 }
 
 fn duration_label(duration: Option<Duration>) -> String {
     match duration {
-        Some(value) => format!("{:.2} s", value.as_secs_f64()),
-        None => "até Ctrl-C".to_string(),
+        Some(value) => {
+            rust_i18n::t!("cli.mouse.s", a0 = format!("{:.2}", value.as_secs_f64())).to_string()
+        }
+        None => rust_i18n::t!("cli.stream.until_ctrl_c").to_string(),
     }
 }
 
 fn rate_text(report: &StreamReport) -> String {
     if report.frames >= 2 {
-        format!(
-            "{} frame(s) em {:.2} s — taxa efetiva {:.1} fps",
-            report.frames,
-            report.elapsed.as_secs_f64(),
-            report.effective_fps
+        rust_i18n::t!(
+            "cli.stream.frame_s_in_s_effective_rate",
+            a0 = report.frames,
+            a1 = format!("{:.2}", report.elapsed.as_secs_f64()),
+            a2 = format!("{:.1}", report.effective_fps)
         )
+        .to_string()
     } else {
-        format!(
-            "{} frame(s) em {:.2} s — taxa não medida (frame único)",
-            report.frames,
-            report.elapsed.as_secs_f64()
+        rust_i18n::t!(
+            "cli.stream.frame_s_in_s_rate_not",
+            a0 = report.frames,
+            a1 = format!("{:.2}", report.elapsed.as_secs_f64())
         )
+        .to_string()
     }
 }
 
 fn print_json(value: &serde_json::Value) {
     match serde_json::to_string(value) {
         Ok(line) => println!("{line}"),
-        Err(error) => eprintln!("json: {error}"),
+        Err(error) => eprintln!("{}", rust_i18n::t!("cli.stream.json", a0 = error)),
     }
 }
 
 fn stream_fail(command: &str, error: StreamError) -> ExitCode {
-    eprintln!("{command}: {error}");
+    eprintln!(
+        "{}",
+        rust_i18n::t!("cli.common.text", a0 = command, a1 = error)
+    );
     ExitCode::FAILURE
 }
 
 fn capture_fail(command: &str, error: StreamError) -> ExitCode {
-    eprintln!("{command}: {error}; nada foi enviado");
+    eprintln!(
+        "{}",
+        rust_i18n::t!("cli.stream.nothing_was_sent", a0 = command, a1 = error)
+    );
     ExitCode::FAILURE
 }
 
 fn send_fail(command: &str, error: StreamError) -> ExitCode {
-    eprintln!("{command}: {error}; nada foi enviado");
+    eprintln!(
+        "{}",
+        rust_i18n::t!("cli.stream.nothing_was_sent", a0 = command, a1 = error)
+    );
     ExitCode::FAILURE
 }
 
@@ -1453,9 +1642,9 @@ fn parse_fps(args: &[String]) -> Result<Option<f64>, String> {
         None => Ok(None),
         Some(text) => match text.parse::<f64>() {
             Ok(fps) if fps.is_finite() && fps > 0.0 => Ok(Some(fps)),
-            _ => Err(format!(
-                "--fps inválido: `{text}` (use um número maior que zero)"
-            )),
+            _ => Err(
+                rust_i18n::t!("cli.stream.fps_invalid_use_a_number_greater", a0 = text).to_string(),
+            ),
         },
     }
 }
@@ -1467,9 +1656,11 @@ fn parse_duration(args: &[String]) -> Result<Option<Duration>, String> {
             Ok(seconds) if seconds.is_finite() && seconds > 0.0 => {
                 Ok(Some(Duration::from_secs_f64(seconds)))
             }
-            _ => Err(format!(
-                "--duration inválido: `{text}` (use segundos, maior que zero)"
-            )),
+            _ => Err(rust_i18n::t!(
+                "cli.stream.duration_invalid_use_seconds_greater_than",
+                a0 = text
+            )
+            .to_string()),
         },
     }
 }
@@ -1479,9 +1670,11 @@ fn parse_interval(args: &[String]) -> Result<Option<f64>, String> {
         None => Ok(None),
         Some(text) => match text.parse::<f64>() {
             Ok(seconds) if seconds.is_finite() && seconds > 0.0 => Ok(Some(seconds)),
-            _ => Err(format!(
-                "--interval inválido: `{text}` (use segundos, maior que zero)"
-            )),
+            _ => Err(rust_i18n::t!(
+                "cli.stream.interval_invalid_use_seconds_greater_than",
+                a0 = text
+            )
+            .to_string()),
         },
     }
 }
@@ -1489,20 +1682,24 @@ fn parse_interval(args: &[String]) -> Result<Option<f64>, String> {
 fn parse_usize(args: &[String], name: &str, default: usize) -> Result<usize, String> {
     match flag_value(args, name) {
         None => Ok(default),
-        Some(text) => text
-            .parse::<usize>()
-            .map_err(|_| format!("{name} inválido: `{text}` (use um inteiro ≥ 0)")),
+        Some(text) => text.parse::<usize>().map_err(|_| {
+            rust_i18n::t!("cli.stream.invalid_use_an_integer_0", a0 = name, a1 = text).to_string()
+        }),
     }
 }
 
 fn family_label(args: &[String]) -> Result<String, String> {
     match flag_value(args, "--family") {
-        None => Ok("não declarada (os frames não mudam com a família)".to_string()),
+        None => Ok(rust_i18n::t!("cli.stream.undeclared_frames_do_not_change_with").to_string()),
         Some(text) => match epomaker_ops::BoardFamily::parse(&text) {
-            Some(family) => Ok(format!("{} (rótulo; os frames não mudam)", family.label())),
-            None => Err(format!(
-                "--family desconhecida: `{text}`; use yc500, gen2, via ou ruilianwei"
-            )),
+            Some(family) => Ok(rust_i18n::t!(
+                "cli.stream.label_the_frames_do_not_change",
+                a0 = family.label()
+            )
+            .to_string()),
+            None => Err(
+                rust_i18n::t!("cli.cli.family_unknown_use_yc500_gen2_via", a0 = text).to_string(),
+            ),
         },
     }
 }
@@ -1913,6 +2110,7 @@ mod tests {
 
     #[test]
     fn a_panel_with_no_source_is_refused_instead_of_zeroed() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let error =
             sensor_frame(&blank_sample()).expect_err("painel sem fonte tem de ser recusado");
         let text = format!("{error}");

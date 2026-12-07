@@ -17,47 +17,16 @@
 //! comparação. Sem `--yes`, só o plano em hex.
 
 use epomaker_hid::packet;
-use royuan_codec::{
-    led::mode_name,
-    opcodes::Family,
-    Effect, LedFlags, LedParam, Rgb, Speed,
-};
+use royuan_codec::{led::mode_name, opcodes::Family, Effect, LedFlags, LedParam, Rgb, Speed};
 
 use crate::profile_cmd::{
-    self, hex, option_value, parse_id, read_checked, Board, CfgError, ClosedBoard, HidBoard,
-    Outcome, UNVERIFIED, WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
+    self, hex, option_value, parse_id, read_checked, unverified, Board, CfgError, ClosedBoard,
+    HidBoard, Outcome, WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker lighting — lê e escreve o SET_LEDPARAM (modo, velocidade, brilho, cor)
-
-USAGE:
-    epomaker lighting VID PID [--get] \\
-        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\
-        [--plan|--yes] [--family F]
-
-Sem --set: GET_LEDPARAM (0x87), um frame, e imprime modo, velocidade, brilho e
-cor — na HE65 V2 medido isso devolve 04 02 04 08 ff ff ff.
-
-Com --set: SET_LEDPARAM (0x07), um frame só. Campos:
-    mode=N       0..=25 no gen2; 0..=24 ou 66 no yc500 (0 desligado, 4 onda,
-                 8 sombra de tecla, 20 Music Follow 3, 66 cor de utilizador …)
-                 um id fora da tabela da família é recusado antes do frame
-    speed=N      0..=4 na escala de host; a wire inverte (gen2 4-N, yc500 5-N)
-    brightness=N 0..=255
-    r=H g=H b=H  hex; ffffff viaja como fafafa e volta branco
-    flags=N      opcional, 0..=15: 7 fixa a cor, 8 arco-íris (default 7)
-    option=N     opcional, 0..=15 (nibble de modo: direção, slot USERPIC)
-Antes da escrita dorme 10 ms; depois, 100 ms e uma leitura de volta comparada.
-Sem --yes nada é enviado; --plan vence --yes. Nenhuma keymap é lida.
-
-Um opcode que volta como eco é reportado como 'não suportada nesta placa' com a
-razão medida (HE65 V2: 0x89 e 0x8C) e não é reenviado.
-
---family F (yc500|gen2) resolve um par USB ambíguo como 3151:5030.
-Escrita marcada NÃO VERIFICADO EM HARDWARE: o frame vem do codec, não de uma
-captura nesta placa.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.lighting")
+}
 
 /// Os campos que `--set` preenche, antes de virar `LedParam`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -106,21 +75,25 @@ fn effect_label(mode: u8) -> &'static str {
 
 /// Um `LedParam` em português, com o branco dito por extenso.
 pub fn describe(param: &LedParam) -> String {
-    let colour = format!("{:02x} {:02x} {:02x}", param.rgb.r, param.rgb.g, param.rgb.b);
-    format!(
-        "modo {} ({}), velocidade {}/4, brilho {}, cor {}{}, flags {}",
-        param.mode,
-        effect_label(param.mode),
-        param.speed.host(),
-        param.brightness,
-        colour,
-        if param.rgb == Rgb::WHITE {
-            " (branco, viaja como fa fa fa)"
+    let colour = format!(
+        "{:02x} {:02x} {:02x}",
+        param.rgb.r, param.rgb.g, param.rgb.b
+    );
+    rust_i18n::t!(
+        "cli.lighting.mode_speed_4_brightness_colour_flags",
+        a0 = param.mode,
+        a1 = effect_label(param.mode),
+        a2 = param.speed.host(),
+        a3 = param.brightness,
+        a4 = colour,
+        a5 = if param.rgb == Rgb::WHITE {
+            rust_i18n::t!("cli.lighting.white_travels_as_fa_fa_fa").into_owned()
         } else {
-            ""
+            String::new()
         },
-        param.flags.code()
+        a6 = param.flags.code()
     )
+    .to_string()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -133,9 +106,8 @@ pub struct Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker lighting VID PID [--get] \
-                         [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] \
-                         [--family F]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.lighting");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -147,7 +119,7 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
     };
     if set.is_some() && args.iter().any(|arg| arg == "--get") {
         return Err(CfgError::Usage(
-            "--get lê e --set escreve: escolha um por chamada".to_string(),
+            rust_i18n::t!("cli.lighting.get_reads_and_set_writes_pick").to_string(),
         ));
     }
     Ok(Args {
@@ -172,16 +144,20 @@ fn parse_set(text: &str) -> Result<Lighting, CfgError> {
             continue;
         }
         let (key, value) = part.split_once('=').ok_or_else(|| {
-            CfgError::Usage(format!(
-                "--set espera CHAVE=VALOR separado por vírgula, veio {part:?}"
-            ))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.lighting.set_expects_comma_separated_key_value",
+                    a0 = format!("{:?}", part)
+                )
+                .to_string(),
+            )
         })?;
         match key.trim().to_ascii_lowercase().as_str() {
             "mode" => mode = Some(decimal(value, 255, "mode")? as u8),
             "speed" => {
                 let host = decimal(value, 4, "speed")? as u8;
                 speed = Some(Speed::from_host(host).map_err(|error| {
-                    CfgError::Usage(format!("speed: {error}"))
+                    CfgError::Usage(rust_i18n::t!("cli.lighting.speed", a0 = error).to_string())
                 })?);
             }
             "brightness" => brightness = Some(decimal(value, 255, "brightness")? as u8),
@@ -196,21 +172,24 @@ fn parse_set(text: &str) -> Result<Lighting, CfgError> {
                 rgb[slot] = Some(hex_byte(value, key)?);
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "--set desconhece {other:?}; use mode, speed, brightness, r, g, b \
-                     (e opcionalmente flags, option)"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.lighting.set_does_not_know_use_mode",
+                        a0 = format!("{:?}", other)
+                    )
+                    .to_string(),
+                ))
             }
         }
     }
     let (Some(mode), Some(speed), Some(brightness)) = (mode, speed, brightness) else {
         return Err(CfgError::Usage(
-            "--set precisa de mode, speed e brightness (além de r, g e b)".to_string(),
+            rust_i18n::t!("cli.lighting.set_needs_mode_speed_and_brightness").to_string(),
         ));
     };
     let (Some(r), Some(g), Some(b)) = (rgb[0], rgb[1], rgb[2]) else {
         return Err(CfgError::Usage(
-            "--set precisa das três componentes de cor: r=H, g=H, b=H".to_string(),
+            rust_i18n::t!("cli.lighting.set_needs_all_three_colour_components").to_string(),
         ));
     };
     Ok(Lighting {
@@ -225,21 +204,45 @@ fn parse_set(text: &str) -> Result<Lighting, CfgError> {
 
 fn decimal(text: &str, max: u64, what: &str) -> Result<u64, CfgError> {
     let text = text.trim();
-    let value = text
-        .parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value = text.parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > max {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} acima do máximo {max}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.above_the_maximum",
+                a0 = what,
+                a1 = value,
+                a2 = max
+            )
+            .to_string(),
+        ));
     }
     Ok(value)
 }
 
 fn hex_byte(text: &str, what: &str) -> Result<u8, CfgError> {
-    let clean = text.trim().trim_start_matches("0x").trim_start_matches("0X");
-    u8::from_str_radix(clean, 16)
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um byte hex")))
+    let clean = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    u8::from_str_radix(clean, 16).map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_hex_byte",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })
 }
 
 /// `epomaker lighting VID PID [--get] [--set ...] [--plan|--yes]`.
@@ -252,15 +255,14 @@ pub fn run(vid: u16, pid: u16, family: Family, args: &Args) -> Result<Outcome, C
     run_with_board(&mut board, family, args)
 }
 
-fn run_with_board(
-    board: &mut dyn Board,
-    family: Family,
-    args: &Args,
-) -> Result<Outcome, CfgError> {
+fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<Outcome, CfgError> {
     let mut outcome = Outcome::default();
     let Some(set) = &args.set else {
         let current = read_lighting(board, family)?;
-        println!("iluminação: {}", describe(&current));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.lighting.lighting", a0 = describe(&current))
+        );
         return Ok(outcome);
     };
     if args.plan_only || !args.yes {
@@ -268,13 +270,22 @@ fn run_with_board(
         return Ok(outcome);
     }
     let before = read_lighting(board, family)?;
-    println!("iluminação antes: {}", describe(&before));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.lighting.lighting_before", a0 = describe(&before))
+    );
     let frame = set.frame(family)?;
-    println!("frame: {}", hex(&frame[..9]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..9]))
+    );
     board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
     outcome.writes += 1;
     let after = read_lighting(board, family)?;
-    println!("leitura de volta: {}", describe(&after));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.read_back", a0 = describe(&after))
+    );
     if after != set.to_param() {
         return Err(CfgError::Mismatch {
             command: "SET_LEDPARAM",
@@ -282,7 +293,10 @@ fn run_with_board(
             found: describe(&after),
         });
     }
-    println!("veredito: a iluminação mudou no firmware");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.lighting.verdict_the_lighting_changed_in_the")
+    );
     Ok(outcome)
 }
 
@@ -291,30 +305,64 @@ fn read_lighting(board: &mut dyn Board, family: Family) -> Result<LedParam, CfgE
     // de 9 bytes (`ck8`), que o decoder do codec não confere.
     let request = packet(family.ledparam_get(), &[]);
     let reply = read_checked(board, &request, "GET_LEDPARAM")?;
-    LedParam::decode(family, &reply)
-        .map_err(|error| CfgError::Hw(format!("GET_LEDPARAM fora do layout: {error}")))
+    LedParam::decode(family, &reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.lighting.get_ledparam_outside_the_layout", a0 = error).to_string(),
+        )
+    })
 }
 
 fn print_plan(family: Family, set: &Lighting) -> Result<(), CfgError> {
     let frame = set.frame(family)?;
-    println!("plano: troca de iluminação ({}), 1 frame de escrita", family.name());
     println!(
-        "  leitura 1 : GET_LEDPARAM 0x{:02x} — o estado antes (1 frame)",
-        family.ledparam_get()
+        "{}",
+        rust_i18n::t!(
+            "cli.lighting.plan_lighting_change_1_write_frame",
+            a0 = family.name()
+        )
     );
-    println!("  escrita   : SET_LEDPARAM 0x{:02x} — {}", family.ledparam_set(), set.describe());
     println!(
-        "  leitura 2 : GET_LEDPARAM 0x{:02x} — a conferência (1 frame)",
-        family.ledparam_get()
+        "{}",
+        rust_i18n::t!(
+            "cli.lighting.read_1_get_ledparam_0x_the",
+            a0 = format!("{:02x}", family.ledparam_get())
+        )
     );
-    println!("  frame     : {}", hex(&frame[..9]));
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.lighting.write_set_ledparam_0x",
+            a0 = format!("{:02x}", family.ledparam_set()),
+            a1 = set.describe()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.lighting.read_2_get_ledparam_0x_the",
+            a0 = format!("{:02x}", family.ledparam_get())
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.frame_2", a0 = hex(&frame[..9]))
+    );
     println!("  {}", profile_cmd::cadence_line());
-    println!("  nenhuma keymap é lida antes da escrita");
     println!(
-        "  {UNVERIFIED}: o frame vem do codec (led.rs, SET_LEDPARAM), não de uma \
-         captura nesta placa"
+        "{}",
+        rust_i18n::t!("cli.common.no_keymap_is_read_before_the")
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.lighting.the_frame_comes_from_the_codec",
+            a0 = unverified()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
     Ok(())
 }
 
@@ -384,11 +432,14 @@ mod tests {
 
     #[test]
     fn o_opcode_que_ecoa_vira_nao_suportada_sem_retry() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeBoard::he65_v2().echoing(0x87);
         let error = run_with_board(&mut board, Family::Gen2, &args(measured()))
             .expect_err("eco é erro tipado");
         match &error {
-            CfgError::Unsupported { opcode, message, .. } => {
+            CfgError::Unsupported {
+                opcode, message, ..
+            } => {
                 assert_eq!(*opcode, 0x87);
                 assert!(message.contains("não suportada nesta placa"), "{message}");
             }
@@ -419,7 +470,11 @@ mod tests {
 
     #[test]
     fn o_parse_aceita_a_lista_de_campos() {
-        let v = |text: &str| text.split_whitespace().map(str::to_string).collect::<Vec<_>>();
+        let v = |text: &str| {
+            text.split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        };
         let parsed = parse(&v(
             "3151 5030 --set mode=2,speed=3,brightness=200,r=00,g=00,b=ff,flags=7",
         ))

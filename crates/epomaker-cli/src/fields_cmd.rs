@@ -23,26 +23,9 @@ use std::process::ExitCode;
 use epomaker_registry::{Device, ModelCapabilities, ModelConfig, Registry};
 use royuan_codec::{is_on_step, MmRange, TRAVEL_STEP_MM};
 
-pub const HELP: &str = "\
-epomaker fields — os 34 campos do registro do fornecedor, por modelo
-
-USAGE:
-    epomaker fields [MODELO] [--json] [--check]
-    epomaker fields [MODELO] --set CAMPO=VALOR [--key N]
-
-MODELO    um pedaço do nome (`HE65`), o productNum (`3417`) ou `VID PID`.
-          Sem argumento, o padrão é `HE65 V2`.
---json    uma linha JSON por campo, com valor, origem e status.
---check   valida as faixas declaradas (min<=max, passo>0, valor dentro) e as
-          do envelope do fornecedor; sai 1 se alguma estiver errada.
---set     valida o valor contra a faixa do campo e imprime o plano dry-run do
-          subcomando que escreve (nada é enviado). Exige --key N nos campos
-          por tecla (travel, lift, dead-zone, rt-*).
-
-Um campo que o registro do fornecedor publica como `null` aparece como
-`null (ausente no fornecedor)`. É dado que o fornecedor não publica para aquele
-modelo: não vira zero, e não fecha por código nosso.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.fields")
+}
 
 /// Um campo na saída: valor, origem e o comando que o escreve.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +57,7 @@ fn yes_no(value: bool) -> String {
     if value {
         "sim".into()
     } else {
-        "não".into()
+        rust_i18n::t!("cli.fields.no").into()
     }
 }
 
@@ -98,41 +81,66 @@ pub fn rows(
         let press = r
             .press_range_mm
             .map(|[a, b]| format!("{a:.2}..{b:.2} mm"))
-            .unwrap_or_else(|| "faixa não declarada".into());
+            .unwrap_or_else(|| rust_i18n::t!("cli.fields.range_not_declared").into());
         let lift = r
             .lift_range_mm
             .map(|[a, b]| format!("{a:.2}..{b:.2} mm"))
-            .unwrap_or_else(|| "sem faixa própria".into());
+            .unwrap_or_else(|| rust_i18n::t!("cli.fields.no_range_of_its_own").into());
         let step = r
             .step_mm
-            .map(|s| format!("passo {s:.3} mm"))
-            .unwrap_or_else(|| "passo herdado".into());
-        format!(
-            "suportado={} press {press}, lift {lift}, {step}",
-            yes_no(r.supported)
+            .map(|s| rust_i18n::t!("cli.fields.step_mm", a0 = format!("{:.3}", s)).to_string())
+            .unwrap_or_else(|| rust_i18n::t!("cli.fields.inherited_step").into());
+        rust_i18n::t!(
+            "cli.fields.supported_press_lift",
+            a0 = yes_no(r.supported),
+            a1 = press,
+            a2 = lift,
+            a3 = step
         )
+        .to_string()
     });
 
     let deadzone = device.deadzone.as_ref().map(|d| {
-        format!(
-            "min {}, max {}, passo {}, padrão {}",
-            d.min.map(|v| format!("{v:.3}")).unwrap_or_else(|| "-".into()),
-            d.max.map(|v| format!("{v:.3}")).unwrap_or_else(|| "-".into()),
-            d.step.map(|v| format!("{v:.3}")).unwrap_or_else(|| "-".into()),
-            d.default_mm
+        rust_i18n::t!(
+            "cli.fields.min_max_step_default",
+            a0 = d
+                .min
+                .map(|v| format!("{v:.3}"))
+                .unwrap_or_else(|| "-".into()),
+            a1 = d
+                .max
+                .map(|v| format!("{v:.3}"))
+                .unwrap_or_else(|| "-".into()),
+            a2 = d
+                .step
+                .map(|v| format!("{v:.3}"))
+                .unwrap_or_else(|| "-".into()),
+            a3 = d
+                .default_mm
                 .map(|v| format!("{v:.3}"))
                 .unwrap_or_else(|| "-".into())
         )
+        .to_string()
     });
 
     let dpi = device.dpi.as_ref().map(|d| {
-        format!(
-            "{} estágios, {}..{}, passo {}",
-            d.count.map(|c| c.to_string()).unwrap_or_else(|| "-".into()),
-            d.min.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
-            d.max.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into()),
-            d.step.map(|v| format!("{v:.0}")).unwrap_or_else(|| "-".into())
+        rust_i18n::t!(
+            "cli.fields.stages_step",
+            a0 = d.count.map(|c| c.to_string()).unwrap_or_else(|| "-".into()),
+            a1 = d
+                .min
+                .map(|v| format!("{v:.0}"))
+                .unwrap_or_else(|| "-".into()),
+            a2 = d
+                .max
+                .map(|v| format!("{v:.0}"))
+                .unwrap_or_else(|| "-".into()),
+            a3 = d
+                .step
+                .map(|v| format!("{v:.0}"))
+                .unwrap_or_else(|| "-".into())
         )
+        .to_string()
     });
 
     let sleep = device.sleep_timers.as_ref().map(|t| {
@@ -155,31 +163,39 @@ pub fn rows(
 
     let screen_modes = device.screen_modes.as_ref().map(|m| {
         let layers = m.layers.clone().unwrap_or_default().join(", ");
-        format!(
-            "modo {}, camadas [{}]",
-            m.mode.clone().unwrap_or_else(|| "-".into()),
-            layers
+        rust_i18n::t!(
+            "cli.fields.mode_layers",
+            a0 = m.mode.clone().unwrap_or_else(|| "-".into()),
+            a1 = layers
         )
+        .to_string()
     });
 
     let light = device.default_light_values.as_ref().map(|l| {
-        format!(
-            "brilho {}, velocidade {}",
-            l.light_bright.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-            l.light_speed.map(|v| v.to_string()).unwrap_or_else(|| "-".into())
+        rust_i18n::t!(
+            "cli.fields.brightness_speed",
+            a0 = l
+                .light_bright
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".into()),
+            a1 = l
+                .light_speed
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".into())
         )
+        .to_string()
     });
 
     let fn_sys = device.fn_sys_layer.as_ref().map(|f| {
         let mut parts = Vec::new();
         if let Some(v) = f.win {
-            parts.push(format!("win {v}"));
+            parts.push(rust_i18n::t!("cli.fields.win", a0 = v).to_string());
         }
         if let Some(v) = f.mac {
-            parts.push(format!("mac {v}"));
+            parts.push(rust_i18n::t!("cli.fields.mac", a0 = v).to_string());
         }
         if let Some(v) = f.ios {
-            parts.push(format!("ios {v}"));
+            parts.push(rust_i18n::t!("cli.fields.ios", a0 = v).to_string());
         }
         if parts.is_empty() {
             "-".into()
@@ -189,22 +205,28 @@ pub fn rows(
     });
 
     let sensor = caps.and_then(|c| c.sensor.value.as_ref()).map(|s| {
-        format!(
-            "modelo {}, DPI máx {}",
-            s.model.clone().unwrap_or_else(|| "-".into()),
-            s.max_dpi.map(|v| v.to_string()).unwrap_or_else(|| "-".into())
+        rust_i18n::t!(
+            "cli.fields.model_max_dpi",
+            a0 = s.model.clone().unwrap_or_else(|| "-".into()),
+            a1 = s
+                .max_dpi
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".into())
         )
+        .to_string()
     });
 
-    let bluetooth = caps
-        .and_then(|c| c.bluetooth.value.as_ref())
-        .map(|b| {
-            format!(
-                "banda {}, perfis {}",
-                b.band.clone().unwrap_or_else(|| "-".into()),
-                b.profiles.map(|v| v.to_string()).unwrap_or_else(|| "-".into())
-            )
-        });
+    let bluetooth = caps.and_then(|c| c.bluetooth.value.as_ref()).map(|b| {
+        rust_i18n::t!(
+            "cli.fields.band_profiles",
+            a0 = b.band.clone().unwrap_or_else(|| "-".into()),
+            a1 = b
+                .profiles
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "-".into())
+        )
+        .to_string()
+    });
 
     vec![
         FieldRow {
@@ -217,7 +239,10 @@ pub fn rows(
         FieldRow {
             id: "field.usb_ids",
             name: "vid/pid",
-            value: Some(format!("{:04x}:{:04x}", device.vendor_id, device.product_id)),
+            value: Some(format!(
+                "{:04x}:{:04x}",
+                device.vendor_id, device.product_id
+            )),
             origin: INV,
             write: None,
         },
@@ -305,9 +330,7 @@ pub fn rows(
             name: "travel/liftTravel (RT)",
             value: rapid_text,
             origin: CAPS,
-            write: Some(
-                "epomaker magnetic plan VID PID --key K --travel MM --rt-press MM".into(),
-            ),
+            write: Some("epomaker magnetic plan VID PID --key K --travel MM --rt-press MM".into()),
         },
         FieldRow {
             id: "field.deadzone",
@@ -350,7 +373,14 @@ pub fn rows(
         FieldRow {
             id: "field.screen",
             name: "screen",
-            value: screen.map(|s| format!("{} {}x{}", s.kind, s.width.unwrap_or(0), s.height.unwrap_or(0))),
+            value: screen.map(|s| {
+                format!(
+                    "{} {}x{}",
+                    s.kind,
+                    s.width.unwrap_or(0),
+                    s.height.unwrap_or(0)
+                )
+            }),
             origin: CAPS,
             write: Some("epomaker screen VID PID --image PATH --plan".into()),
         },
@@ -393,10 +423,12 @@ pub fn rows(
             id: "field.polling",
             name: "reportRate",
             value: caps.and_then(|c| {
-                c.polling_hz
-                    .value
-                    .as_ref()
-                    .map(|v| v.iter().map(|r| r.to_string()).collect::<Vec<_>>().join(", "))
+                c.polling_hz.value.as_ref().map(|v| {
+                    v.iter()
+                        .map(|r| r.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
             }),
             origin: CAPS,
             write: Some("epomaker mouse VID PID --set reportRate=N --plan".into()),
@@ -506,7 +538,7 @@ impl Model<'_> {
             .display_name
             .clone()
             .or_else(|| self.device.name.clone())
-            .unwrap_or_else(|| "<sem nome>".into())
+            .unwrap_or_else(|| rust_i18n::t!("cli.fields.unnamed").into())
     }
 }
 
@@ -539,7 +571,9 @@ pub fn resolve<'a>(reg: &'a Registry, selector: &[String]) -> Result<Vec<Model<'
             .collect(),
         [vid, pid] => {
             let (Some(vid), Some(pid)) = (parse_id(vid), parse_id(pid)) else {
-                return Err(format!("VID/PID inválidos: {vid} {pid}"));
+                return Err(
+                    rust_i18n::t!("cli.fields.invalid_vid_pid", a0 = vid, a1 = pid).to_string(),
+                );
             };
             reg.by_usb_ids(vid as u16, pid as u16)
         }
@@ -568,11 +602,19 @@ pub fn resolve<'a>(reg: &'a Registry, selector: &[String]) -> Result<Vec<Model<'
                     .collect()
             }
         },
-        _ => return Err(format!("seletor demais: {selector:?}")),
+        _ => {
+            return Err(rust_i18n::t!(
+                "cli.fields.too_many_selectors",
+                a0 = format!("{:?}", selector)
+            )
+            .to_string())
+        }
     };
 
     if devices.is_empty() {
-        return Err(format!("nenhum modelo casou com {}", selector.join(" ")));
+        return Err(
+            rust_i18n::t!("cli.fields.no_model_matched", a0 = selector.join(" ")).to_string(),
+        );
     }
     let mut models: Vec<Model<'a>> = devices
         .into_iter()
@@ -591,14 +633,22 @@ pub fn resolve<'a>(reg: &'a Registry, selector: &[String]) -> Result<Vec<Model<'
             let config = configs
                 .iter()
                 .find(|c| device.config_class.is_some() && c.config_class == device.config_class)
-                .or_else(|| configs.iter().find(|c| contains_ci(c.name.as_deref(), &display)))
+                .or_else(|| {
+                    configs
+                        .iter()
+                        .find(|c| contains_ci(c.name.as_deref(), &display))
+                })
                 .cloned();
 
             let caps_list = reg.capabilities_for_usb(device.vendor_id, device.product_id);
             let caps = caps_list
                 .iter()
                 .find(|c| device.config_class.is_some() && c.config_class == device.config_class)
-                .or_else(|| caps_list.iter().find(|c| contains_ci(c.name.as_deref(), &display)))
+                .or_else(|| {
+                    caps_list
+                        .iter()
+                        .find(|c| contains_ci(c.name.as_deref(), &display))
+                })
                 .cloned()
                 .or_else(|| reg.capabilities_of(device));
 
@@ -657,12 +707,13 @@ pub fn resolve<'a>(reg: &'a Registry, selector: &[String]) -> Result<Vec<Model<'
                 )
             })
             .collect();
-        return Err(format!(
-            "{} modelos casam com {}; escolha um nome mais específico:\n  {}",
-            unique.len(),
-            selector.join(" "),
-            names.join("\n  ")
-        ));
+        return Err(rust_i18n::t!(
+            "cli.fields.models_match_pick_a_more_specific",
+            a0 = unique.len(),
+            a1 = selector.join(" "),
+            a2 = names.join("\n  ")
+        )
+        .to_string());
     }
     Ok(unique)
 }
@@ -704,11 +755,20 @@ impl Range {
     pub fn label(&self) -> String {
         let whole = |v: f64| v.fract() == 0.0;
         match self.step {
-            Some(step) if whole(self.min) && whole(self.max) && whole(step) => format!(
-                "{}..={} (passo {})",
-                self.min as i64, self.max as i64, step as i64
-            ),
-            Some(step) => format!("{:.3}..={:.3} (passo {step:.3})", self.min, self.max),
+            Some(step) if whole(self.min) && whole(self.max) && whole(step) => rust_i18n::t!(
+                "cli.fields.step",
+                a0 = self.min as i64,
+                a1 = self.max as i64,
+                a2 = step as i64
+            )
+            .to_string(),
+            Some(step) => rust_i18n::t!(
+                "cli.fields.step",
+                a0 = format!("{:.3}", self.min),
+                a1 = format!("{:.3}", self.max),
+                a2 = format!("{:.3}", step)
+            )
+            .to_string(),
             None => format!("{:.3}..={:.3}", self.min, self.max),
         }
     }
@@ -818,16 +878,24 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
         if range.min > range.max {
             issues.push(Issue {
                 field: range.field,
-                detail: format!(
-                    "min {:.3} > max {:.3} ({})",
-                    range.min, range.max, range.source
-                ),
+                detail: rust_i18n::t!(
+                    "cli.fields.min_max",
+                    a0 = format!("{:.3}", range.min),
+                    a1 = format!("{:.3}", range.max),
+                    a2 = range.source
+                )
+                .to_string(),
             });
         }
         if matches!(range.step, Some(step) if !(step > 0.0)) {
             issues.push(Issue {
                 field: range.field,
-                detail: format!("passo {} não é positivo ({})", range.step.unwrap_or(0.0), range.source),
+                detail: rust_i18n::t!(
+                    "cli.fields.step_is_not_positive",
+                    a0 = range.step.unwrap_or(0.0),
+                    a1 = range.source
+                )
+                .to_string(),
             });
         }
     }
@@ -844,10 +912,12 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
             if f64::from(max) > vendor_travel_range().max {
                 issues.push(Issue {
                     field: "travel",
-                    detail: format!(
-                        "press_range_mm termina em {max:.3} mm, acima do envelope de UI do fornecedor {:.3}",
-                        vendor_travel_range().max
-                    ),
+                    detail: rust_i18n::t!(
+                        "cli.fields.press_range_mm_ends_at_mm",
+                        a0 = format!("{:.3}", max),
+                        a1 = format!("{:.3}", vendor_travel_range().max)
+                    )
+                    .to_string(),
                 });
             }
         }
@@ -859,7 +929,12 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
             if fn_layer >= layers {
                 issues.push(Issue {
                     field: "fn_layer",
-                    detail: format!("fnLayer {fn_layer} não cabe em {layers} camadas"),
+                    detail: rust_i18n::t!(
+                        "cli.fields.fnlayer_does_not_fit_in_layers",
+                        a0 = fn_layer,
+                        a1 = layers
+                    )
+                    .to_string(),
                 });
             }
         }
@@ -870,13 +945,13 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
         if screen.width.is_none() != screen.height.is_none() {
             issues.push(Issue {
                 field: "screen_geometry",
-                detail: "screen.size publica só um dos lados (width/height)".into(),
+                detail: rust_i18n::t!("cli.fields.screen_size_publishes_only_one_side").into(),
             });
         }
         if screen.width == Some(0) || screen.height == Some(0) {
             issues.push(Issue {
                 field: "screen_geometry",
-                detail: "screen.size tem lado zero".into(),
+                detail: rust_i18n::t!("cli.fields.screen_size_has_a_zero_side").into(),
             });
         }
     }
@@ -886,7 +961,7 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
         if !seen.insert(range.field) {
             issues.push(Issue {
                 field: range.field,
-                detail: "faixa duplicada no registro (dois blocos para o mesmo campo)".into(),
+                detail: rust_i18n::t!("cli.fields.duplicate_range_in_the_record_two").into(),
             });
         }
     }
@@ -899,12 +974,12 @@ pub fn check(model: &Model<'_>) -> Vec<Issue> {
 
 /// Valida `campo=valor` e devolve o comando de plano que escreveria o campo.
 pub fn plan_set(model: &Model<'_>, assignment: &str, key: Option<u16>) -> Result<String, String> {
-    let (field, raw) = assignment
-        .split_once('=')
-        .ok_or_else(|| format!("--set espera CAMPO=VALOR, veio `{assignment}`"))?;
-    let value: f64 = raw
-        .parse()
-        .map_err(|_| format!("valor de {field} não é número: `{raw}`"))?;
+    let (field, raw) = assignment.split_once('=').ok_or_else(|| {
+        rust_i18n::t!("cli.fields.set_expects_field_value_got", a0 = assignment).to_string()
+    })?;
+    let value: f64 = raw.parse().map_err(|_| {
+        rust_i18n::t!("cli.fields.value_of_is_not_a_number", a0 = field, a1 = raw).to_string()
+    })?;
     let vid = model.device.vendor_id;
     let pid = model.device.product_id;
 
@@ -915,29 +990,33 @@ pub fn plan_set(model: &Model<'_>, assignment: &str, key: Option<u16>) -> Result
             .and_then(|c| c.polling_hz.value.clone())
             .unwrap_or_default();
         if allowed.is_empty() {
-            return Err(
-                "o registro deste modelo não publica reportRate; não há faixa para validar".into(),
-            );
+            return Err(rust_i18n::t!("cli.fields.this_model_s_record_does_not").into());
         }
         let rate = value.round();
         if !allowed.iter().any(|hz| f64::from(*hz) == rate) {
-            return Err(format!(
-                "reportRate={raw} não está entre os valores do modelo ({} Hz)",
-                allowed
+            return Err(rust_i18n::t!(
+                "cli.fields.reportrate_is_not_among_the_model",
+                a0 = raw,
+                a1 = allowed
                     .iter()
                     .map(|hz| hz.to_string())
                     .collect::<Vec<_>>()
                     .join(", ")
-            ));
+            )
+            .to_string());
         }
-        return Ok(format!(
-            "plano (dry-run, nada é escrito): epomaker mouse {vid:04x} {pid:04x} --set reportRate={rate}\n             faixa: {} Hz — valor do modelo (capabilities.json)",
-            allowed
+        return Ok(rust_i18n::t!(
+            "cli.fields.plan_dry_run_nothing_written_epomaker",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = rate,
+            a3 = allowed
                 .iter()
                 .map(|hz| hz.to_string())
                 .collect::<Vec<_>>()
                 .join("/")
-        ));
+        )
+        .to_string());
     }
 
     let range = match field {
@@ -978,74 +1057,118 @@ pub fn plan_set(model: &Model<'_>, assignment: &str, key: Option<u16>) -> Result
             .into_iter()
             .find(|r| r.field == "sleep24" || r.field == "sleepBT"),
         "dpi" => ranges(model).into_iter().find(|r| r.field == "dpi"),
-        other => return Err(format!("campo sem escrita pela CLI: `{other}`; veja a coluna `escrita` na tabela")),
+        other => {
+            return Err(
+                rust_i18n::t!("cli.fields.field_with_no_cli_write_see", a0 = other).to_string(),
+            )
+        }
     };
 
     let Some(range) = range else {
-        return Err(format!(
-            "o registro deste modelo não declara faixa para `{field}`; não há como validar o valor"
-        ));
+        return Err(
+            rust_i18n::t!("cli.fields.this_model_s_record_declares_no", a0 = field).to_string(),
+        );
     };
     if !range.contains(value) {
-        return Err(format!(
-            "{field}={raw} fora de {} ({})",
-            range.label(),
-            range.source
-        ));
+        return Err(rust_i18n::t!(
+            "cli.fields.outside",
+            a0 = field,
+            a1 = raw,
+            a2 = range.label(),
+            a3 = range.source
+        )
+        .to_string());
     }
     if !range.on_step(value) {
-        return Err(format!(
-            "{field}={raw} não cai no passo {} ({})",
-            range.step.unwrap_or(0.0),
-            range.source
-        ));
+        return Err(rust_i18n::t!(
+            "cli.fields.does_not_land_on_step",
+            a0 = field,
+            a1 = raw,
+            a2 = range.step.unwrap_or(0.0),
+            a3 = range.source
+        )
+        .to_string());
     }
 
     let command = match field {
-        "deadzone" => format!(
-            "epomaker magnetic plan {vid:04x} {pid:04x} --key {} --dead-zone {value:.3}",
-            key.ok_or("--key N é obrigatório para deadzone")?
-        ),
-        "travel" => format!(
-            "epomaker magnetic plan {vid:04x} {pid:04x} --key {} --travel {value:.3}",
-            key.ok_or("--key N é obrigatório para travel")?
-        ),
-        "lift" => format!(
-            "epomaker magnetic plan {vid:04x} {pid:04x} --key {} --lift {value:.3}",
-            key.ok_or("--key N é obrigatório para lift")?
-        ),
+        "deadzone" => rust_i18n::t!(
+            "cli.fields.epomaker_magnetic_plan_key_dead_zone",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = key.ok_or(rust_i18n::t!("cli.fields.key_n_is_required_for_deadzone"))?,
+            a3 = format!("{:.3}", value)
+        )
+        .to_string(),
+        "travel" => rust_i18n::t!(
+            "cli.fields.epomaker_magnetic_plan_key_travel",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = key.ok_or(rust_i18n::t!("cli.fields.key_n_is_required_for_travel"))?,
+            a3 = format!("{:.3}", value)
+        )
+        .to_string(),
+        "lift" => rust_i18n::t!(
+            "cli.fields.epomaker_magnetic_plan_key_lift",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = key.ok_or(rust_i18n::t!("cli.fields.key_n_is_required_for_lift"))?,
+            a3 = format!("{:.3}", value)
+        )
+        .to_string(),
         "rt-press" | "rt-lift" | "dynamic" => {
             let flag = match field {
                 "rt-press" => "--rt-press",
                 "rt-lift" => "--rt-lift",
                 _ => "--dynamic",
             };
-            format!(
-                "epomaker magnetic plan {vid:04x} {pid:04x} --key {} {flag} {value:.3}",
-                key.ok_or("--key N é obrigatório para um campo por tecla")?
+            rust_i18n::t!(
+                "cli.fields.epomaker_magnetic_plan_key",
+                a0 = format!("{:04x}", vid),
+                a1 = format!("{:04x}", pid),
+                a2 = key.ok_or(rust_i18n::t!("cli.fields.key_n_is_required_for_a"))?,
+                a3 = flag,
+                a4 = format!("{:.3}", value)
             )
+            .to_string()
         }
-        "debounce" => format!(
-            "epomaker settings {vid:04x} {pid:04x} --set debounce={}",
-            value.round() as u32
-        ),
-        "sleeptime" => format!(
-            "epomaker settings {vid:04x} {pid:04x} --set sleeptime={}",
-            value.round() as u32
-        ),
-        "dpi" => format!("epomaker mouse {vid:04x} {pid:04x} --set dpi={}", value.round() as u32),
-        "brightness" => format!(
-            "epomaker lighting {vid:04x} {pid:04x} --set mode=0,brightness={}",
-            value.round() as u32
-        ),
+        "debounce" => rust_i18n::t!(
+            "cli.fields.epomaker_settings_set_debounce",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = value.round() as u32
+        )
+        .to_string(),
+        "sleeptime" => rust_i18n::t!(
+            "cli.fields.epomaker_settings_set_sleeptime",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = value.round() as u32
+        )
+        .to_string(),
+        "dpi" => rust_i18n::t!(
+            "cli.fields.epomaker_mouse_set_dpi",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = value.round() as u32
+        )
+        .to_string(),
+        "brightness" => rust_i18n::t!(
+            "cli.fields.epomaker_lighting_set_mode_0_brightness",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid),
+            a2 = value.round() as u32
+        )
+        .to_string(),
         _ => unreachable!("campo filtrado acima"),
     };
-    Ok(format!(
-        "plano (dry-run, nada é escrito): {command}\n\
-         faixa: {} — {value:.3} dentro, passo ok ({})",
-        range.label(),
-        range.source
-    ))
+    Ok(rust_i18n::t!(
+        "cli.fields.plan_dry_run_nothing_written_range",
+        a0 = command,
+        a1 = range.label(),
+        a2 = format!("{:.3}", value),
+        a3 = range.source
+    )
+    .to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -1055,19 +1178,21 @@ pub fn plan_set(model: &Model<'_>, assignment: &str, key: Option<u16>) -> Result
 pub fn render_table(model: &Model<'_>) -> String {
     let rows = model.rows();
     let nulls = rows.iter().filter(|r| !r.present()).count();
-    let mut out = format!(
-        "{} · {:04x}:{:04x} · productNum {} · {} campos ({} com valor, {nulls} null no fornecedor)\n\n",
-        model.label(),
-        model.device.vendor_id,
-        model.device.product_id,
-        model
+    let mut out = rust_i18n::t!(
+        "cli.fields.productnum_fields_with_value_null_from",
+        a0 = model.label(),
+        a1 = format!("{:04x}", model.device.vendor_id),
+        a2 = format!("{:04x}", model.device.product_id),
+        a3 = model
             .device
             .product_num
             .map(|n| n.to_string())
             .unwrap_or_else(|| "-".into()),
-        rows.len(),
-        rows.len() - nulls
-    );
+        a4 = rows.len(),
+        a5 = rows.len() - nulls,
+        a6 = nulls
+    )
+    .to_string();
     out.push_str(&format!(
         "{:<26} {:<52} {:<22} {}\n",
         "campo", "valor", "origem", "escrita"
@@ -1075,7 +1200,7 @@ pub fn render_table(model: &Model<'_>) -> String {
     for row in &rows {
         let value = match &row.value {
             Some(v) => v.clone(),
-            None => "null (ausente no fornecedor)".into(),
+            None => rust_i18n::t!("cli.fields.null_absent_from_the_vendor").into(),
         };
         out.push_str(&format!(
             "{:<26} {:<52} {:<22} {}\n",
@@ -1085,16 +1210,18 @@ pub fn render_table(model: &Model<'_>) -> String {
             row.write.as_deref().unwrap_or("—")
         ));
     }
-    out.push_str(&format!(
-        "\nnull = o registro do fornecedor para {} (productNum {}) publica o campo como null.\n\
-         Não é zero: é dado que o fornecedor não publica.\n",
-        model.label(),
-        model
-            .device
-            .product_num
-            .map(|n| n.to_string())
-            .unwrap_or_else(|| "-".into())
-    ));
+    out.push_str(
+        &rust_i18n::t!(
+            "cli.fields.null_the_vendor_record_for_productnum",
+            a0 = model.label(),
+            a1 = model
+                .device
+                .product_num
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "-".into())
+        )
+        .to_string(),
+    );
     out
 }
 
@@ -1141,7 +1268,7 @@ pub fn render_json(model: &Model<'_>) -> String {
 
 pub fn cli(args: &[String]) -> ExitCode {
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let mut selector: Vec<String> = Vec::new();
@@ -1159,7 +1286,7 @@ pub fn cli(args: &[String]) -> ExitCode {
                 match args.get(index) {
                     Some(v) => set = Some(v.clone()),
                     None => {
-                        eprintln!("--set espera CAMPO=VALOR");
+                        eprintln!("{}", rust_i18n::t!("cli.fields.set_expects_field_value"));
                         return ExitCode::FAILURE;
                     }
                 }
@@ -1168,12 +1295,15 @@ pub fn cli(args: &[String]) -> ExitCode {
                 index += 1;
                 key = args.get(index).and_then(|v| v.parse().ok());
                 if key.is_none() {
-                    eprintln!("--key espera um índice de tecla");
+                    eprintln!("{}", rust_i18n::t!("cli.fields.key_expects_a_key_index"));
                     return ExitCode::FAILURE;
                 }
             }
             other if other.starts_with("--") => {
-                eprintln!("flag desconhecida: {other}\n\n{HELP}");
+                eprintln!(
+                    "{}",
+                    rust_i18n::t!("cli.fields.unknown_flag", a0 = other, a1 = help())
+                );
                 return ExitCode::FAILURE;
             }
             other => selector.push(other.to_string()),
@@ -1208,16 +1338,29 @@ pub fn cli(args: &[String]) -> ExitCode {
         let issues = check(model);
         if issues.is_empty() {
             println!(
-                "{}: faixas ok ({} declaradas, envelope do fornecedor respeitado)",
-                model.label(),
-                ranges(model).len()
+                "{}",
+                rust_i18n::t!(
+                    "cli.fields.ranges_ok_declared_vendor_envelope_respected",
+                    a0 = model.label(),
+                    a1 = ranges(model).len()
+                )
             );
             return ExitCode::SUCCESS;
         }
         for issue in &issues {
-            println!("FORA {:<14} {}", issue.field, issue.detail);
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.fields.out",
+                    a0 = format!("{:<14}", issue.field),
+                    a1 = issue.detail
+                )
+            );
         }
-        eprintln!("{} problema(s) de faixa", issues.len());
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.fields.range_problem_s", a0 = issues.len())
+        );
         return ExitCode::FAILURE;
     }
 

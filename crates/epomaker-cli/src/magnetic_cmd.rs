@@ -111,55 +111,91 @@ impl<I: MagneticIo + ?Sized> MagneticIo for Box<I> {
 }
 
 /// Por que um plano, uma leitura ou uma escrita não pôde acontecer.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum MagneticCmdError {
     /// O codec recusou um valor, um índice ou um frame. A mensagem é a dele.
-    #[error("{0}")]
-    Codec(#[from] MagneticError),
+    Codec(MagneticError),
 
     /// Timeout, eco ou falha de transporte — nada a ver com o codec.
-    #[error("{0}")]
     Io(String),
 
     /// O backup não pôde ser gravado ou relido.
-    #[error("backup: {0}")]
     Backup(String),
 
     /// Uso errado da linha de comando (falta uma mudança, valor ilegível).
-    #[error("{0}")]
     Usage(String),
 
     /// Tecla fora do bloco do modelo.
-    #[error("tecla {index} está fora das {keys} teclas do modelo")]
     Key { index: u16, keys: u16 },
 
     /// Campo que o `0xE5` desta placa não devolve.
-    #[error(
-        "o bloco 0xE5 desta placa não carrega {field} (o fornecedor escreve esse sub mas não o \
-         lê); sem releitura não há como conferir, então nada foi escrito"
-    )]
     NotReadable { field: &'static str },
 
     /// O plano precisaria reenviar uma página com uma tecla que a leitura
     /// devolveu como sentinela (não lida) e não há valor cru para preservar.
-    #[error(
-        "tecla {index} não foi lida nesta placa (sentinela 0xFFFF/0x0000) e o plano não tem o \
-         valor cru para reenviar; recusado em vez de gravar 0 — passe o valor explicitamente"
-    )]
     Unread { index: u16 },
 
     /// Não há base: a leitura falhou, voltou vazia, ou o campo alvo não veio.
     /// Sem base não existe plano — nunca se grava sobre um bloco inventado.
-    #[error("recusado: {0}; nenhum plano foi montado e nenhum frame seria enviado")]
     NoBase(String),
 
     /// O frame montado divergiria do lido fora dos bytes da tecla alvo. É a
     /// trava de último recurso do contrato "só a tecla alvo muda".
-    #[error(
-        "o frame do campo {field} diferiria do lido fora da tecla {key}; recusado em vez de \
-         gravar em cima do bloco lido"
-    )]
     OutOfScope { field: &'static str, key: u16 },
+}
+
+impl std::fmt::Display for MagneticCmdError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            MagneticCmdError::Codec(error) => write!(f, "{error}"),
+            MagneticCmdError::Io(text) => write!(f, "{text}"),
+            MagneticCmdError::Backup(reason) => {
+                write!(f, "{}", rust_i18n::t!("cli.magnetic.backup", a0 = reason))
+            }
+            MagneticCmdError::Usage(text) => write!(f, "{text}"),
+            MagneticCmdError::Key { index, keys } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.magnetic.key_is_outside_the_model_s",
+                    a0 = index,
+                    a1 = keys
+                )
+            ),
+            MagneticCmdError::NotReadable { field } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.magnetic.this_board_s_0xe5_block_does", a0 = field)
+            ),
+            MagneticCmdError::Unread { index } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.magnetic.key_was_not_read_on_this", a0 = index)
+            ),
+            MagneticCmdError::NoBase(reason) => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.magnetic.refused_no_plan_was_built_and", a0 = reason)
+            ),
+            MagneticCmdError::OutOfScope { field, key } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.magnetic.the_field_frame_would_differ_from",
+                    a0 = field,
+                    a1 = key
+                )
+            ),
+        }
+    }
+}
+
+impl std::error::Error for MagneticCmdError {}
+
+impl From<MagneticError> for MagneticCmdError {
+    fn from(error: MagneticError) -> Self {
+        MagneticCmdError::Codec(error)
+    }
 }
 
 /// De onde veio a base de um plano. Nunca é inferida nem misturada: o plano
@@ -176,8 +212,10 @@ impl BaseSource {
     /// `base: leitura da placa` / `base: arquivo X`.
     pub fn label(&self) -> String {
         match self {
-            BaseSource::Board => "leitura da placa".to_string(),
-            BaseSource::File(path) => format!("arquivo {}", path.display()),
+            BaseSource::Board => rust_i18n::t!("cli.magnetic.board_read").to_string(),
+            BaseSource::File(path) => {
+                rust_i18n::t!("cli.magnetic.file", a0 = path.display()).to_string()
+            }
         }
     }
 }
@@ -309,7 +347,9 @@ pub enum Verdict {
     /// O valor da tecla alvo pode ter chegado, mas a releitura mostra outra
     /// tecla (ou outro campo) diferente da base lida. Nada além do alvo podia
     /// mudar: o veredito é falha, com a lista do que mudou.
-    Collateral { changes: Vec<CollateralChange> },
+    Collateral {
+        changes: Vec<CollateralChange>,
+    },
     Timeout(String),
 }
 
@@ -384,7 +424,15 @@ impl<IO: MagneticIo> MagneticSession<IO> {
 
     fn read_page(&mut self, sub: u8, page: u8) -> Result<Report, MagneticCmdError> {
         let reply = self.io.read_page(sub, page).map_err(|reason| {
-            MagneticCmdError::Io(format!("GET 0xE5 sub {sub} página {page}: {reason}"))
+            MagneticCmdError::Io(
+                rust_i18n::t!(
+                    "cli.magnetic.get_0xe5_sub_page",
+                    a0 = sub,
+                    a1 = page,
+                    a2 = reason
+                )
+                .to_string(),
+            )
         })?;
         self.reads += 1;
         Ok(reply)
@@ -472,10 +520,15 @@ impl<IO: MagneticIo> MagneticSession<IO> {
                 self.io.pause(self.page_gap);
             }
             self.io.write_frame(frame).map_err(|reason| {
-                MagneticCmdError::Io(format!(
-                    "SET 0x65 sub {} página {}: {reason}",
-                    frame[1], frame[3]
-                ))
+                MagneticCmdError::Io(
+                    rust_i18n::t!(
+                        "cli.magnetic.set_0x65_sub_page",
+                        a0 = frame[1],
+                        a1 = frame[3],
+                        a2 = reason
+                    )
+                    .to_string(),
+                )
             })?;
             self.writes += 1;
             sent += 1;
@@ -545,14 +598,12 @@ pub fn block_count(block: &MagneticBlock, key: u16, field: MagneticField) -> Opt
 pub fn ensure_base_usable(capture: &Capture) -> Result<(), MagneticCmdError> {
     if capture.pages_read == 0 || capture.blob.is_empty() {
         return Err(MagneticCmdError::NoBase(
-            "a leitura 0xE5 não devolveu nenhuma página desta placa".to_string(),
+            rust_i18n::t!("cli.magnetic.the_0xe5_read_returned_no_page").to_string(),
         ));
     }
     if capture.block.keys.iter().all(|slot| slot.is_empty()) {
         return Err(MagneticCmdError::NoBase(
-            "a leitura 0xE5 decodificou todas as 128 teclas sem valor (bloco vazio); \
-             gravar sobre isso apagaria o ponto de acionamento das teclas"
-                .to_string(),
+            rust_i18n::t!("cli.magnetic.the_0xe5_read_decoded_all_128").to_string(),
         ));
     }
     Ok(())
@@ -630,7 +681,7 @@ pub fn plan_from_capture(
     let model = capture.block.model;
     if changes.is_empty() {
         return Err(MagneticCmdError::Usage(
-            "nenhuma mudança: passe --travel, --lift, --rt-press, --rt-lift ou --dynamic".to_string(),
+            rust_i18n::t!("cli.magnetic.no_change_pass_travel_lift_rt").to_string(),
         ));
     }
     if key >= model.keys {
@@ -672,21 +723,25 @@ pub fn plan_from_capture(
     for change in changes {
         let sub = change.field.sub();
         if !edited.contains_key(&sub) {
-            let payload = field_payload_from_blob(&capture.blob, model, change.field).ok_or_else(
-                || {
-                    MagneticCmdError::NoBase(format!(
-                        "a base lida não tem o campo {} (o blob não cobre esse sub)",
-                        field_label(change.field)
-                    ))
-                },
-            )?;
+            let payload =
+                field_payload_from_blob(&capture.blob, model, change.field).ok_or_else(|| {
+                    MagneticCmdError::NoBase(
+                        rust_i18n::t!(
+                            "cli.magnetic.the_read_baseline_does_not_have",
+                            a0 = field_label(change.field)
+                        )
+                        .to_string(),
+                    )
+                })?;
             if payload_is_all_unset(&payload) {
-                return Err(MagneticCmdError::NoBase(format!(
-                    "o campo {} veio vazio na leitura (0x0000/0xFFFF em todas as {} teclas); \
-                     não há base para gravar sobre",
-                    field_label(change.field),
-                    model.keys
-                )));
+                return Err(MagneticCmdError::NoBase(
+                    rust_i18n::t!(
+                        "cli.magnetic.field_came_back_empty_in_the",
+                        a0 = field_label(change.field),
+                        a1 = model.keys
+                    )
+                    .to_string(),
+                ));
             }
             edited.insert(sub, payload);
         }
@@ -698,15 +753,18 @@ pub fn plan_from_capture(
 
     let mut frames = Vec::new();
     for (sub, new_payload) in &edited {
-        let field = MagneticField::from_sub(*sub).ok_or(MagneticCmdError::NotReadable {
-            field: "sub",
-        })?;
-        let old_payload = field_payload_from_blob(&capture.blob, model, field).ok_or_else(|| {
-            MagneticCmdError::NoBase(format!(
-                "a base lida não tem o campo {} na hora de comparar",
-                field_label(field)
-            ))
-        })?;
+        let field =
+            MagneticField::from_sub(*sub).ok_or(MagneticCmdError::NotReadable { field: "sub" })?;
+        let old_payload =
+            field_payload_from_blob(&capture.blob, model, field).ok_or_else(|| {
+                MagneticCmdError::NoBase(
+                    rust_i18n::t!(
+                        "cli.magnetic.the_read_baseline_does_not_have_2",
+                        a0 = field_label(field)
+                    )
+                    .to_string(),
+                )
+            })?;
         let old_frames = frames_from_payload(*sub, &old_payload)?;
         let new_frames = frames_from_payload(*sub, new_payload)?;
         frames_touch_only_key(*sub, &old_frames, &new_frames, key)?;
@@ -731,10 +789,7 @@ pub fn plan_from_capture(
         rows.push(PlanRow {
             field: change.field,
             before,
-            after: counts_to_mm(
-                mm_to_counts(change.mm, model.precision)?,
-                model.precision,
-            ),
+            after: counts_to_mm(mm_to_counts(change.mm, model.precision)?, model.precision),
             before_counts: before
                 .map(|mm| mm_to_counts(mm, model.precision))
                 .transpose()?,
@@ -825,8 +880,11 @@ pub fn save_magnetic_backup(
 ) -> Result<usize, MagneticCmdError> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| MagneticCmdError::Backup(format!("{}: {error}", parent.display())))?;
+            std::fs::create_dir_all(parent).map_err(|error| {
+                MagneticCmdError::Backup(
+                    rust_i18n::t!("cli.common.text", a0 = parent.display(), a1 = error).to_string(),
+                )
+            })?;
         }
     }
     let backup = RegionBackup {
@@ -889,7 +947,7 @@ where
         &capture,
         family,
         identity,
-        "estado antes de `epomaker magnetic set`",
+        &rust_i18n::t!("cli.magnetic.state_before_epomaker_magnetic_set"),
         backup_path,
     )?;
     show(&plan, backup_bytes);
@@ -905,8 +963,8 @@ where
 
 /// Carrega um backup e devolve o blob da região magnética, se ele a tiver.
 pub fn load_magnetic_backup(path: &Path) -> Result<(RegionBackup, Vec<u8>), MagneticCmdError> {
-    let backup = RegionBackup::load(path)
-        .map_err(|error| MagneticCmdError::Backup(error.to_string()))?;
+    let backup =
+        RegionBackup::load(path).map_err(|error| MagneticCmdError::Backup(error.to_string()))?;
     let bytes = backup
         .regions
         .iter()
@@ -914,12 +972,14 @@ pub fn load_magnetic_backup(path: &Path) -> Result<(RegionBackup, Vec<u8>), Magn
         .filter(|dump| dump.status.is_supported())
         .map(|dump| dump.bytes.clone())
         .ok_or_else(|| {
-            MagneticCmdError::Usage(format!(
-                "o backup {} não tem a região magnetic capturada (schema {}); capture com \
-                 `epomaker magnetic set` ou `epomaker backup` antes de restaurar",
-                path.display(),
-                backup.schema
-            ))
+            MagneticCmdError::Usage(
+                rust_i18n::t!(
+                    "cli.magnetic.backup_has_no_captured_magnetic_region",
+                    a0 = path.display(),
+                    a1 = backup.schema
+                )
+                .to_string(),
+            )
         })?;
     Ok((backup, bytes))
 }
@@ -989,19 +1049,16 @@ fn frames_from_region_blob(blob: &[u8], model: MagneticModel) -> Vec<Report> {
 /// Lê um valor em milímetros, com ou sem o sufixo `mm`.
 pub fn parse_mm(text: &str) -> Result<f32, MagneticCmdError> {
     let trimmed = text.trim();
-    let number = trimmed
-        .strip_suffix("mm")
-        .map(str::trim)
-        .unwrap_or(trimmed);
+    let number = trimmed.strip_suffix("mm").map(str::trim).unwrap_or(trimmed);
     let value: f32 = number.parse().map_err(|_| {
-        MagneticCmdError::Usage(format!(
-            "`{text}` não é um valor em milímetros (use 1.20 ou 1.20mm)"
-        ))
+        MagneticCmdError::Usage(
+            rust_i18n::t!("cli.magnetic.is_not_a_millimetre_value_use", a0 = text).to_string(),
+        )
     })?;
     if !value.is_finite() {
-        return Err(MagneticCmdError::Usage(format!(
-            "`{text}` não é um número finito de milímetros"
-        )));
+        return Err(MagneticCmdError::Usage(
+            rust_i18n::t!("cli.magnetic.is_not_a_finite_millimetre_number", a0 = text).to_string(),
+        ));
     }
     Ok(value)
 }
@@ -1042,26 +1099,35 @@ pub fn render_read(reading: &Reading, model: MagneticModel, key: Option<u16>) ->
         .filter(|slot| reading.block.is_unread(slot.index))
         .count();
     let without_value = model.keys as usize - with_value;
-    lines.push(format!(
-        "bloco magnético: {} teclas, 2 bytes por tecla, precisão {} (1 count = {:.3} mm, ×{})",
-        model.keys,
-        model.precision.vendor_name(),
-        model.precision.mm_per_count(),
-        model.precision.step()
-    ));
-    lines.push(format!(
-        "lido em {} páginas de 64 bytes: {}",
-        reading.pages_read,
-        reading
-            .fields_read
-            .iter()
-            .map(|field| field_label(*field))
-            .collect::<Vec<_>>()
-            .join(", ")
-    ));
+    lines.push(
+        rust_i18n::t!(
+            "cli.magnetic.magnetic_block_keys_2_bytes_per",
+            a0 = model.keys,
+            a1 = model.precision.vendor_name(),
+            a2 = format!("{:.3}", model.precision.mm_per_count()),
+            a3 = model.precision.step()
+        )
+        .to_string(),
+    );
+    lines.push(
+        rust_i18n::t!(
+            "cli.magnetic.read_across_pages_of_64_bytes",
+            a0 = reading.pages_read,
+            a1 = reading
+                .fields_read
+                .iter()
+                .map(|field| field_label(*field))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+        .to_string(),
+    );
 
     let fields: Vec<MagneticField> = reading.fields_read.clone();
-    let header: Vec<String> = fields.iter().map(|f| format!("{:>10}", field_label(*f))).collect();
+    let header: Vec<String> = fields
+        .iter()
+        .map(|f| format!("{:>10}", field_label(*f)))
+        .collect();
     lines.push(format!("{:>5} {}", "tecla", header.join(" ")));
 
     // Every slot is printed, so a key the board left as a sentinel shows "—"
@@ -1080,31 +1146,42 @@ pub fn render_read(reading: &Reading, model: MagneticModel, key: Option<u16>) ->
         lines.push(format!("{:>5} {}", slot.index, cells.join(" ")));
     }
     if keys.is_empty() {
-        lines.push(format!(
-            "tecla {} não está neste bloco (0..{})",
-            key.unwrap_or(0),
-            model.keys
-        ));
+        lines.push(
+            rust_i18n::t!(
+                "cli.magnetic.key_is_not_in_this_block",
+                a0 = key.unwrap_or(0),
+                a1 = model.keys
+            )
+            .to_string(),
+        );
     }
-    lines.push(format!(
-        "resumo: {with_value} de {} teclas com valor; {without_value} sem valor; {unread} com \
-         sentinela de tecla não populada (—)",
-        model.keys
-    ));
+    lines.push(
+        rust_i18n::t!(
+            "cli.magnetic.summary_of_keys_with_value_without",
+            a0 = with_value,
+            a1 = model.keys,
+            a2 = without_value,
+            a3 = unread
+        )
+        .to_string(),
+    );
     lines
 }
 
 /// As linhas de `magnetic plan`.
 pub fn render_plan(plan: &MagneticPlan, base_note: &str) -> Vec<String> {
     let mut lines = Vec::new();
-    lines.push(format!(
-        "plano magnetic — tecla {} (modelo: {} teclas, precisão {} ×{})",
-        plan.key,
-        plan.model.keys,
-        plan.model.precision.vendor_name(),
-        plan.model.precision.step()
-    ));
-    lines.push(format!("base  : {base_note}"));
+    lines.push(
+        rust_i18n::t!(
+            "cli.magnetic.magnetic_plan_key_model_keys_precision",
+            a0 = plan.key,
+            a1 = plan.model.keys,
+            a2 = plan.model.precision.vendor_name(),
+            a3 = plan.model.precision.step()
+        )
+        .to_string(),
+    );
+    lines.push(rust_i18n::t!("cli.magnetic.base", a0 = base_note).to_string());
     lines.push(format!(
         "{:<12} {:>9} {:>9}      wire",
         "campo", "antes", "depois"
@@ -1112,7 +1189,7 @@ pub fn render_plan(plan: &MagneticPlan, base_note: &str) -> Vec<String> {
     for row in &plan.rows {
         let before = match (row.before, row.before_unread) {
             (Some(mm), _) => format!("{mm:.2} mm"),
-            (None, true) => "— não lida".to_string(),
+            (None, true) => rust_i18n::t!("cli.magnetic.unread").to_string(),
             (None, false) => "—".to_string(),
         };
         lines.push(format!(
@@ -1126,16 +1203,23 @@ pub fn render_plan(plan: &MagneticPlan, base_note: &str) -> Vec<String> {
             row.after_counts
         ));
     }
-    lines.push(format!(
-        "frames 0x65: {} página(s) a enviar de {} que o campo usa{}",
-        plan.total_pages(),
-        plan.model_pages,
-        plan.pages_per_sub()
-            .iter()
-            .map(|(sub, count)| format!(" (sub {sub}: {count})"))
-            .collect::<Vec<_>>()
-            .join("")
-    ));
+    lines.push(
+        rust_i18n::t!(
+            "cli.magnetic.0x65_frames_page_s_to_send",
+            a0 = plan.total_pages(),
+            a1 = plan.model_pages,
+            a2 = plan
+                .pages_per_sub()
+                .iter()
+                .map(
+                    |(sub, count)| rust_i18n::t!("cli.magnetic.sub", a0 = sub, a1 = count)
+                        .to_string()
+                )
+                .collect::<Vec<_>>()
+                .join("")
+        )
+        .to_string(),
+    );
     for frame in &plan.frames {
         lines.push(format!(
             "  {} | {}",
@@ -1166,24 +1250,29 @@ pub fn hex(bytes: &[u8]) -> String {
 /// Uma linha de veredito em PT-BR.
 pub fn render_verdict(plan: &MagneticPlan, verdict: &Verdict, pages_sent: usize) -> String {
     match verdict {
-        Verdict::Applied => format!(
-            "veredito: aplicado — tecla {} conferida na releitura ({} página(s) escrita(s))",
-            plan.key, pages_sent
-        ),
+        Verdict::Applied => rust_i18n::t!(
+            "cli.magnetic.verdict_applied_key_confirmed_on_re",
+            a0 = plan.key,
+            a1 = pages_sent
+        )
+        .to_string(),
         Verdict::Divergent {
             field,
             key,
             expected,
             read,
-        } => format!(
-            "veredito: divergente — tecla {} {} esperado {:.2} mm, lido {}; o teclado pode estar \
-             em outro estado",
-            key,
-            field_label(*field),
-            expected,
-            read.map(|mm| format!("{mm:.2} mm"))
-                .unwrap_or_else(|| "nada (a tecla voltou sem valor)".into())
-        ),
+        } => rust_i18n::t!(
+            "cli.magnetic.verdict_divergent_key_expected_mm_read",
+            a0 = key,
+            a1 = field_label(*field),
+            a2 = format!("{:.2}", expected),
+            a3 = read
+                .map(|mm| format!("{mm:.2} mm"))
+                .unwrap_or_else(
+                    || rust_i18n::t!("cli.magnetic.nothing_the_key_came_back_with").into()
+                )
+        )
+        .to_string(),
         Verdict::Collateral { changes } => {
             let mut keys: Vec<u16> = changes.iter().map(|change| change.key).collect();
             keys.sort_unstable();
@@ -1198,26 +1287,27 @@ pub fn render_verdict(plan: &MagneticPlan, verdict: &Verdict, pages_sent: usize)
                         .filter(|change| change.key == *key)
                         .map(|change| field_label(change.field))
                         .collect();
-                    format!("tecla {key} ({})", fields.join(", "))
+                    rust_i18n::t!("cli.magnetic.key", a0 = key, a1 = fields.join(", ")).to_string()
                 })
                 .collect();
             if keys.len() > MAX {
-                list.push(format!("+{} tecla(s)", keys.len() - MAX));
+                list.push(rust_i18n::t!("cli.magnetic.key_s", a0 = keys.len() - MAX).to_string());
             }
-            format!(
-                "veredito: FALHA — a releitura mostrou {} tecla(s) fora do plano alteradas: {}; \
-                 o plano era para mexer só na tecla {} ({} página(s) enviada(s))",
-                keys.len(),
-                list.join(", "),
-                plan.key,
-                pages_sent
+            rust_i18n::t!(
+                "cli.magnetic.verdict_failure_the_re_read_showed",
+                a0 = keys.len(),
+                a1 = list.join(", "),
+                a2 = plan.key,
+                a3 = pages_sent
             )
+            .to_string()
         }
-        Verdict::Timeout(reason) => format!(
-            "veredito: timeout — a releitura do bloco falhou ({reason}); {} página(s) foram \
-             enviadas e o estado não pôde ser conferido",
-            pages_sent
-        ),
+        Verdict::Timeout(reason) => rust_i18n::t!(
+            "cli.magnetic.verdict_timeout_the_block_re_read",
+            a0 = reason,
+            a1 = pages_sent
+        )
+        .to_string(),
     }
 }
 
@@ -1309,12 +1399,11 @@ impl SimMagnetic {
 impl MagneticIo for SimMagnetic {
     fn read_page(&mut self, sub: u8, page: u8) -> Result<Report, String> {
         if self.fail_reads {
-            return Err("timeout: a placa não respondeu ao 0xE5".to_string());
+            return Err(rust_i18n::t!("cli.magnetic.timeout_the_board_did_not_answer").to_string());
         }
-        let bytes = self
-            .fields
-            .get(&sub)
-            .ok_or_else(|| format!("sub {sub} não existe neste modelo"))?;
+        let bytes = self.fields.get(&sub).ok_or_else(|| {
+            rust_i18n::t!("cli.magnetic.sub_does_not_exist_in_this", a0 = sub).to_string()
+        })?;
         let start = page as usize * READ_PAGE_BYTES;
         let mut report = [0u8; REPORT_LEN];
         if start < bytes.len() {
@@ -1327,17 +1416,17 @@ impl MagneticIo for SimMagnetic {
 
     fn write_frame(&mut self, frame: &Report) -> Result<(), String> {
         if frame[0] != MAGNETIC_SET {
-            return Err(format!(
-                "opcode {:#04x} não é SET_MULTI_MAGNETISM",
-                frame[0]
-            ));
+            return Err(rust_i18n::t!(
+                "cli.magnetic.opcode_is_not_set_multi_magnetism",
+                a0 = format!("{:#04x}", frame[0])
+            )
+            .to_string());
         }
         let sub = frame[1];
         let page = frame[3] as usize;
-        let bytes = self
-            .fields
-            .get_mut(&sub)
-            .ok_or_else(|| format!("sub {sub} não existe neste modelo"))?;
+        let bytes = self.fields.get_mut(&sub).ok_or_else(|| {
+            rust_i18n::t!("cli.magnetic.sub_does_not_exist_in_this", a0 = sub).to_string()
+        })?;
         if self.apply_writes {
             let start = page * WRITE_PAGE_BYTES;
             if start < bytes.len() {

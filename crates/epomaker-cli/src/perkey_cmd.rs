@@ -46,51 +46,9 @@ pub const LAYER_MAGIC: &str = "EPOMAKER-PERKEY 1";
 /// Separador entre o cabeçalho de texto e os 378 bytes crus.
 const FILE_SEPARATOR: &[u8] = b"---\n";
 
-pub const HELP: &str = "\
-epomaker light perkey — camada de cor por tecla (0x8C lê, 0x0C grava, 126×3)
-
-USAGE:
-    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
-    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
-    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
-    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
-
---get lê exatamente as sete páginas de LOAD_CUSTOM_LAYER (0x8C) e imprime as 126
-triplas; o slot que existe na tabela medida da HE65 V2 sai com o nome da tecla.
---out grava um arquivo com os 378 bytes e a origem (vid:pid, família, data);
---json imprime a mesma informação em JSON.
-
---set monta o frame de SAVE_CUSTOM_LAYER (0x0C) e imprime opcode, páginas,
-checksum e o diff byte a byte contra a camada lida. Sem --yes nada é enviado.
-A escrita lê a camada inteira antes (snapshot), envia sete páginas e, com
---verify, relê as sete e compara byte a byte; divergência restaura o snapshot em
-memória, relê e diz o veredito final (ok / restaurado / falhou).
-
---restore FILE reescreve a camada com os bytes de um arquivo de --out, valida o
-tamanho (378) e a família, e sempre confere por releitura das sete páginas.
-
---one-key-probe faz o teste de bancada numa execução só: lê, altera apenas
-aquela tripla, escreve, relê, compara e restaura os bytes originais. Se qualquer
-etapa falhar, tenta a restauração e reporta — não existe segundo comando manual.
-Exige --yes.
-
-SLOT é o índice 0..125 da camada (também aceita 0x..), mas só passa se estiver
-na tabela medida; KEY é o nome da tecla (Q, ShiftLeft, Space, ArrowUp …),
-resolvido pelo led_map. RRGGBB são seis dígitos hex.
-
-Recusas tipadas: arquivo com tamanho errado (ou sem cabeçalho), slot/tecla fora
-da tabela, cor fora de faixa e leitura que falhou (a camada nunca é inventada).
-Nenhuma escrita sem --yes; --one-key-probe sem --yes é recusado antes de abrir a
-placa. Escrita marcada NÃO VERIFICADO EM HARDWARE: os frames vêm do codec.
-
-Leitura que não responde: o comando diz qual falha foi — eco (o frame 0x8C volta
-idêntico ao pedido, medido na HE65 V2 real em 2026-12-05) ou divergência de
-opcode (a resposta veio com outro opcode) — e nunca escreve. Com --get --json a
-falha sai como {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\":
-false}; o próximo passo é repetir a leitura numa sessão nova, sem replug
-automático. Nesta firmware o canal de cor por tecla não respondeu, então não há
-plano nem escrita a oferecer.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.perkey")
+}
 
 /// O mínimo que o comando precisa do fio; `RoyuanRegion` implementa sobre HID e
 /// os testes usam um firmware falso que registra as escritas.
@@ -128,11 +86,11 @@ pub enum ReadFailureKind {
 
 impl ReadFailureKind {
     /// O rótulo humano, na mensagem e no JSON.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> std::borrow::Cow<'static, str> {
         match self {
-            ReadFailureKind::Echo => "eco",
-            ReadFailureKind::OpcodeMismatch => "divergência de opcode",
-            ReadFailureKind::Transport => "transporte",
+            ReadFailureKind::Echo => rust_i18n::t!("cli.perkey.echo_label"),
+            ReadFailureKind::OpcodeMismatch => rust_i18n::t!("cli.perkey.opcode_divergence"),
+            ReadFailureKind::Transport => rust_i18n::t!("cli.perkey.transport_label"),
         }
     }
 
@@ -146,20 +104,16 @@ impl ReadFailureKind {
     }
 
     /// O próximo passo seguro: nada de replug automático, nada de escrita.
-    pub fn next_step(self) -> &'static str {
+    pub fn next_step(self) -> std::borrow::Cow<'static, str> {
         match self {
             ReadFailureKind::Echo => {
-                "o canal de cor por tecla não respondeu nesta sessão; nada foi enviado e este \
-                 comando não repluga nem reenvia — repita a leitura numa sessão nova se quiser \
-                 confirmar"
+                rust_i18n::t!("cli.perkey.the_per_key_colour_channel_did")
             }
             ReadFailureKind::OpcodeMismatch => {
-                "a placa respondeu outro opcode; nada foi enviado e nenhum plano existe. Confira a \
-                 família e a variante de protocolo (v1/v2) numa sessão nova — sem replug automático"
+                rust_i18n::t!("cli.perkey.the_board_answered_another_opcode_nothing")
             }
             ReadFailureKind::Transport => {
-                "a leitura não chegou; nada foi enviado. Verifique se outra aplicação segura o HID \
-                 e tente numa sessão nova — sem replug automático"
+                rust_i18n::t!("cli.perkey.the_read_did_not_arrive_nothing")
             }
         }
     }
@@ -187,37 +141,78 @@ pub fn classify_read_failure(reason: &str) -> ReadFailureKind {
 }
 
 /// Um erro que diz o que aconteceu, sem tocar na placa por engano.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum PerKeyError {
-    #[error("{0}")]
     Usage(String),
-    #[error("{message}")]
     ReadFailed {
         kind: ReadFailureKind,
         message: String,
     },
-    #[error("{0}")]
     WriteFailed(String),
-    #[error("arquivo {path}: {reason}")]
-    Io { path: String, reason: String },
-    #[error("arquivo {path}: {reason}")]
-    BadFile { path: String, reason: String },
-    #[error(
-        "arquivo {path}: {found} bytes de camada, esperado {expected} — o arquivo não é um \
-         --out desta camada ou está truncado"
-    )]
+    Io {
+        path: String,
+        reason: String,
+    },
+    BadFile {
+        path: String,
+        reason: String,
+    },
     WrongSize {
         path: String,
         found: usize,
         expected: usize,
     },
-    #[error("{0}")]
     UnknownSlot(String),
-    #[error("{0}")]
     Colour(String),
-    #[error("o arquivo é da família {file} e a placa fala {board}; nada foi escrito")]
-    FamilyMismatch { file: String, board: String },
+    FamilyMismatch {
+        file: String,
+        board: String,
+    },
 }
+
+impl std::fmt::Display for PerKeyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PerKeyError::Usage(text) => write!(f, "{text}"),
+            PerKeyError::ReadFailed { message, .. } => write!(f, "{message}"),
+            PerKeyError::WriteFailed(text) => write!(f, "{text}"),
+            PerKeyError::Io { path, reason } | PerKeyError::BadFile { path, reason } => {
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.perkey.file", a0 = path, a1 = reason)
+                )
+            }
+            PerKeyError::WrongSize {
+                path,
+                found,
+                expected,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.perkey.file_layer_bytes_expected_the_file",
+                    a0 = path,
+                    a1 = found,
+                    a2 = expected
+                )
+            ),
+            PerKeyError::UnknownSlot(text) => write!(f, "{text}"),
+            PerKeyError::Colour(text) => write!(f, "{text}"),
+            PerKeyError::FamilyMismatch { file, board } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.perkey.the_file_is_from_family_and",
+                    a0 = file,
+                    a1 = board
+                )
+            ),
+        }
+    }
+}
+
+impl std::error::Error for PerKeyError {}
 
 /// Uma tecla pintada: slot da camada, rótulo medido e cor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -307,7 +302,7 @@ pub fn resolve_slot(text: &str) -> Result<&'static royuan_codec::led_map::LedSlo
     let text = text.trim();
     if text.is_empty() {
         return Err(PerKeyError::UnknownSlot(
-            "slot vazio: use um número ou o nome de uma tecla".to_string(),
+            rust_i18n::t!("cli.perkey.empty_slot_use_a_number_or").to_string(),
         ));
     }
     let numeric = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
@@ -319,26 +314,33 @@ pub fn resolve_slot(text: &str) -> Result<&'static royuan_codec::led_map::LedSlo
     };
     if let Some(number) = numeric {
         if number >= LAYER_KEYS as u16 {
-            return Err(PerKeyError::UnknownSlot(format!(
-                "slot {number}: a camada tem {LAYER_KEYS} triplas (0..{})",
-                LAYER_KEYS - 1
-            )));
+            return Err(PerKeyError::UnknownSlot(
+                rust_i18n::t!(
+                    "cli.perkey.slot_the_layer_has_triples_0",
+                    a0 = number,
+                    a1 = LAYER_KEYS,
+                    a2 = LAYER_KEYS - 1
+                )
+                .to_string(),
+            ));
         }
         return HE65_V2_SLOTS
             .iter()
             .find(|slot| slot.slot as u16 == number)
             .ok_or_else(|| {
-                PerKeyError::UnknownSlot(format!(
-                    "slot {number} não existe na tabela medida da HE65 V2; os slots sem \
-                     tecla (buracos da matriz) não são endereçáveis por nome"
-                ))
+                PerKeyError::UnknownSlot(
+                    rust_i18n::t!("cli.perkey.slot_does_not_exist_in_the", a0 = number).to_string(),
+                )
             });
     }
     slot_for_label(text).ok_or_else(|| {
-        PerKeyError::UnknownSlot(format!(
-            "tecla {text:?} não está na tabela medida da HE65 V2; nomes aceitos são os \
-             rótulos do led_map (A, Q, ShiftLeft, Space, ArrowUp …)"
-        ))
+        PerKeyError::UnknownSlot(
+            rust_i18n::t!(
+                "cli.perkey.key_is_not_in_the_he65",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
     })
 }
 
@@ -350,11 +352,14 @@ pub fn parse_colour(text: &str) -> Result<Rgb, PerKeyError> {
         .trim_start_matches("0x")
         .trim_start_matches("0X");
     if clean.len() != 6 || !clean.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(PerKeyError::Colour(format!(
-            "cor {text:?} fora de faixa: esperado RRGGBB com seis dígitos hex \
-             (ex.: ff0000), veio {:?}",
-            text.trim()
-        )));
+        return Err(PerKeyError::Colour(
+            rust_i18n::t!(
+                "cli.perkey.colour_out_of_range_expected_rrggbb",
+                a0 = format!("{:?}", text),
+                a1 = format!("{:?}", text.trim())
+            )
+            .to_string(),
+        ));
     }
     let byte = |at: usize| {
         u8::from_str_radix(&clean[at..at + 2], 16).expect("seis dígitos hex já validados")
@@ -365,9 +370,13 @@ pub fn parse_colour(text: &str) -> Result<Rgb, PerKeyError> {
 /// `SLOT|KEY=RRGGBB`.
 pub fn parse_key_colour(text: &str) -> Result<KeyColour, PerKeyError> {
     let (slot, colour) = text.split_once('=').ok_or_else(|| {
-        PerKeyError::Usage(format!(
-            "esperado SLOT|KEY=RRGGBB (ex.: 6=ff0000 ou Q=ff0000), veio {text:?}"
-        ))
+        PerKeyError::Usage(
+            rust_i18n::t!(
+                "cli.perkey.expected_slot_key_rrggbb_e_g",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
     })?;
     let slot = resolve_slot(slot)?;
     Ok(KeyColour {
@@ -382,8 +391,8 @@ pub fn parse(args: &[String]) -> Result<Args, PerKeyError> {
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
         return Err(PerKeyError::Usage(
-            "usage: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> \
-             [--out FILE] [--json] [--verify] [--yes] [--family F]"
+            rust_i18n::t!("cli.perkey.usage_epomaker_light_perkey_vid_pid")
+                .into_owned()
                 .to_string(),
         ));
     };
@@ -401,8 +410,8 @@ pub fn parse(args: &[String]) -> Result<Args, PerKeyError> {
         .count();
     if count > 1 {
         return Err(PerKeyError::Usage(
-            "--get, --set, --restore e --one-key-probe são excludentes: escolha um por \
-             chamada"
+            rust_i18n::t!("cli.perkey.get_set_restore_and_one_key")
+                .into_owned()
                 .to_string(),
         ));
     }
@@ -413,8 +422,8 @@ pub fn parse(args: &[String]) -> Result<Args, PerKeyError> {
     } else if let Some(text) = probe {
         if !yes {
             return Err(PerKeyError::Usage(
-                "--one-key-probe escreve na camada (lê, altera uma tripla, grava, relê e \
-                 restaura): exige --yes"
+                rust_i18n::t!("cli.perkey.one_key_probe_writes_to_the")
+                    .into_owned()
                     .to_string(),
             ));
         }
@@ -424,18 +433,20 @@ pub fn parse(args: &[String]) -> Result<Args, PerKeyError> {
     };
     if out.is_some() && !matches!(op, Op::Get) {
         return Err(PerKeyError::Usage(
-            "--out só vale com --get: é o arquivo que guarda a camada lida".to_string(),
+            rust_i18n::t!("cli.perkey.out_only_works_with_get_it").to_string(),
         ));
     }
     if json && !matches!(op, Op::Get) {
-        return Err(PerKeyError::Usage("--json só vale com --get".to_string()));
+        return Err(PerKeyError::Usage(
+            rust_i18n::t!("cli.perkey.json_only_works_with_get").to_string(),
+        ));
     }
     if verify {
         match op {
             Op::Set(_) | Op::Restore(_) => {}
             _ => {
                 return Err(PerKeyError::Usage(
-                    "--verify confere uma escrita: use junto de --set ou --restore".to_string(),
+                    rust_i18n::t!("cli.perkey.verify_checks_a_write_use_it").to_string(),
                 ))
             }
         }
@@ -491,16 +502,24 @@ pub fn parse_layer_file(path: &Path) -> Result<LayerFile, PerKeyError> {
         .position(|window| window == FILE_SEPARATOR)
         .ok_or_else(|| PerKeyError::BadFile {
             path: display.clone(),
-            reason: format!("sem cabeçalho {LAYER_MAGIC:?} (separador --- ausente)"),
+            reason: rust_i18n::t!(
+                "cli.perkey.no_header_separator_absent",
+                a0 = format!("{:?}", LAYER_MAGIC)
+            )
+            .to_string(),
         })?;
     let header = std::str::from_utf8(&data[..split]).map_err(|_| PerKeyError::BadFile {
         path: display.clone(),
-        reason: "cabeçalho não é texto UTF-8".to_string(),
+        reason: rust_i18n::t!("cli.perkey.header_is_not_utf_8_text").to_string(),
     })?;
     if !header.starts_with(&format!("{LAYER_MAGIC}\n")) {
         return Err(PerKeyError::BadFile {
             path: display.clone(),
-            reason: format!("primeira linha não é {LAYER_MAGIC:?}"),
+            reason: rust_i18n::t!(
+                "cli.perkey.first_line_is_not",
+                a0 = format!("{:?}", LAYER_MAGIC)
+            )
+            .to_string(),
         });
     }
     let payload = &data[split + FILE_SEPARATOR.len()..];
@@ -533,10 +552,12 @@ pub fn parse_layer_file(path: &Path) -> Result<LayerFile, PerKeyError> {
                 if declared != Some(LAYER_BYTES) {
                     return Err(PerKeyError::BadFile {
                         path: path.display().to_string(),
-                        reason: format!(
-                            "cabeçalho declara bytes={}, esperado {LAYER_BYTES}",
-                            value.trim()
-                        ),
+                        reason: rust_i18n::t!(
+                            "cli.perkey.header_declares_bytes_expected",
+                            a0 = value.trim(),
+                            a1 = LAYER_BYTES
+                        )
+                        .to_string(),
                     });
                 }
             }
@@ -611,7 +632,7 @@ fn hex8(frame: &[u8]) -> String {
 /// As 126 triplas em texto, com o nome da tecla quando o slot existe.
 pub fn render_layer(bytes: &[u8]) -> String {
     let mut out = String::new();
-    out.push_str("slot  tecla         r  g  b   hex\n");
+    out.push_str(&rust_i18n::t!("cli.perkey.slot_key_r_g_b_hex"));
     for slot in 0..LAYER_KEYS {
         let at = slot * KEY_BYTES;
         let triple = &bytes[at..at + KEY_BYTES];
@@ -690,10 +711,14 @@ fn print_plan(family: Family, before: &[u8], target: &[u8], title: &str) {
     let frames = encode_layer_write(family, header, 0, target).expect("378 bytes validados");
     println!("{title}");
     println!(
-        "  opcode    : SAVE_CUSTOM_LAYER 0x{:02x} (camada 0), {} páginas de {PAGE_BYTES} \
-         (a última com {LAYER_LAST})",
-        family.custom_layer_set(),
-        LAYER_PAGES
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.opcode_save_custom_layer_0x_layer",
+            a0 = format!("{:02x}", family.custom_layer_set()),
+            a1 = LAYER_PAGES,
+            a2 = PAGE_BYTES,
+            a3 = LAYER_LAST
+        )
     );
     for frame in &frames {
         let page = page_of(frame, header);
@@ -703,14 +728,19 @@ fn print_plan(family: Family, before: &[u8], target: &[u8], title: &str) {
             PAGE_BYTES
         };
         println!(
-            "  página {page}  : {}  (payload {len} bytes, checksum 0x{:02x}{})",
-            hex8(frame),
-            frame[7],
-            if checksum_ok(frame) {
-                ", válido"
-            } else {
-                ", INVÁLIDO"
-            }
+            "{}",
+            rust_i18n::t!(
+                "cli.perkey.page_payload_bytes_checksum_0x",
+                a0 = page,
+                a1 = hex8(frame),
+                a2 = len,
+                a3 = format!("{:02x}", frame[7]),
+                a4 = if checksum_ok(frame) {
+                    rust_i18n::t!("cli.perkey.valid")
+                } else {
+                    rust_i18n::t!("cli.perkey.invalid")
+                }
+            )
         );
     }
     let mut changed = 0usize;
@@ -725,19 +755,27 @@ fn print_plan(family: Family, before: &[u8], target: &[u8], title: &str) {
         changed += 1;
         if shown < 32 {
             println!(
-                "  diff slot {slot:>3} ({:<11}) bytes {at}..{}: {} -> {}",
-                label_or_dash(slot as u8),
-                at + KEY_BYTES,
-                hex_triple(old),
-                hex_triple(new)
+                "{}",
+                rust_i18n::t!(
+                    "cli.perkey.diff_slot_bytes",
+                    a0 = format!("{:>3}", slot),
+                    a1 = format!("{:<11}", label_or_dash(slot as u8)),
+                    a2 = at,
+                    a3 = at + KEY_BYTES,
+                    a4 = hex_triple(old),
+                    a5 = hex_triple(new)
+                )
             );
             shown += 1;
         }
     }
     if changed == 0 {
-        println!("  diff      : nenhum byte muda");
+        println!("{}", rust_i18n::t!("cli.perkey.diff_no_byte_changes"));
     } else if changed > shown {
-        println!("  diff      : … mais {} teclas alteradas", changed - shown);
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.diff_another_changed_keys", a0 = changed - shown)
+        );
     }
 }
 
@@ -757,24 +795,26 @@ fn read_layer(backend: &mut dyn LayerBackend, stats: &mut Stats) -> Result<Vec<u
         }
         Ok(bytes) => Err(PerKeyError::ReadFailed {
             kind: ReadFailureKind::Transport,
-            message: format!(
-                "leitura da camada por tecla falhou ({}): a placa devolveu {} bytes, esperado \
-                 {LAYER_BYTES}; nada foi inventado. {}",
-                ReadFailureKind::Transport.label(),
-                bytes.len(),
-                ReadFailureKind::Transport.next_step()
-            ),
+            message: rust_i18n::t!(
+                "cli.perkey.per_key_layer_read_failed_the",
+                a0 = ReadFailureKind::Transport.label(),
+                a1 = bytes.len(),
+                a2 = LAYER_BYTES,
+                a3 = ReadFailureKind::Transport.next_step()
+            )
+            .to_string(),
         }),
         Err(reason) => {
             let kind = classify_read_failure(&reason);
             Err(PerKeyError::ReadFailed {
                 kind,
-                message: format!(
-                    "leitura da camada por tecla falhou ({}): {reason}. A camada não foi \
-                     inventada; {}",
-                    kind.label(),
-                    kind.next_step()
-                ),
+                message: rust_i18n::t!(
+                    "cli.perkey.per_key_layer_read_failed_the_2",
+                    a0 = kind.label(),
+                    a1 = reason,
+                    a2 = kind.next_step()
+                )
+                .to_string(),
             })
         }
     }
@@ -786,7 +826,9 @@ fn write_layer(
     stats: &mut Stats,
 ) -> Result<(), PerKeyError> {
     backend.write_layer(bytes).map_err(|reason| {
-        PerKeyError::WriteFailed(format!("escrita da camada por tecla falhou: {reason}"))
+        PerKeyError::WriteFailed(
+            rust_i18n::t!("cli.perkey.per_key_layer_write_failed", a0 = reason).to_string(),
+        )
     })?;
     stats.writes += 1;
     Ok(())
@@ -794,25 +836,46 @@ fn write_layer(
 
 /// Devolve o snapshot e confirma por releitura; imprime o que aconteceu.
 fn try_restore(backend: &mut dyn LayerBackend, snapshot: &[u8], stats: &mut Stats) -> bool {
-    println!("  restaurando: reescrevendo o snapshot de {LAYER_BYTES} bytes");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.restoring_rewriting_the_byte_snapshot",
+            a0 = LAYER_BYTES
+        )
+    );
     if let Err(reason) = backend.write_layer(snapshot) {
-        println!("  restauração: FALHOU ao escrever — {reason}");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.restore_failed_to_write", a0 = reason)
+        );
         return false;
     }
     stats.writes += 1;
     match backend.read_layer() {
         Ok(bytes) if bytes == snapshot => {
             stats.reads += 1;
-            println!("  restauração: ok — o snapshot voltou e foi relido byte a byte");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.perkey.restore_ok_the_snapshot_came_back")
+            );
             true
         }
         Ok(_) => {
             stats.reads += 1;
-            println!("  restauração: FALHOU — a releitura não é o snapshot");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.perkey.restore_failed_the_re_read_is")
+            );
             false
         }
         Err(reason) => {
-            println!("  restauração: indeterminada — a releitura falhou: {reason}");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.perkey.restore_undetermined_the_re_read_failed",
+                    a0 = reason
+                )
+            );
             false
         }
     }
@@ -824,39 +887,74 @@ fn verify_written(
     snapshot: &[u8],
     stats: &mut Stats,
 ) -> Verdict {
-    println!("  conferência: relendo as {LAYER_PAGES} páginas ({LAYER_BYTES} bytes)");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.check_re_reading_the_pages_bytes",
+            a0 = LAYER_PAGES,
+            a1 = LAYER_BYTES
+        )
+    );
     match backend.read_layer() {
         Ok(bytes) => {
             stats.reads += 1;
             if bytes == target {
-                println!("  leitura de volta: idêntica ao alvo, byte a byte");
-                println!("veredito: ok — a camada gravada é a pedida");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.read_back_identical_to_the_target")
+                );
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.verdict_ok_the_written_layer_is")
+                );
                 return Verdict::Ok;
             }
             if let Some((at, wanted, found)) = first_diff(target, &bytes) {
                 println!(
-                    "  leitura de volta diverge no byte {at}: pedido {wanted:02x}, lido {found:02x}"
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.perkey.read_back_diverges_at_byte_wanted",
+                        a0 = at,
+                        a1 = format!("{:02x}", wanted),
+                        a2 = format!("{:02x}", found)
+                    )
                 );
             } else {
-                println!("  leitura de volta tem tamanho diferente do alvo");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.read_back_has_a_different_size")
+                );
             }
             if try_restore(backend, snapshot, stats) {
-                println!("veredito: restaurado — os bytes originais voltaram e foram relidos");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.verdict_restored_the_original_bytes_came")
+                );
                 Verdict::Restored
             } else {
                 println!(
-                    "veredito: falhou — a camada não confere e a restauração não foi confirmada"
+                    "{}",
+                    rust_i18n::t!("cli.perkey.verdict_failed_the_layer_does_not")
                 );
                 Verdict::Failed
             }
         }
         Err(reason) => {
-            println!("  leitura de volta falhou: {reason}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.perkey.read_back_failed", a0 = reason)
+            );
             if try_restore(backend, snapshot, stats) {
-                println!("veredito: restaurado — os bytes originais voltaram e foram relidos");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.verdict_restored_the_original_bytes_came")
+                );
                 Verdict::Restored
             } else {
-                println!("veredito: falhou — sem leitura de volta e sem restauração confirmada");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.perkey.verdict_failed_no_read_back_and")
+                );
                 Verdict::Failed
             }
         }
@@ -878,11 +976,16 @@ fn run_get(
         );
     } else {
         println!(
-            "camada por tecla — {:04x}:{:04x}, {}, {LAYER_KEYS} teclas × {KEY_BYTES} bytes \
-             ({LAYER_BYTES})",
-            args.vid,
-            args.pid,
-            family.name()
+            "{}",
+            rust_i18n::t!(
+                "cli.perkey.per_key_layer_keys_bytes",
+                a0 = format!("{:04x}", args.vid),
+                a1 = format!("{:04x}", args.pid),
+                a2 = family.name(),
+                a3 = LAYER_KEYS,
+                a4 = KEY_BYTES,
+                a5 = LAYER_BYTES
+            )
         );
         print!("{}", render_layer(&bytes));
     }
@@ -893,13 +996,16 @@ fn run_get(
             path: path.display().to_string(),
             reason: error.to_string(),
         })?;
-        let note = format!(
-            "arquivo: {} ({LAYER_BYTES} bytes, {:04x}:{:04x}, {}, {date})",
-            path.display(),
-            args.vid,
-            args.pid,
-            family.name()
-        );
+        let note = rust_i18n::t!(
+            "cli.perkey.file_bytes",
+            a0 = path.display(),
+            a1 = LAYER_BYTES,
+            a2 = format!("{:04x}", args.vid),
+            a3 = format!("{:04x}", args.pid),
+            a4 = family.name(),
+            a5 = date
+        )
+        .to_string();
         if args.json {
             eprintln!("{note}");
         } else {
@@ -924,20 +1030,26 @@ fn run_set(
     let before = read_layer(backend, stats)?;
     let target = painted(&before, key);
     println!(
-        "tecla: slot {} ({}) {} -> {}",
-        key.slot,
-        key.label,
-        hex_triple(&before[triple_range(key)]),
-        hex_triple(&[key.rgb.r, key.rgb.g, key.rgb.b])
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.key_slot",
+            a0 = key.slot,
+            a1 = key.label,
+            a2 = hex_triple(&before[triple_range(key)]),
+            a3 = hex_triple(&[key.rgb.r, key.rgb.g, key.rgb.b])
+        )
     );
     print_plan(
         family,
         &before,
         &target,
-        "plano: SAVE_CUSTOM_LAYER, uma tripla alterada",
+        &rust_i18n::t!("cli.perkey.plan_save_custom_layer_one_triple"),
     );
     if !args.yes {
-        println!("dry-run: nada foi enviado; use --yes para escrever");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+        );
         return Ok(Outcome {
             reads: stats.reads,
             planned: true,
@@ -945,11 +1057,17 @@ fn run_set(
         });
     }
     write_layer(backend, &target, stats)?;
-    println!("escrita: {} frames enviados", LAYER_PAGES);
+    println!(
+        "{}",
+        rust_i18n::t!("cli.perkey.write_frames_sent", a0 = LAYER_PAGES)
+    );
     let verdict = if args.verify {
         Some(verify_written(backend, &target, &before, stats))
     } else {
-        println!("sem --verify: a camada não foi relida (a escrita está sem prova nesta execução)");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.no_verify_the_layer_was_not")
+        );
         None
     };
     Ok(Outcome {
@@ -979,23 +1097,37 @@ fn run_restore(
     }
     let before = read_layer(backend, stats)?;
     println!(
-        "arquivo: {} ({LAYER_BYTES} bytes, {}, {}, {})",
-        path.display(),
-        file.vid
-            .zip(file.pid)
-            .map(|(vid, pid)| format!("{vid:04x}:{pid:04x}"))
-            .unwrap_or_else(|| "origem desconhecida".to_string()),
-        file.family.as_deref().unwrap_or("família desconhecida"),
-        file.date.as_deref().unwrap_or("data desconhecida")
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.file_bytes_2",
+            a0 = path.display(),
+            a1 = LAYER_BYTES,
+            a2 = file
+                .vid
+                .zip(file.pid)
+                .map(|(vid, pid)| format!("{vid:04x}:{pid:04x}"))
+                .unwrap_or_else(|| rust_i18n::t!("cli.perkey.unknown_origin").to_string()),
+            a3 = file
+                .family
+                .as_deref()
+                .unwrap_or(&rust_i18n::t!("cli.perkey.unknown_family")),
+            a4 = file
+                .date
+                .as_deref()
+                .unwrap_or(&rust_i18n::t!("cli.perkey.unknown_date"))
+        )
     );
     print_plan(
         family,
         &before,
         &file.bytes,
-        "plano: reescrever a camada com o arquivo",
+        &rust_i18n::t!("cli.perkey.plan_rewrite_the_layer_from_the"),
     );
     if !args.yes {
-        println!("dry-run: nada foi enviado; use --yes para escrever");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+        );
         return Ok(Outcome {
             reads: stats.reads,
             planned: true,
@@ -1003,7 +1135,10 @@ fn run_restore(
         });
     }
     write_layer(backend, &file.bytes, stats)?;
-    println!("escrita: {} frames enviados", LAYER_PAGES);
+    println!(
+        "{}",
+        rust_i18n::t!("cli.perkey.write_frames_sent", a0 = LAYER_PAGES)
+    );
     // O restore sempre confere: o arquivo é a fonte e a releitura é a prova.
     let verdict = Some(verify_written(backend, &file.bytes, &before, stats));
     Ok(Outcome {
@@ -1025,43 +1160,63 @@ fn run_probe(
     let before = read_layer(backend, stats)?;
     let target = painted(&before, key);
     println!(
-        "probe de bancada: slot {} ({}) {} -> {}",
-        key.slot,
-        key.label,
-        hex_triple(&before[triple_range(key)]),
-        hex_triple(&[key.rgb.r, key.rgb.g, key.rgb.b])
+        "{}",
+        rust_i18n::t!(
+            "cli.perkey.bench_probe_slot",
+            a0 = key.slot,
+            a1 = key.label,
+            a2 = hex_triple(&before[triple_range(key)]),
+            a3 = hex_triple(&[key.rgb.r, key.rgb.g, key.rgb.b])
+        )
     );
     print_plan(
         family,
         &before,
         &target,
-        "plano: uma escrita e a restauração na mesma execução",
+        &rust_i18n::t!("cli.perkey.plan_one_write_and_the_restore"),
     );
 
     let mut failure: Option<String> = None;
     if let Err(reason) = write_layer(backend, &target, stats) {
-        failure = Some(format!("escrita: {reason}"));
+        failure = Some(rust_i18n::t!("cli.perkey.write", a0 = reason).to_string());
     } else {
-        println!("escrita: {} frames enviados", LAYER_PAGES);
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.write_frames_sent", a0 = LAYER_PAGES)
+        );
         match backend.read_layer() {
             Ok(bytes) => {
                 stats.reads += 1;
                 if bytes == target {
-                    println!("  leitura de volta: a tripla nova está na camada, byte a byte");
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.perkey.read_back_the_new_triple_is")
+                    );
                 } else if let Some((at, wanted, found)) = first_diff(&target, &bytes) {
-                    failure = Some(format!(
-                        "leitura de volta divergiu no byte {at}: pedido {wanted:02x}, lido {found:02x}"
-                    ));
+                    failure = Some(
+                        rust_i18n::t!(
+                            "cli.perkey.read_back_diverged_at_byte_wanted",
+                            a0 = at,
+                            a1 = format!("{:02x}", wanted),
+                            a2 = format!("{:02x}", found)
+                        )
+                        .to_string(),
+                    );
                 } else {
-                    failure = Some("leitura de volta com tamanho diferente do alvo".to_string());
+                    failure = Some(
+                        rust_i18n::t!("cli.perkey.read_back_with_a_different_size").to_string(),
+                    );
                 }
             }
-            Err(reason) => failure = Some(format!("leitura de volta falhou: {reason}")),
+            Err(reason) => {
+                failure =
+                    Some(rust_i18n::t!("cli.perkey.read_back_failed_2", a0 = reason).to_string())
+            }
         }
     }
 
     if let Some(reason) = &failure {
-        println!("probe: FALHOU — {reason}");
+        println!("{}", rust_i18n::t!("cli.perkey.probe_failed", a0 = reason));
     }
     // A restauração acontece sempre, inclusive quando a escrita ou a releitura
     // falharam no meio: é o ponto do probe não deixar a placa alterada.
@@ -1069,13 +1224,22 @@ fn run_probe(
     let ok = failure.is_none() && restored;
     if ok {
         println!(
-            "veredito: ok — a tecla mudou, foi relida e a camada voltou aos {LAYER_BYTES} \
-             bytes originais"
+            "{}",
+            rust_i18n::t!(
+                "cli.perkey.verdict_ok_the_key_changed_was",
+                a0 = LAYER_BYTES
+            )
         );
     } else if restored {
-        println!("veredito: falhou no probe, mas a camada foi restaurada e conferida");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.verdict_probe_failed_but_the_layer")
+        );
     } else {
-        println!("veredito: falhou — o probe não conferiu e a restauração não foi confirmada");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.perkey.verdict_failed_the_probe_did_not")
+        );
     }
     Ok(Outcome {
         reads: stats.reads,
@@ -1107,7 +1271,11 @@ pub fn execute(
 /// para não inventar um formato que o comando não prometeu. `kind` separa eco
 /// de divergência de opcode e `sent` é sempre `false` — nada é escrito sem
 /// leitura.
-pub fn read_error_json(args: &Args, family: Family, error: &PerKeyError) -> Option<serde_json::Value> {
+pub fn read_error_json(
+    args: &Args,
+    family: Family,
+    error: &PerKeyError,
+) -> Option<serde_json::Value> {
     let PerKeyError::ReadFailed { kind, message } = error else {
         return None;
     };
@@ -1130,10 +1298,15 @@ pub fn read_error_json(args: &Args, family: Family, error: &PerKeyError) -> Opti
 /// Abre a placa ROYUAN e executa o comando.
 pub fn run_device(args: &Args, family: Family) -> Result<Outcome, PerKeyError> {
     let mut region = RoyuanRegion::open(args.vid, args.pid, family).map_err(|reason| {
-        PerKeyError::Usage(format!(
-            "não abriu {:04x}:{:04x}: {reason}",
-            args.vid, args.pid
-        ))
+        PerKeyError::Usage(
+            rust_i18n::t!(
+                "cli.perkey.did_not_open",
+                a0 = format!("{:04x}", args.vid),
+                a1 = format!("{:04x}", args.pid),
+                a2 = reason
+            )
+            .to_string(),
+        )
     })?;
     match execute(&mut region, args, family) {
         Ok(outcome) => Ok(outcome),
@@ -1144,7 +1317,8 @@ pub fn run_device(args: &Args, family: Family) -> Result<Outcome, PerKeyError> {
                 if let Some(value) = read_error_json(args, family, &error) {
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&value).expect("JSON de uma estrutura simples")
+                        serde_json::to_string_pretty(&value)
+                            .expect("JSON de uma estrutura simples")
                     );
                 }
             }
@@ -1402,7 +1576,8 @@ mod tests {
 
     #[test]
     fn recusas_tipadas_nao_abrem_nem_inventam() {
-        // Slot que não é tecla medida.
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+                                                     // Slot que não é tecla medida.
         match parse(&split("3151 5030 --set 4=ff0000")) {
             Err(PerKeyError::UnknownSlot(text)) => assert!(text.contains("slot 4"), "{text}"),
             other => panic!("esperava UnknownSlot, veio {other:?}"),
@@ -1433,7 +1608,8 @@ mod tests {
         }
         // Leitura que falha não vira camada de zeros.
         let mut board = FakeLayer::new();
-        board.read_error = Some("0x8c voltou ECO: frame idêntico ao pedido byte a byte".to_string());
+        board.read_error =
+            Some("0x8c voltou ECO: frame idêntico ao pedido byte a byte".to_string());
         let parsed = args("3151 5030 --set 6=ff0000 --yes");
         match execute(&mut board, &parsed, Family::Gen2) {
             Err(PerKeyError::ReadFailed { kind, message }) => {
@@ -1518,6 +1694,7 @@ mod tests {
     /// motivo e que nada saiu — com o próximo passo seguro, sem replug.
     #[test]
     fn get_com_eco_falha_sem_escrever_e_o_json_diz_o_motivo() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeLayer::new();
         board.read_error = Some(ECHO_WIRE.to_string());
         let parsed = args("3151 5030 --get --json");
@@ -1547,6 +1724,7 @@ mod tests {
     /// Divergência de opcode não é eco: a mensagem e o JSON dizem outra coisa.
     #[test]
     fn get_com_opcode_divergente_fala_divergencia_e_nao_eco() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeLayer::new();
         board.read_error = Some(OPCODE_WIRE.to_string());
         let parsed = args("3151 5030 --get --json");
@@ -1570,8 +1748,8 @@ mod tests {
         let mut board = FakeLayer::new();
         board.read_error = Some(ECHO_WIRE.to_string());
         let parsed = args("3151 5030 --set Q=ff0000 --yes --verify");
-        let error = execute(&mut board, &parsed, Family::Gen2)
-            .expect_err("sem leitura não há escrita");
+        let error =
+            execute(&mut board, &parsed, Family::Gen2).expect_err("sem leitura não há escrita");
         assert!(matches!(
             error,
             PerKeyError::ReadFailed {

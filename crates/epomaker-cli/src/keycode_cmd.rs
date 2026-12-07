@@ -26,58 +26,19 @@ use std::str::FromStr;
 use royuan_codec::keycodes::{self, AdvancedKey, Category, FunctionOnly, Keycode, Target};
 use royuan_codec::{Family, Os};
 
-use crate::profile_cmd::{hex, has, option_value};
+use crate::profile_cmd::{has, hex, option_value};
 
-pub const HELP: &str = "\
-epomaker keycode — keycodes de firmware + teclas avançadas do vendor (dry-run, sem HID)
-
-USAGE:
-    epomaker keycode list [--category C] [--advanced] [--json]
-    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
-                               [--slot N] [--os win|mac|android|ios] [--json]
-    epomaker keycode advanced [--json]
-
-Categorias: hid, system, consumer, mouse, firmware.
-
-    list       imprime cada keycode com categoria, tag, bytes e valor numérico.
-               --category filtra uma categoria; --advanced lista as variantes
-               de tecla avançada em vez da tabela; --functions lista os nomes da
-               tabela de função do vendor (tipo 22) que NÃO são keycode.
-    show       resolve NAME (nome canônico ou alias, sem diferenciar caixa/espaço)
-               ou uma SPEC de tecla avançada, e imprime os 4 bytes do slot e o
-               frame de escrita de um slot. O frame é só impresso: este comando
-               nunca abre o dispositivo.
-    advanced   lista as variantes avançadas com bytes, campos e página do vendor.
-
-Nomes da tabela de FUNÇÃO que não são keycode (tipo 22, `index.beauty.js:10404`):
-    枪械切换加            [16 01 00 00]   remap gun+
-    枪械切换减            [16 02 00 00]   remap gun-
-    枪械切换(循环)        [16 03 00 00]   remap gun-loop
-`show` aceita esses nomes e imprime o slot com a origem, mas não monta frame de
-teclado: o vínculo é botão→função do mouse (`epomaker mouse remap … --set N=gun+`).
-
-SPECs de tecla avançada (números aceitam 0x):
-    dks:LAYER:TARGET:MS   DKS, tap-hold duplo   layer 0-3, MS 10-1000
-    mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000
-    tgl:LAYER             TGL, alterna a camada layer 0-3
-    fn-lock               Fn Lock               [0a 0d 00 00]
-    restore-key           Restore Key / Reset   [0a 02 00 00]
-    system-key:CODE       System Key            0x81-0x83
-    extended:USAGE        tecla estendida (HID) 0x04-0xE7
-
-O frame do gen2 é `0x0A` (SET_KEYMATRIX de um slot); o do yc500 é `0x13`.
-Um nome desconhecido ou um valor fora da faixa termina com código 1.
-
-A categoria `mouse` inclui o grupo `0x14` (DPI Loop, DPI +, DPI -). Esses bytes
-são corpo de SET_BUTTON no mouse, não slot de keymap: `show` imprime a linha
-`wire:` avisando, e o dono do frame é `ch585_codec::buttons::ButtonFunction`.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.keycode")
+}
 
 fn parse_family(text: &str) -> Result<Family, String> {
     match text.to_ascii_lowercase().as_str() {
         "gen2" => Ok(Family::Gen2),
         "yc500" | "ycc500" => Ok(Family::Yc500),
-        other => Err(format!("--family desconhecida: `{other}`; use gen2 ou yc500")),
+        other => {
+            Err(rust_i18n::t!("cli.cli.family_unknown_use_gen2_or_yc500", a0 = other).to_string())
+        }
     }
 }
 
@@ -87,25 +48,29 @@ fn parse_os(text: &str) -> Result<Os, String> {
         "mac" | "macos" => Ok(Os::Mac),
         "android" => Ok(Os::Android),
         "ios" => Ok(Os::Ios),
-        other => Err(format!(
-            "--os desconhecido: `{other}`; use win, mac, android ou ios"
-        )),
+        other => {
+            Err(rust_i18n::t!("cli.cli.os_unknown_use_win_mac_android", a0 = other).to_string())
+        }
     }
 }
 
 fn number(args: &[String], name: &str) -> Result<Option<u8>, String> {
     match option_value(args, name) {
         None => Ok(None),
-        Some(text) => text
-            .parse::<u8>()
-            .map(Some)
-            .map_err(|_| format!("{name} espera um byte (0-255), veio `{text}`")),
+        Some(text) => text.parse::<u8>().map(Some).map_err(|_| {
+            rust_i18n::t!(
+                "cli.keycode.expects_one_byte_0_255_got",
+                a0 = name,
+                a1 = text
+            )
+            .to_string()
+        }),
     }
 }
 
 pub fn cli(args: &[String]) -> ExitCode {
     if has(args, "--help") || args.iter().any(|arg| arg == "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let json = has(args, "--json");
@@ -113,30 +78,33 @@ pub fn cli(args: &[String]) -> ExitCode {
         Some("list") => match list(&args[1..], json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("erro: {error}");
+                eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
                 ExitCode::FAILURE
             }
         },
         Some("show") => match show(&args[1..], json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("erro: {error}");
+                eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
                 ExitCode::FAILURE
             }
         },
         Some("advanced") => match advanced(&args[1..], json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("erro: {error}");
+                eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
                 ExitCode::FAILURE
             }
         },
         Some(other) => {
-            eprintln!("subcomando desconhecido: `{other}`\n\n{HELP}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.cli.unknown_subcommand_2", a0 = other, a1 = help())
+            );
             ExitCode::FAILURE
         }
         None => {
-            print!("{HELP}");
+            print!("{}", help());
             ExitCode::SUCCESS
         }
     }
@@ -173,10 +141,13 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
     }
     let filter = match option_value(args, "--category") {
         None => None,
-        Some(text) => Some(
-            Category::parse(text)
-                .ok_or_else(|| format!("categoria desconhecida: `{text}`; use hid, system, consumer, mouse ou firmware"))?,
-        ),
+        Some(text) => Some(Category::parse(text).ok_or_else(|| {
+            rust_i18n::t!(
+                "cli.keycode.unknown_category_use_hid_system_consumer",
+                a0 = text
+            )
+            .to_string()
+        })?),
     };
     let rows: Vec<&Keycode> = keycodes::all()
         .iter()
@@ -204,7 +175,10 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    println!("{:<24} {:<9} {:<6} {:<14} VALUE", "NAME", "CATEGORY", "TAG", "BYTES");
+    println!(
+        "{:<24} {:<9} {:<6} {:<14} VALUE",
+        "NAME", "CATEGORY", "TAG", "BYTES"
+    );
     for keycode in &rows {
         let bytes = hex(&keycode.bytes);
         println!(
@@ -216,7 +190,10 @@ fn list(args: &[String], json: bool) -> Result<(), String> {
             keycode.value()
         );
     }
-    println!("\n{} keycode(s)", rows.len());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.keycode_s", a0 = rows.len())
+    );
     Ok(())
 }
 
@@ -247,7 +224,10 @@ fn functions(json: bool) -> Result<(), String> {
         );
         return Ok(());
     }
-    println!("{:<18} {:<14} {:<10} {:<26} SOURCE", "NAME", "BYTES", "REMAP", "FAMILY");
+    println!(
+        "{:<18} {:<14} {:<10} {:<26} SOURCE",
+        "NAME", "BYTES", "REMAP", "FAMILY"
+    );
     for function in rows {
         println!(
             "{:<18} {:<14} {:<10} {:<26} {}",
@@ -259,9 +239,12 @@ fn functions(json: bool) -> Result<(), String> {
         );
     }
     println!(
-        "\n{} função(ões) de botão: não são keycodes e não entram na tabela de {}",
-        rows.len(),
-        keycodes::KEYCODES.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.button_function_s_they_are_not",
+            a0 = rows.len(),
+            a1 = keycodes::KEYCODES.len()
+        )
     );
     Ok(())
 }
@@ -288,17 +271,33 @@ fn print_function_only(function: &FunctionOnly, json: bool) -> Result<(), String
         );
         return Ok(());
     }
-    println!("name:     {}", function.name);
-    println!("kind:     {} — NÃO é keycode", function.family());
-    println!("slot:     [{}]  método {}", hex(&function.bytes), function.method());
-    println!("source:   {}", function.source);
+    println!("{}", rust_i18n::t!("cli.keycode.name", a0 = function.name));
     println!(
-        "binding:  botão do mouse — `epomaker mouse remap VID PID --set N={}`",
-        function.remap
+        "{}",
+        rust_i18n::t!("cli.keycode.kind_not_a_keycode", a0 = function.family())
     );
     println!(
-        "dry-run:  nenhum frame de keymap montado; o slot inteiro vai no remap \
-         (SET_BUTTON 0x00), não em 0x0A/0x13"
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.slot_method",
+            a0 = hex(&function.bytes),
+            a1 = function.method()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.source", a0 = function.source)
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.binding_mouse_button_epomaker_mouse_remap",
+            a0 = function.remap
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.dry_run_no_keymap_frame_built")
     );
     Ok(())
 }
@@ -307,9 +306,9 @@ fn advanced(_args: &[String], json: bool) -> Result<(), String> {
     let rows: Vec<(AdvancedKey, [u8; 4])> = advanced_samples()
         .into_iter()
         .map(|key| {
-            let bytes = key
-                .encode()
-                .map_err(|error| format!("amostra de `{}` inválida: {error}", key.kind()))?;
+            let bytes = key.encode().map_err(|error| {
+                rust_i18n::t!("cli.keycode.invalid_sample", a0 = key.kind(), a1 = error).to_string()
+            })?;
             Ok((key, bytes))
         })
         .collect::<Result<_, String>>()?;
@@ -345,7 +344,10 @@ fn advanced(_args: &[String], json: bool) -> Result<(), String> {
             key.detail()
         );
     }
-    println!("\n{} variante(s) avançada(s)", rows.len());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.advanced_variant_s", a0 = rows.len())
+    );
     Ok(())
 }
 
@@ -382,17 +384,27 @@ fn print_advanced(
         );
         return Ok(());
     }
-    println!("kind:     {}", key.kind());
-    println!("detail:   {}", key.detail());
+    println!("{}", rust_i18n::t!("cli.keycode.kind", a0 = key.kind()));
+    println!("{}", rust_i18n::t!("cli.keycode.detail", a0 = key.detail()));
     println!(
-        "slot:     [{}]  página do vendor {}",
-        hex(&bytes),
-        key.vendor_page()
-            .map(|page| format!("{page:#04x}"))
-            .unwrap_or_else(|| "—".to_string())
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.slot_vendor_page",
+            a0 = hex(&bytes),
+            a1 = key
+                .vendor_page()
+                .map(|page| format!("{page:#04x}"))
+                .unwrap_or_else(|| "—".to_string())
+        )
     );
-    println!("family:   {}", family.name());
-    println!("dry-run:  frame {}", hex(&frame));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.family", a0 = family.name())
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.dry_run_frame", a0 = hex(&frame))
+    );
     Ok(())
 }
 
@@ -400,7 +412,7 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
     let name = args
         .iter()
         .find(|arg| !arg.starts_with("--") && !is_option_value(args, arg))
-        .ok_or_else(|| "show exige um NAME ou uma SPEC".to_string())?;
+        .ok_or_else(|| rust_i18n::t!("cli.keycode.show_requires_a_name_or_a").to_string())?;
 
     let family = match option_value(args, "--family") {
         None => Family::Gen2,
@@ -464,26 +476,41 @@ fn show(args: &[String], json: bool) -> Result<(), String> {
         return Ok(());
     }
 
-    println!("name:     {}", keycode.name);
+    println!("{}", rust_i18n::t!("cli.keycode.name", a0 = keycode.name));
     if !keycode.aliases.is_empty() {
-        println!("aliases:  {}", keycode.aliases.join(", "));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.keycode.aliases", a0 = keycode.aliases.join(", "))
+        );
     }
     println!(
-        "category: {} ({})",
-        keycode.category.name(),
-        keycode.category.range()
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.category",
+            a0 = keycode.category.name(),
+            a1 = keycode.category.range()
+        )
     );
     println!(
-        "slot:     [{}]  value {:#010x}",
-        hex(&keycode.bytes),
-        keycode.value()
+        "{}",
+        rust_i18n::t!(
+            "cli.keycode.slot_value",
+            a0 = hex(&keycode.bytes),
+            a1 = format!("{:#010x}", keycode.value())
+        )
     );
-    println!("family:   {}", family.name());
-    println!("dry-run:  frame {}", hex(&frame));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.family", a0 = family.name())
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.keycode.dry_run_frame", a0 = hex(&frame))
+    );
     // `0x14` travels in `SET_BUTTON`, not in this frame: say so instead of
     // letting the dry-run slot pass for a keyboard write.
     if let Some(note) = keycode.wire_note() {
-        println!("wire:     {note}");
+        println!("{}", rust_i18n::t!("cli.keycode.wire", a0 = note));
     }
     Ok(())
 }
@@ -569,9 +596,9 @@ mod tests {
             let args: Vec<String> = ["show", name].iter().map(|arg| arg.to_string()).collect();
             assert_eq!(cli(&args), ExitCode::SUCCESS, "{name}");
         }
-        assert!(HELP.contains("--functions"));
-        assert!(HELP.contains("gun-loop"));
-        assert!(HELP.contains("NÃO são keycode"));
+        assert!(rust_i18n::t!("cli.help.keycode", locale = "pt-BR").contains("--functions"));
+        assert!(rust_i18n::t!("cli.help.keycode", locale = "pt-BR").contains("gun-loop"));
+        assert!(rust_i18n::t!("cli.help.keycode", locale = "pt-BR").contains("NÃO são keycode"));
     }
 
     #[test]
@@ -598,7 +625,16 @@ mod tests {
     #[test]
     fn show_round_trips_the_new_text_keys() {
         // Canonical names plus aliases the CLI accepts for the same slot.
-        for name in ["F5", "⌫", "Backspace", "Page Up", "PgUp", "↑", "Arrow Up", "R-Win"] {
+        for name in [
+            "F5",
+            "⌫",
+            "Backspace",
+            "Page Up",
+            "PgUp",
+            "↑",
+            "Arrow Up",
+            "R-Win",
+        ] {
             let keycode = keycodes::lookup(name).unwrap_or_else(|error| panic!("{name}: {error}"));
             assert_eq!(keycode.category, Category::Hid, "{name}");
             assert_eq!(keycode.bytes[0], 0x00, "{name}");
@@ -745,7 +781,7 @@ mod tests {
             .map(|arg| arg.to_string())
             .collect();
         assert_eq!(cli(&list), ExitCode::SUCCESS);
-        assert!(HELP.contains("0x14"));
+        assert!(rust_i18n::t!("cli.help.keycode", locale = "pt-BR").contains("0x14"));
     }
 
     /// The vendor's system presets (media, brightness, calculator, mail,

@@ -37,9 +37,9 @@ pub const LIVENESS_OPCODE: u8 = op::IDENTIFY;
 
 /// What the operator is told when the board stops answering, and what the JSON
 /// records as `deafMessage`.
-pub const DEAF_MESSAGE: &str =
-    "placa surda (board is deaf): nenhuma resposta — tire e recoloque o cabo \
-     antes de continuar (replug before continuing)";
+pub fn deaf_message() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.probe.deaf_message")
+}
 
 /// Hardcoded read allowlist: catalogue `GET_*` entries plus the named GETs of
 /// the codec layer, including the magnetic and identity reads the family
@@ -194,13 +194,15 @@ impl Request {
     /// and not by the prefix.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         if bytes.is_empty() {
-            return Err("frame vazio".into());
+            return Err(rust_i18n::t!("cli.probe.empty_frame").into());
         }
         if bytes.len() > REPORT_LEN {
-            return Err(format!(
-                "frame tem {} bytes; o máximo é {REPORT_LEN}",
-                bytes.len()
-            ));
+            return Err(rust_i18n::t!(
+                "cli.probe.frame_has_bytes_the_maximum_is",
+                a0 = bytes.len(),
+                a1 = REPORT_LEN
+            )
+            .to_string());
         }
         let mut frame = [0u8; REPORT_LEN];
         frame[..bytes.len()].copy_from_slice(bytes);
@@ -252,23 +254,24 @@ pub fn parse_frame(text: &str) -> Result<Request, String> {
             continue;
         }
         let clean = token.trim_start_matches("0x").trim_start_matches("0X");
-        if clean.is_empty()
-            || clean.len() % 2 != 0
-            || !clean.chars().all(|c| c.is_ascii_hexdigit())
+        if clean.is_empty() || clean.len() % 2 != 0 || !clean.chars().all(|c| c.is_ascii_hexdigit())
         {
-            return Err(format!(
-                "byte inválido: {token:?} (hex de dois dígitos, ex.: e5 07 00)"
-            ));
+            return Err(rust_i18n::t!(
+                "cli.probe.invalid_byte_two_digit_hex_e",
+                a0 = format!("{:?}", token)
+            )
+            .to_string());
         }
         for chunk in clean.as_bytes().chunks(2) {
             let pair = std::str::from_utf8(chunk).expect("hex ascii");
-            let value = u8::from_str_radix(pair, 16)
-                .map_err(|_| format!("byte inválido: {token:?}"))?;
+            let value = u8::from_str_radix(pair, 16).map_err(|_| {
+                rust_i18n::t!("cli.probe.invalid_byte", a0 = format!("{:?}", token)).to_string()
+            })?;
             bytes.push(value);
         }
     }
     if bytes.is_empty() {
-        return Err("frame vazio".into());
+        return Err(rust_i18n::t!("cli.probe.empty_frame").into());
     }
     Request::from_bytes(&bytes)
 }
@@ -469,11 +472,7 @@ impl Sweep {
 }
 
 /// Poll the liveness frame until it is answered or `wait_ms` runs out.
-fn wait_for_answer(
-    channel: &mut dyn Channel,
-    options: &Options,
-    wait_ms: u64,
-) -> (Frame, usize) {
+fn wait_for_answer(channel: &mut dyn Channel, options: &Options, wait_ms: u64) -> (Frame, usize) {
     let request = packet(LIVENESS_OPCODE, &[]);
     let deadline = Instant::now() + Duration::from_millis(wait_ms);
     let mut attempts = 0usize;
@@ -484,7 +483,7 @@ fn wait_for_answer(
                 LIVENESS_OPCODE,
                 Outcome::Echo,
                 Some(reply),
-                Some("eco do próprio pedido".into()),
+                Some(rust_i18n::t!("cli.probe.echo_of_the_request_itself").into()),
             ),
             Ok(reply) => Frame::new(LIVENESS_OPCODE, Outcome::Answer, Some(reply), None),
             Err(error) => Frame::new(LIVENESS_OPCODE, Outcome::Timeout, None, Some(error)),
@@ -508,9 +507,7 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
             liveness,
             liveness_attempts: attempts,
             frames: Vec::new(),
-            aborted: Some(
-                "a placa não respondeu 0x8F a tempo; nenhum outro opcode foi enviado".to_string(),
-            ),
+            aborted: Some(rust_i18n::t!("cli.probe.the_board_did_not_answer_0x8f").to_string()),
             deaf: false,
             deaf_at: None,
             deaf_events: 0,
@@ -538,21 +535,26 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
                 request.opcode,
                 Outcome::Refused,
                 None,
-                Some("não está na allowlist de leitura; nada foi enviado".into()),
+                Some(rust_i18n::t!("cli.probe.not_on_the_read_allowlist_nothing").into()),
             ));
             continue;
         }
 
         // The liveness gate already sent (and got an answer to) 0x8F.
-        if request.opcode == LIVENESS_OPCODE && request.frame == packet(LIVENESS_OPCODE, &[])
+        if request.opcode == LIVENESS_OPCODE
+            && request.frame == packet(LIVENESS_OPCODE, &[])
             && !consumed_liveness
         {
             consumed_liveness = true;
             frames.push(Frame {
                 name: read_name(request.opcode),
-                detail: Some(format!(
-                    "resposta da verificação inicial ({attempts} tentativa(s))"
-                )),
+                detail: Some(
+                    rust_i18n::t!(
+                        "cli.probe.initial_liveness_check_reply_attempt_s",
+                        a0 = attempts
+                    )
+                    .to_string(),
+                ),
                 ..liveness.clone()
             });
             continue;
@@ -564,7 +566,7 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
                 request.opcode,
                 Outcome::Echo,
                 Some(reply),
-                Some("eco do próprio pedido".into()),
+                Some(rust_i18n::t!("cli.probe.echo_of_the_request_itself").into()),
             ),
             Ok(reply) => Frame::new(request.opcode, Outcome::Answer, Some(reply), None),
             Err(error) => Frame::new(request.opcode, Outcome::Timeout, None, Some(error)),
@@ -582,30 +584,46 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
                     wait_for_answer(channel, options, options.resume_wait_ms);
                 let back = check.outcome == Outcome::Answer;
                 frames.push(Frame {
-                    detail: Some(format!(
-                        "verificação de vida depois do timeout de 0x{:02x} ({} tentativa(s)): {}",
-                        request.opcode,
-                        check_attempts,
-                        if back { "a placa voltou" } else { "ainda em silêncio" }
-                    )),
+                    detail: Some(
+                        rust_i18n::t!(
+                            "cli.probe.liveness_check_after_the_0x_timeout",
+                            a0 = format!("{:02x}", request.opcode),
+                            a1 = check_attempts,
+                            a2 = if back {
+                                rust_i18n::t!("cli.probe.the_board_came_back")
+                            } else {
+                                rust_i18n::t!("cli.probe.still_silent")
+                            }
+                        )
+                        .to_string(),
+                    ),
                     ..check
                 });
                 if back {
                     resumes += 1;
                     continue;
                 }
-                aborted = Some(format!(
-                    "0x{:02x} não respondeu e 0x8F não voltou em {} ms: {DEAF_MESSAGE}",
-                    request.opcode, options.resume_wait_ms
-                ));
+                aborted = Some(
+                    rust_i18n::t!(
+                        "cli.probe.0x_did_not_answer_and_0x8f",
+                        a0 = format!("{:02x}", request.opcode),
+                        a1 = options.resume_wait_ms,
+                        a2 = deaf_message()
+                    )
+                    .to_string(),
+                );
                 deaf = true;
                 break;
             }
 
-            aborted = Some(format!(
-                "0x{:02x} não respondeu: {DEAF_MESSAGE}",
-                request.opcode
-            ));
+            aborted = Some(
+                rust_i18n::t!(
+                    "cli.probe.0x_did_not_answer",
+                    a0 = format!("{:02x}", request.opcode),
+                    a1 = deaf_message()
+                )
+                .to_string(),
+            );
             deaf = true;
             break;
         }
@@ -613,10 +631,14 @@ pub fn sweep(channel: &mut dyn Channel, options: &Options) -> Sweep {
         if outcome == Outcome::Echo && options.stop_on_deaf {
             deaf_events += 1;
             deaf_at = Some(request.opcode);
-            aborted = Some(format!(
-                "0x{:02x} voltou como eco: assinatura de surdez; {DEAF_MESSAGE}",
-                request.opcode
-            ));
+            aborted = Some(
+                rust_i18n::t!(
+                    "cli.probe.0x_came_back_as_echo_deafness",
+                    a0 = format!("{:02x}", request.opcode),
+                    a1 = deaf_message()
+                )
+                .to_string(),
+            );
             deaf = true;
             break;
         }
@@ -687,7 +709,7 @@ pub fn to_json(vendor_id: u16, product_id: u16, sweep: &Sweep, options: &Options
         "deaf": sweep.deaf,
         "deafAt": sweep.deaf_at.map(|code| format!("{code:02x}")),
         "deafEvents": sweep.deaf_events,
-        "deafMessage": if sweep.deaf { Some(DEAF_MESSAGE) } else { None },
+        "deafMessage": if sweep.deaf { Some(deaf_message().into_owned()) } else { None },
         "resumes": sweep.resumes,
         "aborted": sweep.aborted.is_some(),
         "abortReason": sweep.aborted,
@@ -728,12 +750,17 @@ pub fn parse_opcodes(text: &str) -> Result<Vec<u8>, String> {
             .trim()
             .trim_start_matches("0x")
             .trim_start_matches("0X");
-        let value = u8::from_str_radix(clean, 16)
-            .map_err(|_| format!("opcode inválido: {token:?} (hex de 0 a ff)"))?;
+        let value = u8::from_str_radix(clean, 16).map_err(|_| {
+            rust_i18n::t!(
+                "cli.probe.invalid_opcode_hex_from_0_to",
+                a0 = format!("{:?}", token)
+            )
+            .to_string()
+        })?;
         out.push(value);
     }
     if out.is_empty() {
-        return Err("lista de opcodes vazia".into());
+        return Err(rust_i18n::t!("cli.probe.empty_opcode_list").into());
     }
     Ok(out)
 }
@@ -911,6 +938,7 @@ mod tests {
 
     #[test]
     fn a_timeout_records_the_deaf_state_and_stops_sending() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut channel = Scripted::new(vec![
             (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
             (0x80, ScriptedOutcome::Answer(answer(0x80, &[0x01]))),
@@ -953,6 +981,7 @@ mod tests {
 
     #[test]
     fn resume_after_timeout_continues_when_the_liveness_frame_answers_again() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut channel = Scripted::new(vec![
             (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
             (0x88, ScriptedOutcome::Answer(answer(0x88, &[9]))),
@@ -975,7 +1004,11 @@ mod tests {
         assert_eq!(sweep.frames[2].opcode, 0x8F, "a sonda de vida foi refeita");
         assert_eq!(sweep.frames[2].outcome, Outcome::Answer);
         assert!(
-            sweep.frames[2].detail.as_deref().unwrap().contains("voltou"),
+            sweep.frames[2]
+                .detail
+                .as_deref()
+                .unwrap()
+                .contains("voltou"),
             "detalhe: {:?}",
             sweep.frames[2].detail
         );
@@ -992,9 +1025,19 @@ mod tests {
 
     #[test]
     fn resume_that_never_sees_the_liveness_frame_again_stays_deaf() {
-        let mut channel = Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))])
-            .with_sequence(LIVENESS_OPCODE, vec![ScriptedOutcome::Answer(he65_identify()), ScriptedOutcome::Timeout])
-            .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+        let mut channel = Scripted::new(vec![(
+            LIVENESS_OPCODE,
+            ScriptedOutcome::Answer(he65_identify()),
+        )])
+        .with_sequence(
+            LIVENESS_OPCODE,
+            vec![
+                ScriptedOutcome::Answer(he65_identify()),
+                ScriptedOutcome::Timeout,
+            ],
+        )
+        .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
         let mut opts = options(&[0x8F, 0x87, 0x88]);
         opts.resume_after_timeout = true;
         let sweep = sweep(&mut channel, &opts);
@@ -1002,7 +1045,10 @@ mod tests {
         assert!(sweep.deaf);
         assert_eq!(sweep.resumes, 0);
         let reason = sweep.aborted.as_deref().expect("motivo");
-        assert!(reason.contains("0x87") && reason.contains("0x8F"), "{reason}");
+        assert!(
+            reason.contains("0x87") && reason.contains("0x8F"),
+            "{reason}"
+        );
         assert!(reason.contains("replug"), "{reason}");
         assert!(!channel.opcodes().contains(&0x88), "nada mais é enviado");
     }
@@ -1018,7 +1064,11 @@ mod tests {
             (0xE5, ScriptedOutcome::Answer(packet(0xE5, &[0xC8, 0x00]))),
             (0x87, ScriptedOutcome::Echo),
         ]);
-        let opts = Options::with_requests(vec![Request::read(0x8F), request.clone(), Request::read(0x87)]);
+        let opts = Options::with_requests(vec![
+            Request::read(0x8F),
+            request.clone(),
+            Request::read(0x87),
+        ]);
         let sweep = sweep(&mut channel, &opts);
 
         let sent = sweep.frames[1].request.expect("o pedido foi registrado");
@@ -1034,8 +1084,10 @@ mod tests {
         assert_eq!(write.opcode, 0x07);
         assert!(!write.is_read());
 
-        let mut channel =
-            Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))]);
+        let mut channel = Scripted::new(vec![(
+            LIVENESS_OPCODE,
+            ScriptedOutcome::Answer(he65_identify()),
+        )]);
         let opts = Options::with_requests(vec![Request::read(0x8F), write]);
         let sweep = sweep(&mut channel, &opts);
 
@@ -1058,6 +1110,7 @@ mod tests {
 
     #[test]
     fn an_echo_aborts_only_with_stop_on_deaf() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let answers = vec![
             (LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify())),
             (0x80, ScriptedOutcome::Echo),
@@ -1078,7 +1131,10 @@ mod tests {
         let reason = stopped.aborted.as_deref().expect("motivo");
         assert!(reason.contains("0x80"), "{reason}");
         assert!(reason.contains("replug"), "{reason}");
-        assert!(stopped.deaf, "com --stop-on-deaf o eco é a assinatura de surdez");
+        assert!(
+            stopped.deaf,
+            "com --stop-on-deaf o eco é a assinatura de surdez"
+        );
         assert_eq!(stopped.deaf_at, Some(0x80));
         assert_eq!(stopped.frames.len(), 2);
         assert_eq!(stopped.echoes(), 1);
@@ -1089,8 +1145,11 @@ mod tests {
     fn stop_on_deaf_wins_over_resume_after_timeout() {
         // The CLI refuses the pair; the sweep must still never resume under
         // --stop-on-deaf if a caller builds the options directly.
-        let mut channel = Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))])
-            .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
+        let mut channel = Scripted::new(vec![(
+            LIVENESS_OPCODE,
+            ScriptedOutcome::Answer(he65_identify()),
+        )])
+        .with_sequence(0x87, vec![ScriptedOutcome::Timeout]);
         let mut opts = options(&[0x8F, 0x87, 0x88]);
         opts.stop_on_deaf = true;
         opts.resume_after_timeout = true;
@@ -1111,8 +1170,10 @@ mod tests {
         assert!(!is_read_opcode(0xF7), "receiver STATUS");
         assert_eq!(refused_writes(&[0x8F, 0x07, 0x09]), vec![0x07, 0x09]);
 
-        let mut channel =
-            Scripted::new(vec![(LIVENESS_OPCODE, ScriptedOutcome::Answer(he65_identify()))]);
+        let mut channel = Scripted::new(vec![(
+            LIVENESS_OPCODE,
+            ScriptedOutcome::Answer(he65_identify()),
+        )]);
         let sweep = sweep(&mut channel, &options(&[0x8F, 0x07]));
         assert_eq!(sweep.frames[1].outcome, Outcome::Refused);
         assert_eq!(channel.opcodes(), vec![0x8F], "o 0x07 não foi enviado");

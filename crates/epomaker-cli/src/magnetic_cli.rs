@@ -32,43 +32,9 @@ use crate::board::Board;
 use crate::error::CliError;
 use crate::region_path as rp;
 
-pub const HELP: &str = "\
-epomaker magnetic — bloco do eixo magnético (0xE5/0x65) por tecla
-
-USO:
-    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]
-                           [--family gen2]
-        Lê o bloco (0xE5) e mostra, por tecla, o ponto de acionamento em mm e os
-        demais campos que o modelo tiver. Reporta a precisão usada e a contagem
-        de teclas.
-
-    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
-                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]
-                           [--backup PATH] [--precision P] [--family gen2]
-        Mostra o plano SEM escrever: antes/depois em mm, o valor cru
-        (counts = mm × precisão), os frames 0x65 em hex das páginas que mudam e
-        o total de páginas. A base é SEMPRE uma leitura: a do 0xE5 feita agora
-        (read-only) ou, se você passar --backup PATH de propósito, o blob daquele
-        arquivo — o plano diz qual usou. Leitura falha ou vazia é recusa (sem
-        plano, sem frame); não existe mais base vazia.
-
-    epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
-                          [--precision P] [--family gen2] --yes
-        Lê o bloco (0xE5), grava o backup (região magnetic) e só então envia as
-        páginas que mudam — só os bytes da tecla alvo diferem do lido: 10 ms
-        antes de cada transferência, 5 ms entre páginas, 100 ms depois da
-        última. Relê o bloco e confere o alvo; se qualquer OUTRA tecla mudou, o
-        veredito é FALHA com a lista e sai diferente de zero. Sem --yes imprime
-        o plano da leitura (nada é escrito) e sai 2. Aqui --backup é o destino
-        do backup; a base é sempre a leitura, nunca o arquivo.
-
-    epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
-        Restaura a região magnetic do arquivo pela máquina de restore por
-        região. Sem --yes imprime o plano.
-
-Os valores aceitam o sufixo mm (1.20mm). Faixa: 0.10..=4.00 mm para travel,
-lift, rt-press, rt-lift e dynamic; dead zone não é lida pelo 0xE5 e é recusada.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.magnetic")
+}
 
 /// `magnetic <sub> ...`.
 pub fn cli(args: &[String]) -> ExitCode {
@@ -79,11 +45,18 @@ pub fn cli(args: &[String]) -> ExitCode {
         "set" => set_cmd(&args[1..]),
         "restore" => restore_cmd(&args[1..]),
         "" | "-h" | "--help" | "help" => {
-            print!("{HELP}");
+            print!("{}", help());
             ExitCode::SUCCESS
         }
         other => {
-            eprintln!("subcomando magnetic desconhecido: `{other}`\n\n{HELP}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.magnetic.unknown_magnetic_subcommand",
+                    a0 = other,
+                    a1 = help()
+                )
+            );
             ExitCode::from(2)
         }
     }
@@ -142,16 +115,17 @@ fn ids(args: &[String]) -> Option<(u16, u16)> {
 fn key_arg(args: &[String]) -> Result<Option<u16>, CliError> {
     match flag_value(args, "--key") {
         None => Ok(None),
-        Some(text) => text
-            .parse::<u16>()
-            .map(Some)
-            .map_err(|_| CliError::Usage(format!("--key espera um índice de tecla, veio `{text}`"))),
+        Some(text) => text.parse::<u16>().map(Some).map_err(|_| {
+            CliError::Usage(
+                rust_i18n::t!("cli.magnetic.key_expects_a_key_index_got", a0 = text).to_string(),
+            )
+        }),
     }
 }
 
 fn required_key(args: &[String]) -> Result<u16, CliError> {
     key_arg(args)?.ok_or_else(|| {
-        CliError::Usage("--key N é obrigatório: o bloco é por tecla".to_string())
+        CliError::Usage(rust_i18n::t!("cli.magnetic.key_n_is_required_the_block").to_string())
     })
 }
 
@@ -162,9 +136,9 @@ fn precision_arg(args: &[String]) -> Result<Option<Precision>, CliError> {
             "0.01" => Ok(Some(Precision::Mm0_01)),
             "0.005" => Ok(Some(Precision::Mm0_005)),
             "0.001" => Ok(Some(Precision::Mm0_001)),
-            other => Err(CliError::Usage(format!(
-                "--precision desconhecida: `{other}`; use 0.01, 0.005 ou 0.001"
-            ))),
+            other => Err(CliError::Usage(
+                rust_i18n::t!("cli.magnetic.precision_unknown_use_0_01_0", a0 = other).to_string(),
+            )),
         },
     }
 }
@@ -187,7 +161,9 @@ fn board_from_args(args: &[String]) -> Result<Board, CliError> {
 
 fn cmd_error(error: magnetic_cmd::MagneticCmdError) -> CliError {
     match error {
-        magnetic_cmd::MagneticCmdError::Backup(reason) => CliError::Usage(format!("backup: {reason}")),
+        magnetic_cmd::MagneticCmdError::Backup(reason) => {
+            CliError::Usage(rust_i18n::t!("cli.magnetic.backup", a0 = reason).to_string())
+        }
         other => CliError::Usage(other.to_string()),
     }
 }
@@ -199,12 +175,14 @@ fn cmd_error(error: magnetic_cmd::MagneticCmdError) -> CliError {
 fn assert_magnetic(board: &Board) -> Result<(), CliError> {
     let family = board.family()?;
     if family != BoardFamily::RoyuanGen2 {
-        return Err(CliError::Usage(format!(
-            "o bloco magnético medido é o do gen2 (0xE5/0x65); {} ({}) não fala esse comando — \
-             nenhum frame foi enviado",
-            board.usb(),
-            family.label()
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.magnetic.the_measured_magnetic_block_is_gen2",
+                a0 = board.usb(),
+                a1 = family.label()
+            )
+            .to_string(),
+        ));
     }
     let registry = Registry::embedded();
     let by_model = registry
@@ -221,12 +199,14 @@ fn assert_magnetic(board: &Board) -> Result<(), CliError> {
                 .is_some_and(|rt| rt.supported)
         });
     if !(by_model || by_caps) {
-        return Err(CliError::Usage(format!(
-            "esta placa ({} {}) não declara eixo magnético (capability rapid_trigger/magnetic_axis \
-             ausente no catálogo); nenhum frame foi enviado",
-            board.usb(),
-            board.model
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.magnetic.this_board_declares_no_magnetic_axis",
+                a0 = board.usb(),
+                a1 = board.model
+            )
+            .to_string(),
+        ));
     }
     Ok(())
 }
@@ -244,21 +224,21 @@ impl MagneticIo for HidMagnetic {
         request[2] = 1;
         request[3] = page;
         request[7] = checksum_bit7(&request);
-        self.transport.send(&request).map_err(|error| error.to_string())?;
+        self.transport
+            .send(&request)
+            .map_err(|error| error.to_string())?;
         std::thread::sleep(Duration::from_millis(magnetic_cmd::READ_GAP_MS));
         let reply = self.transport.recv().map_err(|error| error.to_string())?;
         if reply == request {
-            return Err(
-                "0xE5 voltou ECO (a placa devolveu o próprio pedido); ela não tem o bloco \
-                 magnético ou está surda, nada foi escrito"
-                    .to_string(),
-            );
+            return Err(rust_i18n::t!("cli.magnetic.0xe5_came_back_echo_the_board").to_string());
         }
         Ok(reply)
     }
 
     fn write_frame(&mut self, frame: &Report) -> Result<(), String> {
-        self.transport.send(frame).map_err(|error| error.to_string())
+        self.transport
+            .send(frame)
+            .map_err(|error| error.to_string())
     }
 }
 
@@ -285,11 +265,14 @@ fn open_channel(board: &Board, model: MagneticModel) -> Result<Box<dyn MagneticI
         return Ok(Box::new(sim));
     }
     let transport = Transport::open(board.vendor_id, board.product_id).map_err(|error| {
-        CliError::Usage(format!(
-            "não consigo abrir o HID de {}: {error}; rode com EPOMAKER_SIM=1 para exercitar o \
-             caminho no backend simulado",
-            board.usb()
-        ))
+        CliError::Usage(
+            rust_i18n::t!(
+                "cli.magnetic.cannot_open_the_hid_of_run",
+                a0 = board.usb(),
+                a1 = error
+            )
+            .to_string(),
+        )
     })?;
     Ok(Box::new(HidMagnetic { transport }))
 }
@@ -314,8 +297,7 @@ fn parse_changes(args: &[String]) -> Result<Vec<Change>, CliError> {
     }
     if changes.is_empty() {
         return Err(CliError::Usage(
-            "passe ao menos um campo: --travel, --lift, --rt-press, --rt-lift ou --dynamic"
-                .to_string(),
+            rust_i18n::t!("cli.magnetic.pass_at_least_one_field_travel").to_string(),
         ));
     }
     Ok(changes)
@@ -330,15 +312,21 @@ fn explicit_backup(args: &[String]) -> Option<std::path::PathBuf> {
 /// `magnetic`, como foi capturado. Nunca é misturada com a leitura ao vivo.
 fn base_from_file(path: &Path, model: MagneticModel) -> Result<MagneticBase, CliError> {
     if !path.exists() {
-        return Err(CliError::Usage(format!(
-            "recusado: o arquivo de base {} não existe; sem base nenhum plano é montado",
-            path.display()
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.magnetic.refused_the_baseline_file_does_not",
+                a0 = path.display()
+            )
+            .to_string(),
+        ));
     }
     let (_backup, blob) = magnetic_cmd::load_magnetic_backup(path).map_err(cmd_error)?;
     let capture = magnetic_cmd::Capture::from_blob(blob, model).map_err(cmd_error)?;
     magnetic_cmd::ensure_base_usable(&capture).map_err(cmd_error)?;
-    Ok(MagneticBase::new(capture, BaseSource::File(path.to_path_buf())))
+    Ok(MagneticBase::new(
+        capture,
+        BaseSource::File(path.to_path_buf()),
+    ))
 }
 
 /// Base vinda do `0xE5` desta sessão — read-only e obrigatória quando nenhum
@@ -347,10 +335,13 @@ fn base_from_board(board: &Board, model: MagneticModel) -> Result<MagneticBase, 
     let channel = open_channel(board, model)?;
     let mut session = MagneticSession::new(channel, model);
     let capture = session.capture().map_err(|error| {
-        CliError::Usage(format!(
-            "recusado: a leitura 0xE5 da base falhou ({error}); nenhum plano foi montado e \
-             nenhum frame seria enviado"
-        ))
+        CliError::Usage(
+            rust_i18n::t!(
+                "cli.magnetic.refused_the_baseline_0xe5_read_failed",
+                a0 = error
+            )
+            .to_string(),
+        )
     })?;
     magnetic_cmd::ensure_base_usable(&capture).map_err(cmd_error)?;
     Ok(MagneticBase::new(capture, BaseSource::Board))
@@ -443,7 +434,10 @@ fn read_cmd(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    println!("placa: {} {}", board.usb(), board.model);
+    println!(
+        "{}",
+        rust_i18n::t!("cli.magnetic.board", a0 = board.usb(), a1 = board.model)
+    );
     for line in render_read(&reading, model, key) {
         println!("{line}");
     }
@@ -489,11 +483,17 @@ fn plan_cmd(args: &[String]) -> ExitCode {
         Ok(plan) => plan,
         Err(error) => return crate::fail(cmd_error(error)),
     };
-    println!("placa: {} {}", board.usb(), board.model);
+    println!(
+        "{}",
+        rust_i18n::t!("cli.magnetic.board", a0 = board.usb(), a1 = board.model)
+    );
     for line in render_plan(&plan, &base.label()) {
         println!("{line}");
     }
-    println!("dry-run: nada foi enviado; use `epomaker magnetic set ... --yes` para gravar");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.magnetic.dry_run_nothing_was_sent_use")
+    );
     ExitCode::SUCCESS
 }
 
@@ -534,14 +534,19 @@ fn set_cmd(args: &[String]) -> ExitCode {
             Ok(plan) => plan,
             Err(error) => return crate::fail(cmd_error(error)),
         };
-        println!("placa: {} {}", board.usb(), board.model);
+        println!(
+            "{}",
+            rust_i18n::t!("cli.magnetic.board", a0 = board.usb(), a1 = board.model)
+        );
         for line in render_plan(&plan, &base.label()) {
             println!("{line}");
         }
         println!(
-            "dry-run: leitura feita, nada foi escrito; repita com --yes para gravar (o backup \
-             vai para {})",
-            backup_path.display()
+            "{}",
+            rust_i18n::t!(
+                "cli.magnetic.dry_run_read_done_nothing_written",
+                a0 = backup_path.display()
+            )
         );
         return ExitCode::from(2);
     }
@@ -563,11 +568,17 @@ fn set_cmd(args: &[String]) -> ExitCode {
     let model_name = board.model.clone();
     let mut show = |plan: &epomaker_cli::magnetic_cmd::MagneticPlan, backup_bytes: usize| {
         println!(
-            "backup: {} ({} bytes, região magnetic)",
-            path_for_show.display(),
-            backup_bytes
+            "{}",
+            rust_i18n::t!(
+                "cli.magnetic.backup_bytes_magnetic_region",
+                a0 = path_for_show.display(),
+                a1 = backup_bytes
+            )
         );
-        println!("placa: {usb} {model_name}");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.magnetic.board", a0 = usb, a1 = model_name)
+        );
         for line in render_plan(plan, &BaseSource::Board.label()) {
             println!("{line}");
         }
@@ -583,19 +594,32 @@ fn set_cmd(args: &[String]) -> ExitCode {
     ) {
         Ok(outcome) => outcome,
         Err(error) => {
-            eprintln!("erro: {error}; a escrita não foi concluída em {}", board.usb());
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.magnetic.error_the_write_was_not_completed",
+                    a0 = error,
+                    a1 = board.usb()
+                )
+            );
             return ExitCode::FAILURE;
         }
     };
     let plan = outcome.plan;
     if outcome.frames_sent == 0 {
-        println!("nada a mudar: a tecla {key} já está com esses valores; nenhum frame enviado");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.magnetic.nothing_to_change_key_already_has", a0 = key)
+        );
         return ExitCode::SUCCESS;
     }
     println!(
-        "enviados {} frame(s) 0x65 em {} página(s)",
-        outcome.frames_sent,
-        plan.pages_per_sub().len()
+        "{}",
+        rust_i18n::t!(
+            "cli.magnetic.sent_frame_s_0x65_across_page",
+            a0 = outcome.frames_sent,
+            a1 = plan.pages_per_sub().len()
+        )
     );
 
     // Releitura e comparação tecla a tecla.
@@ -611,7 +635,11 @@ fn set_cmd(args: &[String]) -> ExitCode {
         Err(error) => {
             println!(
                 "{}",
-                render_verdict(&plan, &Verdict::Timeout(error.to_string()), outcome.frames_sent)
+                render_verdict(
+                    &plan,
+                    &Verdict::Timeout(error.to_string()),
+                    outcome.frames_sent
+                )
             );
             ExitCode::from(3)
         }
@@ -624,7 +652,10 @@ fn restore_cmd(args: &[String]) -> ExitCode {
     let path = match flag_value(args, "--backup") {
         Some(path) => std::path::PathBuf::from(path),
         None => {
-            eprintln!("usage: epomaker magnetic restore --backup PATH [VID PID] [--yes]");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.usage.usage_epomaker_magnetic_restore_backup_path")
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -684,10 +715,16 @@ fn restore_cmd(args: &[String]) -> ExitCode {
             println!("{line}");
         }
         println!(
-            "dry-run: nada foi escrito; use --yes para restaurar a região magnetic em {}",
-            board.usb()
+            "{}",
+            rust_i18n::t!(
+                "cli.magnetic.dry_run_nothing_written_use_yes",
+                a0 = board.usb()
+            )
         );
-        println!("alvo: {}", path.display());
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.target", a0 = path.display())
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -699,7 +736,10 @@ fn restore_cmd(args: &[String]) -> ExitCode {
         Ok(outcome) => outcome,
         Err(error) => return crate::fail(error),
     };
-    println!("caminho: região ({})", outcome.family.label());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.path_region", a0 = outcome.family.label())
+    );
     if outcome.applied.is_none() {
         println!("{}", outcome.report.render());
     }
@@ -709,23 +749,32 @@ fn restore_cmd(args: &[String]) -> ExitCode {
         }
         let report = &applied.report;
         println!(
-            "Restored: {}  FillerNormalized: {}  Unverifiable: {}  Skipped: {}",
-            report.restored(),
-            report.filler_normalized().len(),
-            report.unverifiable().len(),
-            report.skipped()
+            "{}",
+            rust_i18n::t!(
+                "cli.magnetic.restored_fillernormalized_unverifiable_skipped",
+                a0 = report.restored(),
+                a1 = report.filler_normalized().len(),
+                a2 = report.unverifiable().len(),
+                a3 = report.skipped()
+            )
         );
         println!("{}", report.verdict());
         println!(
-            "região magnetic: {} escrita(s), {} conferida(s)",
-            applied.writes,
-            report.verified()
+            "{}",
+            rust_i18n::t!(
+                "cli.magnetic.magnetic_region_write_s_verified",
+                a0 = applied.writes,
+                a1 = report.verified()
+            )
         );
         if !report.is_complete() {
             return ExitCode::from(3);
         }
     }
-    println!("alvo: {}", path.display());
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.target", a0 = path.display())
+    );
     ExitCode::SUCCESS
 }
 
@@ -737,6 +786,7 @@ mod tests {
     /// não declara `magnetic_axis` nem `rapid_trigger` é recusado sem frame.
     #[test]
     fn a_gen2_board_without_the_magnetic_capability_is_refused_before_any_frame() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let board = Board::for_family(0x0bad, 0x0bad, "gen2 sem eixo", BoardFamily::RoyuanGen2);
         let error = assert_magnetic(&board).expect_err("sem capability magnética");
         let text = error.to_string();

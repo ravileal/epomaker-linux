@@ -37,10 +37,9 @@ pub fn read_pages(
             .exchange_raw(request, gap_ms.max(20))
             .map_err(hw)?;
         if reply == request {
-            return Err(CliError::Usage(format!(
-                "página {} voltou como eco: a placa não respondeu (pode precisar de replug)",
-                page
-            )));
+            return Err(CliError::Usage(
+                rust_i18n::t!("cli.kmread.page_came_back_as_echo_the", a0 = page).to_string(),
+            ));
         }
         out.push(reply);
     }
@@ -62,9 +61,14 @@ pub fn run(vid: u16, pid: u16, profile: u8, son: u8, gap_ms: u64) -> Result<(), 
     }
 
     println!(
-        "perfil {profile} son {son}: {} páginas, {} bytes",
-        pages.len(),
-        image.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.kmread.profile_son_pages_bytes",
+            a0 = profile,
+            a1 = son,
+            a2 = pages.len(),
+            a3 = image.len()
+        )
     );
     for (index, chunk) in image.chunks(4).enumerate() {
         let mut raw = [0u8; 4];
@@ -80,9 +84,24 @@ pub fn run(vid: u16, pid: u16, profile: u8, son: u8, gap_ms: u64) -> Result<(), 
             // 0x0C (base_1ce4de03.pretty.js:226-238, ver `royuan_codec::led_map`).
             match royuan_codec::led_byte_range(index as u8) {
                 Some(range) => println!(
-                    "  slot {index:3} = {raw:02x?}  {meaning}  led {range:?}"
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.kmread.slot_led",
+                        a0 = format!("{:3}", index),
+                        a1 = format!("{:02x?}", raw),
+                        a2 = meaning,
+                        a3 = format!("{:?}", range)
+                    )
                 ),
-                None => println!("  slot {index:3} = {:02x?}  {meaning}", raw),
+                None => println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.kmread.slot",
+                        a0 = format!("{:3}", index),
+                        a1 = format!("{:02x?}", raw),
+                        a2 = meaning
+                    )
+                ),
             }
         }
     }

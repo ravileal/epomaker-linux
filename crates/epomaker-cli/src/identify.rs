@@ -53,41 +53,62 @@ impl Identified {
         let mut out = Vec::new();
         match self.layout {
             Layout::EchoedOpcode => {
-                out.push(format!(
-                    "identify opcode : {:02x} (ecoa o pedido)",
-                    self.first_byte
-                ));
+                out.push(
+                    rust_i18n::t!(
+                        "cli.identify.identify_opcode_echoes_the_request",
+                        a0 = format!("{:02x}", self.first_byte)
+                    )
+                    .to_string(),
+                );
             }
             Layout::Foreign => {
-                out.push(format!(
-                    "identify opcode : {:02x} (não ecoa o pedido — layout alternativo aceito)",
-                    self.first_byte
-                ));
+                out.push(
+                    rust_i18n::t!(
+                        "cli.identify.identify_opcode_does_not_echo_the",
+                        a0 = format!("{:02x}", self.first_byte)
+                    )
+                    .to_string(),
+                );
             }
         }
         if let Some(id) = self.device_id {
-            out.push(format!("device id       : {id} (0x{id:08x})"));
+            out.push(
+                rust_i18n::t!(
+                    "cli.identify.device_id_0x",
+                    a0 = id,
+                    a1 = format!("{id:08x}")
+                )
+                .to_string(),
+            );
         }
         if let Some(id) = self.internal_id {
-            out.push(format!(
-                "internal id     : {id} (0x{id:04x}) — u16 LE nos bytes 0-1"
-            ));
+            out.push(
+                rust_i18n::t!(
+                    "cli.identify.internal_id_0x_u16_le_in",
+                    a0 = id,
+                    a1 = format!("{id:04x}")
+                )
+                .to_string(),
+            );
         }
         if self.device_id.is_none() && self.internal_id.is_none() {
-            out.push("device id       : desconhecido".into());
+            out.push(rust_i18n::t!("cli.identify.device_id_unknown").into());
         }
         if self.unknown.is_empty() {
-            out.push("campos restantes: nenhum byte não-zero fora do decodificado".into());
+            out.push(rust_i18n::t!("cli.identify.remaining_fields_no_non_zero_byte").into());
         } else {
             let listed: Vec<String> = self
                 .unknown
                 .iter()
                 .map(|(offset, byte)| format!("[{offset}]={byte:02x}"))
                 .collect();
-            out.push(format!(
-                "campos restantes: desconhecidos ({})",
-                listed.join(" ")
-            ));
+            out.push(
+                rust_i18n::t!(
+                    "cli.identify.remaining_fields_unknown",
+                    a0 = listed.join(" ")
+                )
+                .to_string(),
+            );
         }
         out
     }
@@ -97,10 +118,7 @@ impl Identified {
 ///
 /// `request` is passed in so the echo check is exact: a reply that differs in
 /// one byte is an answer, even if its first byte is not the opcode.
-pub fn decode(
-    reply: &[u8; REPORT_LEN],
-    request: &[u8; REPORT_LEN],
-) -> Result<Identified, Refusal> {
+pub fn decode(reply: &[u8; REPORT_LEN], request: &[u8; REPORT_LEN]) -> Result<Identified, Refusal> {
     if reply == request {
         return Err(Refusal::Echo);
     }
@@ -156,6 +174,7 @@ mod tests {
 
     #[test]
     fn the_documented_layout_decodes_the_u32_device_id() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let request = request();
         let mut reply = request;
         // id 0x0d59 in little endian at 1..5, then a firmware byte.
@@ -177,6 +196,7 @@ mod tests {
 
     #[test]
     fn a_reply_that_does_not_echo_is_accepted_and_labelled_unknown() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let request = request();
         // HE65 V2: 0x8F comes back starting 59 0D.
         let mut reply = [0u8; REPORT_LEN];

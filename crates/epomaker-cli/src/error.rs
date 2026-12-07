@@ -3,52 +3,128 @@
 //! Cada variante diz se algo chegou ao teclado: as recusas (sem backup, placa
 //! diferente, uso errado) acontecem antes de qualquer frame.
 
-use thiserror::Error;
-
-#[derive(Debug, Error)]
+#[derive(Debug)]
 pub enum CliError {
-    #[error("{0}")]
     Usage(String),
 
-    #[error("io em {path}: {reason}")]
-    Io { path: String, reason: String },
+    Io {
+        path: String,
+        reason: String,
+    },
 
-    #[error("backup inválido: {0}")]
-    Backup(#[from] epomaker_backup::Error),
+    Backup(epomaker_backup::Error),
 
-    #[error("operação recusada: {0}")]
-    Ops(#[from] epomaker_ops::OpError),
+    Ops(epomaker_ops::OpError),
 
-    #[error("hardware: {0}")]
-    Hw(#[from] epomaker_hw::HwError),
+    Hw(epomaker_hw::HwError),
 
-    #[error(
-        "não há backup em disco para esta placa em {path}; rode `epomaker backup` antes de escrever"
-    )]
-    NoBackupForBoard { path: String },
+    NoBackupForBoard {
+        path: String,
+    },
 
-    #[error(
-        "este backup é de {found}, mas a placa conectada é {expected} (diferença em {fields}); restore recusado, nada foi escrito"
-    )]
     IdentityMismatch {
         expected: String,
         found: String,
         fields: String,
     },
 
-    #[error("{0} não fala ROYUAN yc500/gen2; este caminho de escrita não a dirige")]
     NotRoyuan(String),
 
-    #[error(
-        "a placa resolve para mais de uma família ({candidates}); passe --family yc500|gen2|via|ruilianwei antes de escrever"
-    )]
-    FamilyAmbiguous { candidates: String },
+    FamilyAmbiguous {
+        candidates: String,
+    },
 
-    #[error("a família {requested} não confere com a que o catálogo declara para a placa ({detected})")]
     FamilyMismatch {
         requested: String,
         detected: String,
     },
+}
+
+impl std::fmt::Display for CliError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CliError::Usage(text) => write!(f, "{text}"),
+            CliError::Io { path, reason } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.io_at", a0 = path, a1 = reason)
+            ),
+            CliError::Backup(error) => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.invalid_backup", a0 = error)
+            ),
+            CliError::Ops(error) => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.operation_refused", a0 = error)
+            ),
+            CliError::Hw(error) => {
+                write!(f, "{}", rust_i18n::t!("cli.error.hardware", a0 = error))
+            }
+            CliError::NoBackupForBoard { path } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.there_is_no_on_disk_backup", a0 = path)
+            ),
+            CliError::IdentityMismatch {
+                expected,
+                found,
+                fields,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.error.this_backup_is_from_but_the",
+                    a0 = found,
+                    a1 = expected,
+                    a2 = fields
+                )
+            ),
+            CliError::NotRoyuan(text) => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.speaks_neither_royuan_yc500_nor_gen2", a0 = text)
+            ),
+            CliError::FamilyAmbiguous { candidates } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.error.the_board_resolves_to_more_than", a0 = candidates)
+            ),
+            CliError::FamilyMismatch {
+                requested,
+                detected,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.error.family_does_not_match_the_one",
+                    a0 = requested,
+                    a1 = detected
+                )
+            ),
+        }
+    }
+}
+
+impl std::error::Error for CliError {}
+
+impl From<epomaker_backup::Error> for CliError {
+    fn from(error: epomaker_backup::Error) -> Self {
+        CliError::Backup(error)
+    }
+}
+
+impl From<epomaker_ops::OpError> for CliError {
+    fn from(error: epomaker_ops::OpError) -> Self {
+        CliError::Ops(error)
+    }
+}
+
+impl From<epomaker_hw::HwError> for CliError {
+    fn from(error: epomaker_hw::HwError) -> Self {
+        CliError::Hw(error)
+    }
 }
 
 impl CliError {

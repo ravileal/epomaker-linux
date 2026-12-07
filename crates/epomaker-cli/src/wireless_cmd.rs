@@ -21,26 +21,9 @@ use royuan_codec::opcodes::{Family, Os};
 use royuan_codec::read::DeviceInfo;
 use royuan_codec::wireless::{self, ConnectionFunction, Link, Pairing, WirelessError};
 
-pub const HELP: &str = "\
-epomaker wireless — conexão 2.4G/Bluetooth por função de keymap (tag 0x0E)
-
-USAGE:
-    epomaker wireless channels [--json]
-                                  os cinco canais Bluetooth e os destinos fixos,
-                                  com os quatro bytes que vão na slot
-    epomaker wireless status VID PID [--json]
-                                  lê 0x8F e mostra o byte de conexão cru
-    epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]
-                           [--os win|mac|android|ios] [--family gen2|yc500] [--json]
-    epomaker wireless plan --pair 24g|bt [...]        (idem)
-    epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (idem)
-
-Não existe frame de troca de canal no gen2/yc500: o plano grava uma função
-0x0E na keymap. `plan` nunca envia nada; imprime o slot e o frame de slot write
-(0x0A no gen2, 0x13 no yc500) para o writeflow aplicar.
-
-`status` só faz GET. O 0xF7 do dongle 2.4G é outro comando (`epomaker status`).
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.wireless")
+}
 
 /// Um destino pedido em `plan`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +46,7 @@ struct Plan {
 
 pub fn cli(args: &[String]) -> ExitCode {
     let Some(sub) = args.first().map(String::as_str) else {
-        eprintln!("{HELP}");
+        eprintln!("{}", help());
         return ExitCode::from(2);
     };
     match sub {
@@ -71,11 +54,18 @@ pub fn cli(args: &[String]) -> ExitCode {
         "status" => status_cmd(&args[1..]),
         "plan" | "switch" => plan_cmd(&args[1..]),
         "help" | "--help" | "-h" => {
-            println!("{HELP}");
+            println!("{}", help());
             ExitCode::SUCCESS
         }
         other => {
-            eprintln!("subcomando wireless desconhecido: {other:?}\n\n{HELP}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.wireless.unknown_wireless_subcommand",
+                    a0 = format!("{:?}", other),
+                    a1 = help()
+                )
+            );
             ExitCode::from(2)
         }
     }
@@ -101,22 +91,31 @@ fn channels_cmd(args: &[String]) -> ExitCode {
         println!("{out}");
         return ExitCode::SUCCESS;
     }
-    println!("conexão como função de tecla (tag 0x0E) — nada foi enviado");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.wireless.connection_as_a_key_function_tag")
+    );
     for (function, slot) in rows {
         println!(
-            "  {:<22} slot {} mode={} target={}",
-            function.label(),
-            hex(&slot),
-            slot[1],
-            slot[2]
+            "{}",
+            rust_i18n::t!(
+                "cli.wireless.slot_mode_target",
+                a0 = format!("{:<22}", function.label()),
+                a1 = hex(&slot),
+                a2 = slot[1],
+                a3 = slot[2]
+            )
         );
     }
     println!(
-        "canais Bluetooth: {} (BLUETOOTH1..5 = target 0x00..0x04)",
-        wireless::channels()
-            .map(|channel| channel.to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
+        "{}",
+        rust_i18n::t!(
+            "cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00",
+            a0 = wireless::channels()
+                .map(|channel| channel.to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     );
     ExitCode::SUCCESS
 }
@@ -125,7 +124,10 @@ fn status_cmd(args: &[String]) -> ExitCode {
     let vid = args.first().and_then(|text| parse_id(text));
     let pid = args.get(1).and_then(|text| parse_id(text));
     let (Some(vid), Some(pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker wireless status VID PID [--json]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_wireless_status_vid_pid")
+        );
         return ExitCode::from(2);
     };
     let json = has_flag(args, "--json");
@@ -133,28 +135,45 @@ fn status_cmd(args: &[String]) -> ExitCode {
     let transport = match Transport::open(vid, pid) {
         Ok(transport) => transport,
         Err(error) => {
-            eprintln!("wireless status: não abriu {vid:04x}:{pid:04x}: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.wireless.wireless_status_did_not_open",
+                    a0 = format!("{:04x}", vid),
+                    a1 = format!("{:04x}", pid),
+                    a2 = error
+                )
+            );
             return ExitCode::FAILURE;
         }
     };
     let reply = match transport.exchange_raw(request, 20) {
         Ok(reply) if reply == request => {
             eprintln!(
-                "wireless status: a placa devolveu o próprio pedido 0x8F (eco) — sem status. \
-                 Em 2.4G via dongle, use `epomaker status` para o frame 0xF7."
+                "{}",
+                rust_i18n::t!("cli.wireless.wireless_status_the_board_returned_the")
             );
             return ExitCode::FAILURE;
         }
         Ok(reply) => reply,
         Err(error) => {
-            eprintln!("wireless status: 0x8F sem resposta: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.wireless.wireless_status_0x8f_no_reply", a0 = error)
+            );
             return ExitCode::FAILURE;
         }
     };
     let info = match DeviceInfo::decode(&reply) {
         Ok(info) => info,
         Err(error) => {
-            eprintln!("wireless status: resposta fora do layout 0x8F: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.wireless.wireless_status_0x8f_reply_outside_the",
+                    a0 = error
+                )
+            );
             console_hex(&reply);
             return ExitCode::FAILURE;
         }
@@ -171,19 +190,38 @@ fn status_cmd(args: &[String]) -> ExitCode {
         );
         return ExitCode::SUCCESS;
     }
-    println!("resposta 0x8F : {}", hex(&reply[..9]));
-    println!("device id     : {} (0x{:08x})", info.device_id, info.device_id);
     println!(
-        "conexão       : {} (byte cru; o fornecedor lê e não interpreta)",
-        status.code
+        "{}",
+        rust_i18n::t!("cli.wireless.reply_0x8f", a0 = hex(&reply[..9]))
     );
     println!(
-        "firmware      : {} (major {} / minor {})",
-        info.firmware_string(),
-        info.firmware_major,
-        info.firmware_minor
+        "{}",
+        rust_i18n::t!(
+            "cli.wireless.device_id_0x",
+            a0 = info.device_id,
+            a1 = format!("{:08x}", info.device_id)
+        )
     );
-    println!("nota          : status do dongle 2.4G é 0xF7 — `epomaker status VID PID`");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.wireless.connection_raw_byte_the_vendor_reads",
+            a0 = status.code
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.wireless.firmware_major_minor",
+            a0 = info.firmware_string(),
+            a1 = info.firmware_major,
+            a2 = info.firmware_minor
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.wireless.note_2_4g_dongle_status_is")
+    );
     ExitCode::SUCCESS
 }
 
@@ -198,14 +236,20 @@ fn plan_cmd(args: &[String]) -> ExitCode {
     let (function, slot) = match build(&parsed) {
         Ok(pair) => pair,
         Err(error) => {
-            eprintln!("wireless plan: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.wireless.wireless_plan", a0 = error)
+            );
             return ExitCode::from(2);
         }
     };
     let frame = match slot_frame(&parsed, slot) {
         Ok(frame) => frame,
         Err(error) => {
-            eprintln!("wireless plan: {error}");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.wireless.wireless_plan", a0 = error)
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -229,31 +273,46 @@ fn plan_cmd(args: &[String]) -> ExitCode {
 
     match parsed.target {
         Target::Channel(channel) => println!(
-            "comando : SET_CONNECTION_CHANNEL não existe no {} (canal {} validado, mas sem frame)",
-            parsed.family.name(),
-            channel
+            "{}",
+            rust_i18n::t!(
+                "cli.wireless.command_set_connection_channel_does_not",
+                a0 = parsed.family.name(),
+                a1 = channel
+            )
         ),
         _ => println!(
-            "comando : SET_CONNECTION_CHANNEL não existe no {} (pareamento/2.4G também é função 0x0E)",
-            parsed.family.name()
+            "{}",
+            rust_i18n::t!(
+                "cli.wireless.command_set_connection_channel_does_not_2",
+                a0 = parsed.family.name()
+            )
         ),
     }
-    println!("plano   : gravar função de conexão na keymap — é assim que o fornecedor troca o link");
-    println!("função  : {}", function.label());
-    println!("slot    : {}", hex(&slot));
     println!(
-        "frame   : {} ({} slot write, profile {}, slot {}, {}, commit)",
-        frame,
-        if parsed.fn_layer { "Fn" } else { "base" },
-        parsed.profile,
-        parsed.slot,
-        if parsed.family == Family::Gen2 {
-            "0x0A"
-        } else {
-            "0x13"
-        }
+        "{}",
+        rust_i18n::t!("cli.wireless.plan_write_the_connection_function_into")
     );
-    println!("dry-run : nada foi enviado");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.wireless.function", a0 = function.label())
+    );
+    println!("{}", rust_i18n::t!("cli.wireless.slot", a0 = hex(&slot)));
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.wireless.frame_slot_write_profile_slot_commit",
+            a0 = frame,
+            a1 = if parsed.fn_layer { "Fn" } else { "base" },
+            a2 = parsed.profile,
+            a3 = parsed.slot,
+            a4 = if parsed.family == Family::Gen2 {
+                "0x0A"
+            } else {
+                "0x13"
+            }
+        )
+    );
+    println!("{}", rust_i18n::t!("cli.wireless.dry_run_nothing_was_sent"));
     ExitCode::SUCCESS
 }
 
@@ -262,10 +321,7 @@ fn build(plan: &Plan) -> Result<(ConnectionFunction, [u8; 4]), WirelessError> {
         Target::Channel(channel) => {
             // Valida o canal primeiro: um canal fora de 1..=5 é erro de uso.
             let bytes = wireless::channel_function(channel)?;
-            Ok((
-                ConnectionFunction::Link(Link::Bluetooth { channel }),
-                bytes,
-            ))
+            Ok((ConnectionFunction::Link(Link::Bluetooth { channel }), bytes))
         }
         Target::Pair(pairing) => Ok((
             ConnectionFunction::Pair(pairing),
@@ -299,10 +355,8 @@ fn slot_frame(plan: &Plan, slot: [u8; 4]) -> Result<String, royuan_codec::Error>
 }
 
 fn parse_plan(args: &[String]) -> Result<Plan, String> {
-    const USAGE: &str = "usage: epomaker wireless plan --channel 1..5 | --pair 24g|bt | \
-                         --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] \
-                         [--layer base|fn] [--os win|mac|android|ios] \
-                         [--family gen2|yc500] [--json]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.wireless_plan");
     let mut target: Option<Target> = None;
     let mut plan = Plan {
         target: Target::Channel(1),
@@ -323,7 +377,13 @@ fn parse_plan(args: &[String]) -> Result<Plan, String> {
                 plan.fn_layer = match value.as_str() {
                     "fn" => true,
                     "base" => false,
-                    other => return Err(format!("--layer espera base|fn, veio {other:?}")),
+                    other => {
+                        return Err(rust_i18n::t!(
+                            "cli.wireless.layer_expects_base_fn_got",
+                            a0 = format!("{:?}", other)
+                        )
+                        .to_string())
+                    }
                 };
                 index += 1;
             }
@@ -337,7 +397,13 @@ fn parse_plan(args: &[String]) -> Result<Plan, String> {
                 plan.family = match value.as_str() {
                     "gen2" => Family::Gen2,
                     "yc500" => Family::Yc500,
-                    other => return Err(format!("--family espera gen2|yc500, veio {other:?}")),
+                    other => {
+                        return Err(rust_i18n::t!(
+                            "cli.wireless.family_expects_gen2_yc500_got",
+                            a0 = format!("{:?}", other)
+                        )
+                        .to_string())
+                    }
                 };
                 index += 1;
             }
@@ -362,7 +428,13 @@ fn parse_plan(args: &[String]) -> Result<Plan, String> {
                 target = Some(Target::Pair(match value.as_str() {
                     "24g" | "2.4g" => Pairing::Wireless24G,
                     "bt" | "bluetooth" => Pairing::Bluetooth,
-                    other => return Err(format!("--pair espera 24g|bt, veio {other:?}")),
+                    other => {
+                        return Err(rust_i18n::t!(
+                            "cli.wireless.pair_expects_24g_bt_got",
+                            a0 = format!("{:?}", other)
+                        )
+                        .to_string())
+                    }
                 }));
                 index += 1;
             }
@@ -378,19 +450,34 @@ fn parse_plan(args: &[String]) -> Result<Plan, String> {
                     target = Some(Target::Pair(match value {
                         "24g" | "2.4g" => Pairing::Wireless24G,
                         "bt" | "bluetooth" => Pairing::Bluetooth,
-                        _ => return Err(format!("--pair espera 24g|bt, veio {value:?}")),
+                        _ => {
+                            return Err(rust_i18n::t!(
+                                "cli.wireless.pair_expects_24g_bt_got",
+                                a0 = format!("{:?}", value)
+                            )
+                            .to_string())
+                        }
                     }));
                 } else if let Some(value) = other.strip_prefix("--target=") {
                     target = Some(parse_target(value)?);
                 } else {
-                    return Err(format!("argumento desconhecido: {other:?}\n{USAGE}"));
+                    return Err(rust_i18n::t!(
+                        "cli.cli.unknown_argument",
+                        a0 = format!("{:?}", other),
+                        a1 = USAGE
+                    )
+                    .to_string());
                 }
             }
         }
         index += 1;
     }
     let target = target.ok_or_else(|| {
-        format!("wireless plan exige --channel N, --pair 24g|bt ou --target ...\n{USAGE}")
+        rust_i18n::t!(
+            "cli.wireless.wireless_plan_requires_channel_n_pair",
+            a0 = USAGE
+        )
+        .to_string()
     })?;
     plan.target = target;
     Ok(plan)
@@ -408,9 +495,11 @@ fn parse_target(text: &str) -> Result<Target, String> {
             {
                 Ok(Target::Channel(channel))
             } else {
-                Err(format!(
-                    "--target espera 24g|wired|cycle|bt1..bt5, veio {other:?}"
-                ))
+                Err(rust_i18n::t!(
+                    "cli.wireless.target_expects_24g_wired_cycle_bt1",
+                    a0 = format!("{:?}", other)
+                )
+                .to_string())
             }
         }
     }
@@ -422,18 +511,31 @@ fn parse_os(text: &str) -> Result<Os, String> {
         "mac" | "macos" => Ok(Os::Mac),
         "android" => Ok(Os::Android),
         "ios" => Ok(Os::Ios),
-        other => Err(format!(
-            "--os espera win|mac|android|ios, veio {other:?}"
-        )),
+        other => Err(rust_i18n::t!(
+            "cli.wireless.os_expects_win_mac_android_ios",
+            a0 = format!("{:?}", other)
+        )
+        .to_string()),
     }
 }
 
 fn number(text: &str, max: u64, what: &str) -> Result<u8, String> {
-    let value = text
-        .parse::<u64>()
-        .map_err(|_| format!("{what}: {text:?} não é um número"))?;
+    let value = text.parse::<u64>().map_err(|_| {
+        rust_i18n::t!(
+            "cli.error.is_not_a_number",
+            a0 = what,
+            a1 = format!("{:?}", text)
+        )
+        .to_string()
+    })?;
     if value > max {
-        return Err(format!("{what}: {value} acima do máximo {max}"));
+        return Err(rust_i18n::t!(
+            "cli.error.above_the_maximum",
+            a0 = what,
+            a1 = value,
+            a2 = max
+        )
+        .to_string());
     }
     Ok(value as u8)
 }
@@ -455,7 +557,10 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 fn console_hex(reply: &[u8; REPORT_LEN]) {
-    println!("resposta crua : {}", hex(&reply[..12]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.wireless.raw_reply", a0 = hex(&reply[..12]))
+    );
 }
 
 fn escape(text: &str) -> String {

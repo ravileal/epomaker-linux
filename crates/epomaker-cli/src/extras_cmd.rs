@@ -27,72 +27,35 @@ use royuan_codec::{
 };
 
 use crate::profile_cmd::{
-    self, hex, option_value, parse_id, read_checked, Board, CfgError, HidBoard,
-    WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
+    self, hex, option_value, parse_id, read_checked, Board, CfgError, HidBoard, WRITE_GAP_AFTER_MS,
+    WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker extras — comandos ROYUAN da Onda B (gen2 e yc500)
-
-USO:
-    epomaker extras VID PID [--family F] <subcomando> [flags]
-
-Leituras (mandam GET, sem --yes):
-    info
-        GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; no yc500 também
-        GET_KEY_MAGNETISM_MODE 0x9D (gen2 não tem 0x1D/0x9D).
-    report-rate [--get]
-        GET_REPORT 0x83 (gen2) / 0x84 (yc500), índice no byte 2.
-    kboption [--get]
-        GET_KBOPTION 0x86 do yc500 (bitfield, 3 bytes). No gen2 use `settings`.
-    screen-read --kind 16|24 --frame N --total N --delay N --width W --height H
-                [--channel N] [--yes]
-        Monta e envia GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 e mostra o
-        ack e o buffer cru. O layout do payload da resposta NÃO está no bundle:
-        só o ack (byte 1 == 1) é decodificado.
-
-Escritas (plano em hex; --yes para enviar; --plan vence --yes):
-    magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]
-              [--mode comfort|sensitive|gaming|custom]
-        SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,
-        SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (todas as duas famílias) e
-        SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E calibram de verdade:
-        o firmware varre o curso por 2 s.
-    kboption --set BITFIELD,FN,PS [--channel N]
-        SET_KBOPTION 0x06 do yc500, bitfield de 8 flags em hex.
-    report-rate --set HZ [--channel N]
-        SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz não existe no yc500.
-    gif --frame N --frames N --delay MS [--colours PATH]
-        SET_USERGIF 0x12 + start (gen2) ou 0x18 + 0x19 (yc500). --colours é um
-        arquivo binário de triplas RGB; o teto é 384 bytes (128 teclas).
-    weather --forecast T,STATUS [--forecast ...] [--night]
-        SET_OLEDWEATHER 0x2A, yc500, até três previsões.
-    sku --set N --company NOME
-        SET_SKU 0x50, gen2, e só com --company TITANHUB (o gate do vendor).
-    sync-color --colours PATH
-        sendSyncColor 0x0F, gen2, páginas de 56 bytes.
-    macro-legacy --slot N --blob HEX
-        SET_MACRO 0x0B da classe base do yc500 (a concreta usa 0x16).
-
-Nenhum comando novo envia reset, erase, bootloader ou flash: esses opcodes estão
-na blocklist e o comando imprime o motivo em vez de montar um frame.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.extras")
+}
 
 /// Ponto de entrada: `args` começa em VID (o `extras` já foi consumido).
 pub fn cli(args: &[String], family: Family) -> ExitCode {
     if profile_cmd::has(args, "--help") || profile_cmd::has(args, "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let vid = args.first().and_then(|text| parse_id(text));
     let pid = args.get(1).and_then(|text| parse_id(text));
     let (Some(_vid), Some(_pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_extras_vid_pid_info")
+        );
         return ExitCode::FAILURE;
     };
     let sub_index = first_positional(args, 2);
     let Some(sub_index) = sub_index else {
-        eprintln!("usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_extras_vid_pid_info")
+        );
         return ExitCode::FAILURE;
     };
     let sub = args[sub_index].as_str();
@@ -110,15 +73,20 @@ pub fn cli(args: &[String], family: Family) -> ExitCode {
         "sync-color" => sync_color_cmd(family, &rest),
         "screen-read" => screen_read(family, &rest),
         "macro-legacy" => macro_legacy(family, &rest),
-        other => Err(CfgError::Usage(format!(
-            "subcomando desconhecido: {other:?}\n{HELP}"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.cli.unknown_subcommand",
+                a0 = format!("{:?}", other),
+                a1 = help()
+            )
+            .to_string(),
+        )),
     };
     match outcome {
         Ok(unsupported) if unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -151,9 +119,14 @@ fn on_off(args: &[String], name: &str) -> Result<Option<bool>, CfgError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "1" | "on" | "true" | "ligado" => Ok(Some(true)),
         "0" | "off" | "false" | "desligado" => Ok(Some(false)),
-        other => Err(CfgError::Usage(format!(
-            "{name}: esperava on/off (ou 1/0), veio {other:?}"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.extras.expected_on_off_or_1_0",
+                a0 = name,
+                a1 = format!("{:?}", other)
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -162,25 +135,47 @@ fn yes(args: &[String]) -> bool {
 }
 
 fn number(text: &str, max: u64, what: &str) -> Result<u64, CfgError> {
-    let value = text
-        .trim()
-        .parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value = text.trim().parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > max {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} acima do máximo {max}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.above_the_maximum",
+                a0 = what,
+                a1 = value,
+                a2 = max
+            )
+            .to_string(),
+        ));
     }
     Ok(value)
 }
 
 /// Imprime o plano: comando, quantidade de frames e os bytes de cada um.
 fn print_plan(label: &str, frames: &[Report]) {
-    println!("{label}: {} frame(s), nada foi enviado", frames.len());
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.extras.frame_s_nothing_was_sent",
+            a0 = label,
+            a1 = frames.len()
+        )
+    );
     for (index, frame) in frames.iter().enumerate() {
         println!("  [{index}] {}", hex(&frame[..20]));
     }
-    println!("  (bytes 20..64 são padding; --yes envia)");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.extras.bytes_20_64_are_padding_yes")
+    );
 }
 
 /// Envia os frames em sequência, com a cadência do vendor.
@@ -194,10 +189,15 @@ fn send_frames(board: &mut dyn Board, frames: &[Report]) -> Result<(), CfgError>
 /// A blocklist é consultada por qualquer comando antes de montar frame.
 fn refuse(family: Family, opcode: u8) -> Result<(), CfgError> {
     match blocklist::refusal(family, opcode) {
-        Some(entry) => Err(CfgError::Usage(format!(
-            "0x{:02x} {} está na blocklist: {}",
-            entry.opcode, entry.name, entry.reason
-        ))),
+        Some(entry) => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.extras.0x_is_on_the_blocklist",
+                a0 = format!("{:02x}", entry.opcode),
+                a1 = entry.name,
+                a2 = entry.reason
+            )
+            .to_string(),
+        )),
         None => Ok(()),
     }
 }
@@ -218,7 +218,14 @@ fn execute(
     }
     let mut board = open(args)?;
     send_frames(&mut board, frames)?;
-    println!("{label}: {} frame(s) enviados (NÃO VERIFICADO EM HARDWARE)", frames.len());
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.extras.frame_s_sent_not_verified_on",
+            a0 = label,
+            a1 = frames.len()
+        )
+    );
     Ok(())
 }
 
@@ -239,20 +246,26 @@ fn info(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     match read_checked(&mut board, &request, "GETOLED_VERSION") {
         Ok(reply) => match screen_data::decode_oled_version(&reply) {
             Ok(version) => println!(
-                "oled : {} (flash {})",
-                version
-                    .oled
-                    .map(|value| format!("0x{value:04x}"))
-                    .unwrap_or_else(|| "não reportado".to_string()),
-                version
-                    .flash
-                    .map(|value| format!("0x{value:04x}"))
-                    .unwrap_or_else(|| "não reportado".to_string()),
+                "{}",
+                rust_i18n::t!(
+                    "cli.extras.oled_flash",
+                    a0 = version
+                        .oled
+                        .map(|value| format!("0x{value:04x}"))
+                        .unwrap_or_else(|| rust_i18n::t!("cli.extras.not_reported").to_string()),
+                    a1 = version
+                        .flash
+                        .map(|value| format!("0x{value:04x}"))
+                        .unwrap_or_else(|| rust_i18n::t!("cli.extras.not_reported").to_string())
+                )
             ),
-            Err(error) => println!("oled : resposta fora do layout: {error}"),
+            Err(error) => println!(
+                "{}",
+                rust_i18n::t!("cli.extras.oled_reply_outside_the_layout", a0 = error)
+            ),
         },
         Err(error @ CfgError::Unsupported { .. }) => {
-            println!("oled : {error}");
+            println!("{}", rust_i18n::t!("cli.extras.oled", a0 = error));
             unsupported.push(0xAD);
         }
         Err(error) => return Err(error),
@@ -262,15 +275,21 @@ fn info(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     match read_checked(&mut board, &request, "GETMLED_VERSION") {
         Ok(reply) => match screen_data::decode_mled_version(&reply) {
             Ok(version) => println!(
-                "mled : {}",
-                version
-                    .map(|value| format!("0x{value:04x}"))
-                    .unwrap_or_else(|| "não reportado".to_string())
+                "{}",
+                rust_i18n::t!(
+                    "cli.extras.mled",
+                    a0 = version
+                        .map(|value| format!("0x{value:04x}"))
+                        .unwrap_or_else(|| rust_i18n::t!("cli.extras.not_reported").to_string())
+                )
             ),
-            Err(error) => println!("mled : resposta fora do layout: {error}"),
+            Err(error) => println!(
+                "{}",
+                rust_i18n::t!("cli.extras.mled_reply_outside_the_layout", a0 = error)
+            ),
         },
         Err(error @ CfgError::Unsupported { .. }) => {
-            println!("mled : {error}");
+            println!("{}", rust_i18n::t!("cli.extras.mled", a0 = error));
             unsupported.push(0xAE);
         }
         Err(error) => return Err(error),
@@ -284,11 +303,14 @@ fn info(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
         ))?;
         match read_checked(&mut board, &request, "GET_KEY_MAGNETISM_MODE") {
             Ok(reply) => match magnetism_ctl::decode_key_mode(family, &reply) {
-                Ok(mode) => println!("mode : {}", mode.name()),
-                Err(error) => println!("mode : resposta fora do layout: {error}"),
+                Ok(mode) => println!("{}", rust_i18n::t!("cli.extras.mode", a0 = mode.name())),
+                Err(error) => println!(
+                    "{}",
+                    rust_i18n::t!("cli.extras.mode_reply_outside_the_layout", a0 = error)
+                ),
             },
             Err(error @ CfgError::Unsupported { .. }) => {
-                println!("mode : {error}");
+                println!("{}", rust_i18n::t!("cli.extras.mode", a0 = error));
                 unsupported.push(0x9D);
             }
             Err(error) => return Err(error),
@@ -297,11 +319,20 @@ fn info(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
         let request = one(kboption::encode_get(family, 0))?;
         match read_checked(&mut board, &request, "GET_KBOPTION") {
             Ok(reply) => match kboption::decode_get(&reply, 0) {
-                Ok(option) => println!("kbopt: bitfield {:#04x}", option.bitfield()),
-                Err(error) => println!("kbopt: resposta fora do layout: {error}"),
+                Ok(option) => println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.extras.kbopt_bitfield",
+                        a0 = format!("{:#04x}", option.bitfield())
+                    )
+                ),
+                Err(error) => println!(
+                    "{}",
+                    rust_i18n::t!("cli.extras.kbopt_reply_outside_the_layout", a0 = error)
+                ),
             },
             Err(error @ CfgError::Unsupported { .. }) => {
-                println!("kbopt: {error}");
+                println!("{}", rust_i18n::t!("cli.extras.kbopt", a0 = error));
                 unsupported.push(0x86);
             }
             Err(error) => return Err(error),
@@ -311,12 +342,15 @@ fn info(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     let request = one(report_rate::encode_get(family, 0))?;
     match read_checked(&mut board, &request, "GET_REPORT") {
         Ok(reply) => match report_rate::decode(family, &reply) {
-            Ok(Some(rate)) => println!("rate : {rate}"),
-            Ok(None) => println!("rate : índice desconhecido"),
-            Err(error) => println!("rate : resposta fora do layout: {error}"),
+            Ok(Some(rate)) => println!("{}", rust_i18n::t!("cli.extras.rate", a0 = rate)),
+            Ok(None) => println!("{}", rust_i18n::t!("cli.extras.rate_unknown_index")),
+            Err(error) => println!(
+                "{}",
+                rust_i18n::t!("cli.extras.rate_reply_outside_the_layout", a0 = error)
+            ),
         },
         Err(error @ CfgError::Unsupported { .. }) => {
-            println!("rate : {error}");
+            println!("{}", rust_i18n::t!("cli.extras.rate", a0 = error));
             unsupported.push(request[0]);
         }
         Err(error) => return Err(error),
@@ -333,38 +367,50 @@ fn magnetism(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     let mut labels = Vec::new();
     if let Some(stream) = on_off(args, "--stream")? {
         frames.push(one(magnetism_ctl::encode_report_stream(family, stream))?);
-        labels.push(format!("SET_MAGNETISM_REPOR 0x1B = {}", u8::from(stream)));
+        labels.push(
+            rust_i18n::t!("cli.extras.set_magnetism_repor_0x1b", a0 = u8::from(stream)).to_string(),
+        );
     }
     if let Some(cal) = on_off(args, "--cal-min")? {
         frames.push(one(magnetism_ctl::encode_calibrate_min(family, cal))?);
-        labels.push(format!("SET_MAGNETISM_CAL 0x1C = {}", u8::from(cal)));
+        labels.push(
+            rust_i18n::t!("cli.extras.set_magnetism_cal_0x1c", a0 = u8::from(cal)).to_string(),
+        );
     }
     if let Some(cal) = on_off(args, "--cal-max")? {
         frames.push(one(magnetism_ctl::encode_calibrate_max(family, cal))?);
-        labels.push(format!(
-            "SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = {}",
-            u8::from(cal)
-        ));
+        labels.push(
+            rust_i18n::t!(
+                "cli.extras.set_magnetism_maximum_calibration_0x1e",
+                a0 = u8::from(cal)
+            )
+            .to_string(),
+        );
     }
     if let Some(text) = option_value(args, "--mode") {
         let mode = magnetism_ctl::KeyMagnetismMode::parse(text).ok_or_else(|| {
-            CfgError::Usage(format!(
-                "--mode: {text:?} não é comfort, sensitive, gaming ou custom"
-            ))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.extras.mode_is_not_comfort_sensitive_gaming",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
         frames.push(one(magnetism_ctl::encode_key_mode(family, mode))?);
-        labels.push(format!("SET_KEY_MAGNETISM_MODE 0x1D = {}", mode.name()));
+        labels.push(
+            rust_i18n::t!("cli.extras.set_key_magnetism_mode_0x1d", a0 = mode.name()).to_string(),
+        );
     }
     if frames.is_empty() {
         return Err(CfgError::Usage(
-            "magnetism: escolha ao menos uma de --stream, --cal-min, --cal-max, --mode"
-                .to_string(),
+            rust_i18n::t!("cli.extras.magnetism_pick_at_least_one_of").to_string(),
         ));
     }
     if option_value(args, "--cal-min").is_some() || option_value(args, "--cal-max").is_some() {
         println!(
-            "aviso: 0x1C/0x1E iniciam a varredura de calibração (2 s no vendor); \
-             a tecla fica sem curso utilizável durante a varredura"
+            "{}",
+            rust_i18n::t!("cli.extras.warning_0x1c_0x1e_start_the_calibration")
         );
     }
     println!("{}", labels.join("; "));
@@ -380,8 +426,7 @@ fn magnetism(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
 fn kboption_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     if family != Family::Yc500 {
         return Err(CfgError::Usage(
-            "kboption 0x06/0x86 é o bitfield do yc500; no gen2 as opções estão em `settings`"
-                .to_string(),
+            rust_i18n::t!("cli.extras.kboption_0x06_0x86_is_the_yc500").to_string(),
         ));
     }
     match option_value(args, "--set") {
@@ -389,11 +434,20 @@ fn kboption_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
             let parts: Vec<&str> = text.split(',').map(str::trim).collect();
             if parts.len() != 3 {
                 return Err(CfgError::Usage(
-                    "kboption --set espera BITFIELD,FNMATRIX,POWERSAVE (ex.: C4,1,1)".to_string(),
+                    rust_i18n::t!("cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave")
+                        .to_string(),
                 ));
             }
-            let bitfield = u8::from_str_radix(parts[0].trim_start_matches("0x"), 16)
-                .map_err(|_| CfgError::Usage(format!("bitfield {parts:?} não é hex")))?;
+            let bitfield =
+                u8::from_str_radix(parts[0].trim_start_matches("0x"), 16).map_err(|_| {
+                    CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.extras.bitfield_is_not_hex",
+                            a0 = format!("{:?}", parts)
+                        )
+                        .to_string(),
+                    )
+                })?;
             let fn_matrix = number(parts[1], 1, "fnmatrix")? != 0;
             let power_save = number(parts[2], 1, "powersave")? != 0;
             let channel = match option_value(args, "--channel") {
@@ -419,22 +473,28 @@ fn kboption_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
             let request = one(kboption::encode_get(family, channel))?;
             let mut board = open(args)?;
             let reply = read_checked(&mut board, &request, "GET_KBOPTION")?;
-            let option = kboption::decode_get(&reply, channel)
-                .map_err(|error| CfgError::Hw(format!("GET_KBOPTION fora do layout: {error}")))?;
+            let option = kboption::decode_get(&reply, channel).map_err(|error| {
+                CfgError::Hw(
+                    rust_i18n::t!("cli.extras.get_kboption_outside_the_layout", a0 = error)
+                        .to_string(),
+                )
+            })?;
             println!(
-                "kboption : canal {} bitfield {:#04x} mac {} win-lock {} wasd {} led-off {} \
-                 sled-off {} kbd-mode {} kbd-lock {} fn-matrix {} power-save {}",
-                option.channel,
-                option.bitfield(),
-                option.mac,
-                option.win_key_lock,
-                option.wasd_swap,
-                option.led_off,
-                option.sled_off,
-                option.keyboard_mode,
-                option.keyboard_lock,
-                option.fn_matrix,
-                option.power_save
+                "{}",
+                rust_i18n::t!(
+                    "cli.extras.kboption_channel_bitfield_mac_win_lock",
+                    a0 = option.channel,
+                    a1 = format!("{:#04x}", option.bitfield()),
+                    a2 = option.mac,
+                    a3 = option.win_key_lock,
+                    a4 = option.wasd_swap,
+                    a5 = option.led_off,
+                    a6 = option.sled_off,
+                    a7 = option.keyboard_mode,
+                    a8 = option.keyboard_lock,
+                    a9 = option.fn_matrix,
+                    a10 = option.power_save
+                )
             );
             Ok(Vec::new())
         }
@@ -452,9 +512,13 @@ fn report_rate_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError>
     };
     if let Some(text) = option_value(args, "--set") {
         let rate = report_rate::parse_rate(text).ok_or_else(|| {
-            CfgError::Usage(format!(
-                "report-rate: {text:?} não é uma taxa conhecida (8000/4000/2000/1000/500/250/125)"
-            ))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.extras.report_rate_is_not_a_known",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
         let frame = one(report_rate::encode_set(family, rate, channel))?;
         let unsupported = Vec::new();
@@ -464,11 +528,20 @@ fn report_rate_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError>
     let request = one(report_rate::encode_get(family, channel))?;
     let mut board = open(args)?;
     let reply = read_checked(&mut board, &request, "GET_REPORT")?;
-    let rate = report_rate::decode(family, &reply)
-        .map_err(|error| CfgError::Hw(format!("GET_REPORT fora do layout: {error}")))?;
+    let rate = report_rate::decode(family, &reply).map_err(|error| {
+        CfgError::Hw(
+            rust_i18n::t!("cli.extras.get_report_outside_the_layout", a0 = error).to_string(),
+        )
+    })?;
     match rate {
-        Some(rate) => println!("report-rate: {rate} (índice {})", rate.index()),
-        None => println!("report-rate: índice desconhecido para esta família (o vendor devolve vazio)"),
+        Some(rate) => println!(
+            "{}",
+            rust_i18n::t!("cli.extras.report_rate_index", a0 = rate, a1 = rate.index())
+        ),
+        None => println!(
+            "{}",
+            rust_i18n::t!("cli.extras.report_rate_unknown_index_for_this")
+        ),
     }
     Ok(Vec::new())
 }
@@ -479,8 +552,12 @@ fn report_rate_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError>
 
 fn read_colours(args: &[String]) -> Result<Vec<u8>, CfgError> {
     match option_value(args, "--colours") {
-        Some(path) => std::fs::read(path)
-            .map_err(|error| CfgError::Usage(format!("--colours {path:?}: {error}"))),
+        Some(path) => std::fs::read(path).map_err(|error| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.extras.colours", a0 = format!("{:?}", path), a1 = error)
+                    .to_string(),
+            )
+        }),
         None => Ok(Vec::new()),
     }
 }
@@ -521,7 +598,7 @@ fn gif(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
 fn weather(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     if family != Family::Yc500 {
         return Err(CfgError::Usage(
-            "SET_OLEDWEATHER 0x2A é do yc500; o gen2 não tem o comando".to_string(),
+            rust_i18n::t!("cli.extras.set_oledweather_0x2a_belongs_to_yc500").to_string(),
         ));
     }
     let mut forecasts: Vec<(u8, u8)> = Vec::new();
@@ -529,14 +606,22 @@ fn weather(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     while index < args.len() {
         if args[index] == "--forecast" {
             let text = args.get(index + 1).ok_or_else(|| {
-                CfgError::Usage("--forecast espera TEMP,STATUS (ex.: 22,1)".to_string())
+                CfgError::Usage(
+                    rust_i18n::t!("cli.extras.forecast_expects_temp_status_e_g").to_string(),
+                )
             })?;
             let (temp, status) = text.split_once(',').ok_or_else(|| {
-                CfgError::Usage(format!("--forecast {text:?}: esperava TEMP,STATUS"))
+                CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.extras.forecast_expected_temp_status",
+                        a0 = format!("{:?}", text)
+                    )
+                    .to_string(),
+                )
             })?;
             forecasts.push((
-                number(temp, 255, "--forecast temp")? as u8,
-                number(status, 255, "--forecast status")? as u8,
+                number(temp, 255, &rust_i18n::t!("cli.extras.forecast_temp"))? as u8,
+                number(status, 255, &rust_i18n::t!("cli.extras.forecast_status"))? as u8,
             ));
             index += 2;
             continue;
@@ -545,7 +630,7 @@ fn weather(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     }
     if forecasts.is_empty() {
         return Err(CfgError::Usage(
-            "weather: informe ao menos um --forecast TEMP,STATUS".to_string(),
+            rust_i18n::t!("cli.extras.weather_give_at_least_one_forecast").to_string(),
         ));
     }
     let night = profile_cmd::has(args, "--night");
@@ -567,16 +652,21 @@ fn weather(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
 // ---------------------------------------------------------------------------
 
 fn sku_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
-    let text = option_value(args, "--set")
-        .ok_or_else(|| CfgError::Usage("sku --set N --company TITANHUB".to_string()))?;
+    let text = option_value(args, "--set").ok_or_else(|| {
+        CfgError::Usage(rust_i18n::t!("cli.extras.sku_set_n_company_titanhub").to_string())
+    })?;
     let value = number(text, 255, "--set")? as u8;
     let company = option_value(args, "--company").unwrap_or("");
     let frame = one(sku::encode_set_sku(family, company, value)).map_err(|error| {
-        CfgError::Usage(format!(
-            "{error} (o vendor só envia SET_SKU quando company == \"{}\"; passe --company {})",
-            sku::SKU_COMPANY,
-            sku::SKU_COMPANY
-        ))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.extras.the_vendor_only_sends_set_sku",
+                a0 = error,
+                a1 = sku::SKU_COMPANY,
+                a2 = sku::SKU_COMPANY
+            )
+            .to_string(),
+        )
     })?;
     let unsupported = Vec::new();
     execute("sku", &[frame], args, family)?;
@@ -591,11 +681,11 @@ fn sync_color_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> 
     let colours = read_colours(args)?;
     if colours.is_empty() {
         return Err(CfgError::Usage(
-            "sync-color: --colours PATH é obrigatório (triplas RGB, até 384 bytes)".to_string(),
+            rust_i18n::t!("cli.extras.sync_color_colours_path_is_required").to_string(),
         ));
     }
-    let frames = sync_color::pages(family, &colours)
-        .map_err(|error| CfgError::Usage(error.to_string()))?;
+    let frames =
+        sync_color::pages(family, &colours).map_err(|error| CfgError::Usage(error.to_string()))?;
     let unsupported = Vec::new();
     execute("sync-color", &frames, args, family)?;
     Ok(unsupported)
@@ -608,7 +698,13 @@ fn sync_color_cmd(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> 
 fn screen_read(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     let kind_text = option_value(args, "--kind").unwrap_or("16");
     let kind = screen_data::ScreenKind::parse(kind_text).ok_or_else(|| {
-        CfgError::Usage(format!("--kind: {kind_text:?} não é 16 nem 24"))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.extras.kind_is_not_16_or_24",
+                a0 = format!("{:?}", kind_text)
+            )
+            .to_string(),
+        )
     })?;
     let frame = match option_value(args, "--frame") {
         Some(text) => number(text, 255, "--frame")? as u8,
@@ -622,14 +718,17 @@ fn screen_read(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
         Some(text) => number(text, 255, "--delay")? as u8,
         None => 0,
     };
-    let (width, height) = match (option_value(args, "--width"), option_value(args, "--height")) {
+    let (width, height) = match (
+        option_value(args, "--width"),
+        option_value(args, "--height"),
+    ) {
         (Some(w), Some(h)) => (
             number(w, 65535, "--width")? as u16,
             number(h, 65535, "--height")? as u16,
         ),
         _ => {
             return Err(CfgError::Usage(
-                "screen-read: --width e --height são obrigatórios".to_string(),
+                rust_i18n::t!("cli.extras.screen_read_width_and_height_are").to_string(),
             ))
         }
     };
@@ -655,14 +754,21 @@ fn screen_read(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     if reply == report {
         return Err(CfgError::unsupported(report[0], "GETTFTLCDDATA"));
     }
-    let ack = screen_data::decode_ack(&reply, report[0])
-        .map_err(|error| CfgError::Hw(format!("ack fora do layout: {error}")))?;
+    let ack = screen_data::decode_ack(&reply, report[0]).map_err(|error| {
+        CfgError::Hw(rust_i18n::t!("cli.extras.ack_outside_the_layout", a0 = error).to_string())
+    })?;
     println!(
-        "screen-read 0x{:02x}: ack {} — payload da resposta não decodificado (layout ausente do bundle)",
-        report[0],
-        if ack { "pronto" } else { "aguardando" }
+        "{}",
+        rust_i18n::t!(
+            "cli.extras.screen_read_0x_ack_reply_payload",
+            a0 = format!("{:02x}", report[0]),
+            a1 = if ack { "pronto" } else { "aguardando" }
+        )
     );
-    println!("  resposta (20 primeiros bytes): {}", hex(&reply[..20]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.extras.reply_first_20_bytes", a0 = hex(&reply[..20]))
+    );
     Ok(Vec::new())
 }
 
@@ -673,19 +779,21 @@ fn screen_read(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
 fn macro_legacy(family: Family, args: &[String]) -> Result<Vec<u8>, CfgError> {
     if family != Family::Yc500 {
         return Err(CfgError::Usage(
-            "macro-legacy é o 0x0B da classe base do yc500; no gen2 o SET_MACRO já é 0x0B \
-             por `epomaker macro`"
-                .to_string(),
+            rust_i18n::t!("cli.extras.macro_legacy_is_yc500_base_class").to_string(),
         ));
     }
-    let slot_text = option_value(args, "--slot")
-        .ok_or_else(|| CfgError::Usage("macro-legacy --slot N --blob HEX".to_string()))?;
+    let slot_text = option_value(args, "--slot").ok_or_else(|| {
+        CfgError::Usage(rust_i18n::t!("cli.extras.macro_legacy_slot_n_blob_hex").to_string())
+    })?;
     let slot = number(slot_text, 255, "--slot")? as u8;
-    let blob_text = option_value(args, "--blob")
-        .ok_or_else(|| CfgError::Usage("macro-legacy --slot N --blob HEX".to_string()))?;
+    let blob_text = option_value(args, "--blob").ok_or_else(|| {
+        CfgError::Usage(rust_i18n::t!("cli.extras.macro_legacy_slot_n_blob_hex").to_string())
+    })?;
     let blob = decode_hex(blob_text)?;
     if blob.is_empty() {
-        return Err(CfgError::Usage("macro-legacy: --blob vazio".to_string()));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.extras.macro_legacy_empty_blob").to_string(),
+        ));
     }
     let mut frames = Vec::new();
     let pages = blob.len().div_ceil(macro_blob::MACRO_PAGE_PAYLOAD);
@@ -710,21 +818,33 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, CfgError> {
         .filter(|c| !c.is_whitespace() && *c != ',')
         .collect();
     if clean.len() % 2 != 0 {
-        return Err(CfgError::Usage(format!("{text:?}: hex com número ímpar de dígitos")));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.extras.hex_with_odd_number_of_digits",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        ));
     }
     (0..clean.len())
         .step_by(2)
         .map(|i| {
-            u8::from_str_radix(&clean[i..i + 2], 16)
-                .map_err(|_| CfgError::Usage(format!("{text:?} não é hexadecimal")))
+            u8::from_str_radix(&clean[i..i + 2], 16).map_err(|_| {
+                CfgError::Usage(
+                    rust_i18n::t!("cli.extras.is_not_hexadecimal", a0 = format!("{:?}", text))
+                        .to_string(),
+                )
+            })
         })
         .collect()
 }
 
 /// Abre o HID para uma leitura. `args[0]`/`args[1]` são VID/PID já validados.
 fn open(args: &[String]) -> Result<HidBoard, CfgError> {
-    let vid = parse_id(&args[0]).ok_or_else(|| CfgError::Usage("VID inválido".to_string()))?;
-    let pid = parse_id(&args[1]).ok_or_else(|| CfgError::Usage("PID inválido".to_string()))?;
+    let vid = parse_id(&args[0])
+        .ok_or_else(|| CfgError::Usage(rust_i18n::t!("cli.extras.invalid_vid").to_string()))?;
+    let pid = parse_id(&args[1])
+        .ok_or_else(|| CfgError::Usage(rust_i18n::t!("cli.extras.invalid_pid").to_string()))?;
     HidBoard::open(vid, pid)
 }
 

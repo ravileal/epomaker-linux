@@ -31,32 +31,9 @@ use royuan_codec::{Family, Os};
 
 use crate::profile_cmd::{has, hex, option_value};
 
-pub const HELP: &str = "\
-epomaker advanced — combo, DKS, travel e DPI em dry-run (sem HID)
-
-USO:
-    epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]
-                                   [--slot N] [--os win|mac|android|ios] [--json]
-    epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]
-                          [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]
-                          [--states1 a,b,c,d] ... [--entry N] [--json]
-    epomaker advanced travel MM [--model-min MM] [--model-max MM]
-                                [--model-step MM] [--json]
-    epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]
-                            [--range MIN-MAX:STEP]... [--json]
-
-combo  2–3 usages HID (0x04-0xE7). 1 tecla, 3 iguais e membro não-HID são
-       recusados. Imprime o slot `[00 k1 k2 k3]` e o frame de escrita de um slot.
-dks    quatro níveis por curso: make1/make2/break1/break2 em mm + 4 ações e 4
-       máscaras. Faixas sobrepostas ou que não cobrem o curso são recusadas.
-       Imprime os 16 bytes de `SET_MAGNETIC_AXIS_DKS_DATA`.
-travel valor em mm; faixa 0.10..=3.30, passo 0.005, teto global 3.3; um modelo
-       pode trazer o próprio passo via --model-step.
-dpi    faixa do registro (até 52000) e passo por sensor (PAW3955/PAW3311/...),
-       com --range para o override dpiStepRanges.
-
-Números aceitam 0x. Nada é enviado a dispositivo nenhum.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.advanced")
+}
 
 fn parse_u8(text: &str) -> Result<u8, String> {
     let trimmed = text.trim();
@@ -67,20 +44,21 @@ fn parse_u8(text: &str) -> Result<u8, String> {
         Some(hex) => (hex, 16),
         None => (trimmed, 10),
     };
-    u8::from_str_radix(digits, radix).map_err(|_| format!("espera um byte, veio `{text}`"))
+    u8::from_str_radix(digits, radix)
+        .map_err(|_| rust_i18n::t!("cli.advanced.expected_a_byte_got", a0 = text).to_string())
 }
 
 fn parse_mm(text: &str) -> Result<f32, String> {
     let trimmed = text.trim().trim_end_matches("mm");
     trimmed
         .parse::<f32>()
-        .map_err(|_| format!("espera milímetros, veio `{text}`"))
+        .map_err(|_| rust_i18n::t!("cli.advanced.expected_millimetres_got", a0 = text).to_string())
 }
 
 fn parse_u32(text: &str) -> Result<u32, String> {
     text.trim()
         .parse::<u32>()
-        .map_err(|_| format!("espera um inteiro, veio `{text}`"))
+        .map_err(|_| rust_i18n::t!("cli.advanced.expected_an_integer_got", a0 = text).to_string())
 }
 
 fn parse_os(text: &str) -> Result<Os, String> {
@@ -89,7 +67,7 @@ fn parse_os(text: &str) -> Result<Os, String> {
         "mac" | "macos" => Ok(Os::Mac),
         "android" => Ok(Os::Android),
         "ios" => Ok(Os::Ios),
-        other => Err(format!("--os desconhecido: `{other}`")),
+        other => Err(rust_i18n::t!("cli.advanced.os_unknown", a0 = other).to_string()),
     }
 }
 
@@ -97,7 +75,9 @@ fn parse_family(text: &str) -> Result<Family, String> {
     match text.to_ascii_lowercase().as_str() {
         "gen2" => Ok(Family::Gen2),
         "yc500" => Ok(Family::Yc500),
-        other => Err(format!("--family desconhecida: `{other}`; use gen2 ou yc500")),
+        other => {
+            Err(rust_i18n::t!("cli.cli.family_unknown_use_gen2_or_yc500", a0 = other).to_string())
+        }
     }
 }
 
@@ -150,7 +130,7 @@ fn positionals(args: &[String]) -> Vec<String> {
 
 pub fn cli(args: &[String]) -> ExitCode {
     if has(args, "--help") || args.iter().any(|arg| arg == "-h") || args.is_empty() {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let json = has(args, "--json");
@@ -159,12 +139,14 @@ pub fn cli(args: &[String]) -> ExitCode {
         "dks" => dks(&args[1..], json),
         "travel" => travel(&args[1..], json),
         "dpi" => dpi(&args[1..], json),
-        other => Err(format!("subcomando advanced desconhecido: `{other}`")),
+        other => {
+            Err(rust_i18n::t!("cli.advanced.unknown_advanced_subcommand", a0 = other).to_string())
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -216,10 +198,16 @@ fn combo(args: &[String], json: bool) -> Result<(), String> {
         println!("{payload}");
     } else {
         let shown: Vec<String> = combo.keys().iter().map(|k| format!("{k:#04x}")).collect();
-        println!("combo  : {}", shown.join(" + "));
-        println!("slot   : {}", hex(&bytes));
-        println!("frame  : {}", hex(&report[..12]));
-        println!("dry-run: nada foi enviado");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.advanced.combo", a0 = shown.join(" + "))
+        );
+        println!("{}", rust_i18n::t!("cli.advanced.slot", a0 = hex(&bytes)));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.frame", a0 = hex(&report[..12]))
+        );
+        println!("{}", rust_i18n::t!("cli.common.dry_run_nothing_was_sent"));
     }
     Ok(())
 }
@@ -230,7 +218,9 @@ fn states(args: &[String], name: &str) -> Result<[u8; 4], String> {
         Some(text) => {
             let parts: Vec<&str> = text.split(',').collect();
             if parts.len() != 4 {
-                return Err(format!("{name} espera quatro bytes a,b,c,d"));
+                return Err(
+                    rust_i18n::t!("cli.advanced.expects_four_bytes_a_b_c", a0 = name).to_string(),
+                );
             }
             let mut out = [0u8; 4];
             for (slot, part) in out.iter_mut().zip(parts) {
@@ -300,17 +290,33 @@ fn dks(args: &[String], json: bool) -> Result<(), String> {
         println!("{payload}");
     } else {
         println!(
-            "dks    : make {} / {}  break {} / {} mm",
-            profile.make1_mm, profile.make2_mm, profile.break1_mm, profile.break2_mm
+            "{}",
+            rust_i18n::t!(
+                "cli.advanced.dks_make_break_mm",
+                a0 = profile.make1_mm,
+                a1 = profile.make2_mm,
+                a2 = profile.break1_mm,
+                a3 = profile.break2_mm
+            )
         );
         let actions: Vec<String> = profile
             .levels
             .iter()
             .map(|level| format!("{:#04x}", level.action.code()))
             .collect();
-        println!("niveis : {}", actions.join(", "));
-        println!("entry  : {} ({} bytes)", hex(&bytes), DKS_ENTRY_LEN);
-        println!("dry-run: nada foi enviado");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.advanced.levels", a0 = actions.join(", "))
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.advanced.entry_bytes",
+                a0 = hex(&bytes),
+                a1 = DKS_ENTRY_LEN
+            )
+        );
+        println!("{}", rust_i18n::t!("cli.common.dry_run_nothing_was_sent"));
     }
     Ok(())
 }
@@ -318,11 +324,12 @@ fn dks(args: &[String], json: bool) -> Result<(), String> {
 fn travel(args: &[String], json: bool) -> Result<(), String> {
     let mm = positionals(args)
         .first()
-        .ok_or_else(|| "travel espera um valor em mm".to_string())
+        .ok_or_else(|| rust_i18n::t!("cli.advanced.travel_expects_an_mm_value").to_string())
         .and_then(|text| parse_mm(text))?;
-    let setting = if args.iter().any(|arg| {
-        arg == "--model-min" || arg == "--model-max" || arg == "--model-step"
-    }) {
+    let setting = if args
+        .iter()
+        .any(|arg| arg == "--model-min" || arg == "--model-max" || arg == "--model-step")
+    {
         let min = option_value(args, "--model-min")
             .map(parse_mm)
             .transpose()?
@@ -353,13 +360,21 @@ fn travel(args: &[String], json: bool) -> Result<(), String> {
         });
         println!("{payload}");
     } else {
-        println!("travel : {mm:.3} mm");
         println!(
-            "faixa  : {:.3}..={:.3} mm, passo {:.3}",
-            setting.min, setting.max, setting.step
+            "{}",
+            rust_i18n::t!("cli.advanced.travel_mm", a0 = format!("{:.3}", mm))
         );
-        println!("counts : {counts}");
-        println!("dry-run: nada foi enviado");
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.advanced.range_mm_step",
+                a0 = format!("{:.3}", setting.min),
+                a1 = format!("{:.3}", setting.max),
+                a2 = format!("{:.3}", setting.step)
+            )
+        );
+        println!("{}", rust_i18n::t!("cli.advanced.counts", a0 = counts));
+        println!("{}", rust_i18n::t!("cli.common.dry_run_nothing_was_sent"));
     }
     Ok(())
 }
@@ -367,10 +382,11 @@ fn travel(args: &[String], json: bool) -> Result<(), String> {
 fn dpi(args: &[String], json: bool) -> Result<(), String> {
     let value = positionals(args)
         .first()
-        .ok_or_else(|| "dpi espera um valor inteiro".to_string())
+        .ok_or_else(|| rust_i18n::t!("cli.advanced.dpi_expects_an_integer_value").to_string())
         .and_then(|text| parse_u32(text))?;
     let sensor = match option_value(args, "--sensor") {
-        Some(text) => Sensor::parse(text).ok_or_else(|| format!("sensor desconhecido: `{text}`"))?,
+        Some(text) => Sensor::parse(text)
+            .ok_or_else(|| rust_i18n::t!("cli.advanced.unknown_sensor", a0 = text).to_string())?,
         None => Sensor::Other,
     };
     let min = option_value(args, "--min")
@@ -392,9 +408,9 @@ fn dpi(args: &[String], json: bool) -> Result<(), String> {
     let mut index = 0;
     while index < args.len() {
         if args[index] == "--range" {
-            let text = args
-                .get(index + 1)
-                .ok_or_else(|| "--range espera MIN-MAX:STEP".to_string())?;
+            let text = args.get(index + 1).ok_or_else(|| {
+                rust_i18n::t!("cli.advanced.range_expects_min_max_step").to_string()
+            })?;
             ranges.push(parse_range(text)?);
             index += 2;
         } else {
@@ -434,21 +450,31 @@ fn dpi(args: &[String], json: bool) -> Result<(), String> {
         });
         println!("{payload}");
     } else {
-        println!("dpi    : {value}");
-        println!("faixa  : {}..={}", setting.min, setting.max);
-        println!("passo  : {step} ({} override)", setting.ranges.len());
-        println!("dry-run: nada foi enviado");
+        println!("{}", rust_i18n::t!("cli.advanced.dpi", a0 = value));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.advanced.range", a0 = setting.min, a1 = setting.max)
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.advanced.step_override",
+                a0 = step,
+                a1 = setting.ranges.len()
+            )
+        );
+        println!("{}", rust_i18n::t!("cli.common.dry_run_nothing_was_sent"));
     }
     Ok(())
 }
 
 fn parse_range(text: &str) -> Result<DpiStepRange, String> {
-    let (bounds, step) = text
-        .split_once(':')
-        .ok_or_else(|| format!("--range espera MIN-MAX:STEP, veio `{text}`"))?;
-    let (min, max) = bounds
-        .split_once('-')
-        .ok_or_else(|| format!("--range espera MIN-MAX, veio `{bounds}`"))?;
+    let (bounds, step) = text.split_once(':').ok_or_else(|| {
+        rust_i18n::t!("cli.advanced.range_expects_min_max_step_got", a0 = text).to_string()
+    })?;
+    let (min, max) = bounds.split_once('-').ok_or_else(|| {
+        rust_i18n::t!("cli.advanced.range_expects_min_max_got", a0 = bounds).to_string()
+    })?;
     Ok(DpiStepRange {
         min: parse_u32(min)?,
         max: parse_u32(max)?,

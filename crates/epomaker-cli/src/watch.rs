@@ -97,7 +97,7 @@ pub fn subscribe_request(id: u64) -> String {
 pub fn describe_subscription(value: &Value) -> Option<String> {
     let result = value.get("result")?;
     if let Some(error) = value.get("error") {
-        return Some(format!("assinatura recusada: {error}"));
+        return Some(rust_i18n::t!("cli.watch.subscription_refused", a0 = error).to_string());
     }
     let devices: Vec<String> = result
         .get("devices")
@@ -123,17 +123,20 @@ pub fn describe_subscription(value: &Value) -> Option<String> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(format!(
-        "assinado: {} evento(s) [{}], {} placa(s){}",
-        events.len(),
-        events.join(", "),
-        devices.len(),
-        if devices.is_empty() {
-            String::new()
-        } else {
-            format!(": {}", devices.join(", "))
-        }
-    ))
+    Some(
+        rust_i18n::t!(
+            "cli.watch.subscribed_event_s_board_s",
+            a0 = events.len(),
+            a1 = events.join(", "),
+            a2 = devices.len(),
+            a3 = if devices.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", devices.join(", "))
+            }
+        )
+        .to_string(),
+    )
 }
 
 /// Lê o fluxo até `max_events` eventos (ou EOF) e escreve cada linha.
@@ -206,6 +209,7 @@ mod tests {
 
     #[test]
     fn a_subscription_reply_and_events_are_rendered_in_order() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let transcript = format!(
             "{}\n{}\n{}\n",
             r#"{"jsonrpc":"2.0","id":1,"result":{"subscribed":true,"events":["backup-created","write-applied"],"devices":[{"usb":"3151:5041","model":"HE108"}]}}"#,

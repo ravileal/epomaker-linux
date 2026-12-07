@@ -20,10 +20,7 @@ fn hw(e: epomaker_hid::Error) -> CliError {
 
 /// Frame de slot único do gen2: `0a perfil slot 00 00 commit 00 ck` + valor.
 pub fn slot_frame(profile: u8, slot: u8, value: [u8; 4], commit: bool) -> [u8; REPORT_LEN] {
-    let mut frame = packet(
-        0x0a,
-        &[profile, slot, 0, 0, u8::from(commit), 0],
-    );
+    let mut frame = packet(0x0a, &[profile, slot, 0, 0, u8::from(commit), 0]);
     frame[8..12].copy_from_slice(&value);
     frame
 }
@@ -48,12 +45,24 @@ pub fn run(
 ) -> Result<(), CliError> {
     let frame = slot_frame(profile, slot, value, true);
     println!(
-        "slot {slot} perfil {profile}: escreve {:02x?} com frame {}",
-        value,
-        hex(&frame[..12])
+        "{}",
+        rust_i18n::t!(
+            "cli.slotwrite.slot_profile_writes_with_frame",
+            a0 = slot,
+            a1 = profile,
+            a2 = format!("{:02x?}", value),
+            a3 = hex(&frame[..12])
+        )
     );
     if !yes {
-        println!("dry-run: nada foi enviado; use --yes para escrever em {vid:04x}:{pid:04x}");
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.slotwrite.dry_run_nothing_was_sent_use",
+                a0 = format!("{:04x}", vid),
+                a1 = format!("{:04x}", pid)
+            )
+        );
         return Ok(());
     }
 
@@ -61,12 +70,18 @@ pub fn run(
 
     // 1. identidade: confirma que a placa responde antes de qualquer escrita.
     let identity = transport.get(op::IDENTIFY, &[]).map_err(hw)?;
-    println!("identidade: {}", hex(&identity[..8.min(identity.len())]));
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.slotwrite.identity",
+            a0 = hex(&identity[..8.min(identity.len())])
+        )
+    );
 
     // 2. o frame de escrita, isolado: nada de leitura antes.
     std::thread::sleep(std::time::Duration::from_millis(10));
     transport.send(&frame).map_err(hw)?;
-    println!("frame de escrita enviado");
+    println!("{}", rust_i18n::t!("cli.slotwrite.write_frame_sent"));
 
     // 3. o vendorSleep de 100 ms antes de qualquer leitura de volta.
     std::thread::sleep(std::time::Duration::from_millis(100));
@@ -80,13 +95,27 @@ pub fn run(
     let mut got = [0u8; 4];
     got.copy_from_slice(&reply[offset..offset + 4]);
     let slot_now = KeySlot::decode(got);
-    println!("leitura de volta: slot {slot} = {:02x?} ({slot_now:?})", got);
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.slotwrite.read_back_slot",
+            a0 = slot,
+            a1 = format!("{:02x?}", got),
+            a2 = format!("{:?}", slot_now)
+        )
+    );
 
     let landed = got == value;
     if landed {
-        println!("veredito: o valor chegou ao firmware");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.slotwrite.verdict_the_value_reached_the_firmware")
+        );
     } else {
-        println!("veredito: a placa respondeu, mas o slot não mudou");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.slotwrite.verdict_the_board_answered_but_the")
+        );
     }
 
     if let Some(original) = restore {
@@ -99,25 +128,43 @@ pub fn run(
             .map_err(hw)?;
         let mut now = [0u8; 4];
         now.copy_from_slice(&reply[offset..offset + 4]);
-        println!("restore: slot {slot} = {:02x?}", now);
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.slotwrite.restore_slot",
+                a0 = slot,
+                a1 = format!("{:02x?}", now)
+            )
+        );
         if now != original {
-            return Err(CliError::Usage(format!(
-                "restore não confirmou o original: esperado {:02x?}, lido {:02x?}",
-                original, now
-            )));
+            return Err(CliError::Usage(
+                rust_i18n::t!(
+                    "cli.slotwrite.restore_did_not_confirm_the_original",
+                    a0 = format!("{:02x?}", original),
+                    a1 = format!("{:02x?}", now)
+                )
+                .to_string(),
+            ));
         }
-        println!("restore confirmado por leitura");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.slotwrite.restore_confirmed_by_read_back")
+        );
     }
 
     if landed {
         Ok(())
     } else {
         Err(CliError::Usage(
-            "a escrita não chegou ao firmware; o slot segue igual".to_string(),
+            rust_i18n::t!("cli.slotwrite.the_write_did_not_reach_the").to_string(),
         ))
     }
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")
+    bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

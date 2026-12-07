@@ -263,23 +263,26 @@ impl ReadPlan {
     /// Linha única dizendo qual caminho foi usado.
     pub fn describe(&self) -> String {
         match (self.source, self.family) {
-            (PlanSource::Codec, Some(family)) => format!(
-                "plano de leitura: {} (read_plan do codec + regiões, {}, {} opcode(s))",
-                self.source.label(),
-                family.label(),
-                self.steps.len()
-            ),
-            (PlanSource::Regions, Some(family)) => format!(
-                "plano de leitura: {} (regiões de {}, {} opcode(s))",
-                self.source.label(),
-                family.label(),
-                self.steps.len()
-            ),
-            _ => format!(
-                "plano de leitura: {} (lista fixa, {} opcode(s))",
-                self.source.label(),
-                self.steps.len()
-            ),
+            (PlanSource::Codec, Some(family)) => rust_i18n::t!(
+                "cli.read_plan.read_plan_codec_read_plan_regions",
+                a0 = self.source.label(),
+                a1 = family.label(),
+                a2 = self.steps.len()
+            )
+            .to_string(),
+            (PlanSource::Regions, Some(family)) => rust_i18n::t!(
+                "cli.read_plan.read_plan_regions_of_opcode_s",
+                a0 = self.source.label(),
+                a1 = family.label(),
+                a2 = self.steps.len()
+            )
+            .to_string(),
+            _ => rust_i18n::t!(
+                "cli.read_plan.read_plan_fixed_list_opcode_s",
+                a0 = self.source.label(),
+                a1 = self.steps.len()
+            )
+            .to_string(),
         }
     }
 
@@ -295,10 +298,13 @@ impl ReadPlan {
                 .iter()
                 .map(|code| format!("0x{code:02x}"))
                 .collect();
-            out.push(format!(
-                "  fora da allowlist de leitura (não serão enviados): {}",
-                listed.join(", ")
-            ));
+            out.push(
+                rust_i18n::t!(
+                    "cli.read_plan.outside_the_read_allowlist_will_not",
+                    a0 = listed.join(", ")
+                )
+                .to_string(),
+            );
         }
         out.join("\n")
     }
@@ -329,7 +335,7 @@ impl CandidateFrame {
 
     pub fn describe(&self) -> String {
         let page = match self.page {
-            Some(page) => format!("page {page}"),
+            Some(page) => rust_i18n::t!("cli.read_plan.page", a0 = page).to_string(),
             None => "-".to_string(),
         };
         format!(
@@ -639,6 +645,7 @@ mod tests {
 
     #[test]
     fn the_catalogue_fallback_still_refuses_writes() {
+        crate::i18n::set(crate::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let plan = ReadPlan::catalogue();
         assert_eq!(plan.source, PlanSource::Catalogue);
         assert_eq!(plan.opcodes(), probe::default_opcodes());

@@ -29,12 +29,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use epomaker_hid::{Transport, REPORT_LEN};
 use sonix_codec::feature_settings::Clock;
 use sonix_codec::screen::{
-    brightness_packet, clear_screen_packet, clock_packet, effect_packet, language_packet,
-    ClearAck, PixelFormat, ScreenFrame, ScreenImage, ScreenLanguage, ScreenPanel,
-    MAX_BRIGHTNESS, SCREEN_CHUNK_BYTES,
+    brightness_packet, clear_screen_packet, clock_packet, effect_packet, language_packet, ClearAck,
+    PixelFormat, ScreenFrame, ScreenImage, ScreenLanguage, ScreenPanel, MAX_BRIGHTNESS,
+    SCREEN_CHUNK_BYTES,
 };
 
-use crate::profile_cmd::{has, hex, option_value, parse_id, UNVERIFIED};
+use crate::profile_cmd::{has, hex, option_value, parse_id, unverified};
 
 /// Pausa de fábrica entre duas páginas de imagem (`screen.rs`: o app dorme
 /// 5 ms depois de cada chunk).
@@ -54,87 +54,113 @@ pub const PANELS: [ScreenPanel; 4] = [
     ScreenPanel::KEYBOARD_394X142,
 ];
 
-pub const HELP: &str = "\
-epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
-                        [--plan|--yes]
-epomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]
-                        [--page-ms N] [--plan|--yes]
-epomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N
-                        |--effect N [--plan|--yes]
-
-O canal de imagem/OLED do app (0x25 RGB565, 0x29 RGB888, 0x27 idioma,
-0x28 relógio, 0x2B efeito, 0x2E brilho, 0xAC limpar), sobre o feature report
-de 64 bytes. Outro caminho que o `screen-sync`, que manda a cor média no frame
-14 01 do teclado.
-
-IMAGEM  --image PATH
-  O painel sai das dimensões do arquivo; só os presets do codec são aceitos:
-  320x172, 240x240 e 394x142. Qualquer outro tamanho é recusado com erro
-  tipado antes de abrir o HID. A imagem é convertida para RGB565 (2 B/pixel,
-  big-endian) ou RGB888 (3 B/pixel, ordem de canal não estabelecida pelo
-  artefato do vendor). O upload ocupa a camada 1.
-
-  --format rgb565|rgb888  formato do payload (padrão: rgb565)
-  --page-ms N             pausa entre páginas (padrão: 5 ms)
-
-ANIMAÇÃO  --animation DIR --delay-ms N
-  Os arquivos de imagem do diretório, em ordem de nome, viram os quadros 0, 1,
-  2… do cabeçalho (frameCount = total, delay = N em cada um). Todos precisam
-  ter a mesma geometria, e o total não passa do limite do painel (50 para
-  320x172). --delay-ms é obrigatório e vale 1..=255: 0 é a marca de imagem
-  estática.
-
-COMANDOS SIMPLES
-  --clock           relógio do sistema no frame 0x28 (hora local)
-  --clear           limpa a tela com 0xAC e confere o ack AC AA AA 55 55
-  --language L      zh | en | ja (0x27)
-  --brightness N    0..=100 (0x2E)
-  --effect N        0..=255, byte cru — o vendor não publica vocabulário (0x2B)
-
---plan imprime o plano em hex e não abre o dispositivo; --plan vence --yes.
-Sem --yes nada é enviado. NÃO VERIFICADO EM HARDWARE: os frames vêm do codec,
-não de uma captura nesta bancada. O caminho de imagem não lê nada antes de
-escrever (nenhuma rajada de leitura).
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.screen")
+}
 
 /// Um erro que diz se algo foi enviado.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum ScreenError {
-    #[error("{0}")]
     Usage(String),
-    #[error("imagem {path}: {reason}")]
-    Image { path: String, reason: String },
-    #[error(
-        "a imagem é {width}x{height}; o contrato do codec só aceita {expected} — nada foi enviado"
-    )]
+    Image {
+        path: String,
+        reason: String,
+    },
     PanelSize {
         width: u32,
         height: u32,
         expected: String,
     },
-    #[error(
-        "quadros demais: {count} (o painel {width}x{height} aceita no máximo {max}); nada foi enviado"
-    )]
     TooManyFrames {
         count: usize,
         max: u16,
         width: u16,
         height: u16,
     },
-    #[error(
-        "delay {delay} ms fora de 1..=255: o byte 3 é um u8 e 0 marca imagem estática; nada foi enviado"
-    )]
-    DelayOutOfRange { delay: u32 },
-    #[error("HID {vid:04x}:{pid:04x}: {reason}")]
+    DelayOutOfRange {
+        delay: u32,
+    },
     Hid {
         vid: u16,
         pid: u16,
         reason: String,
     },
-    #[error("o painel respondeu {reply} em vez de AC AA AA 55 55; a limpeza não foi confirmada")]
-    ClearAckMismatch { reply: String },
-    #[error(transparent)]
-    Codec(#[from] sonix_codec::Error),
+    ClearAckMismatch {
+        reply: String,
+    },
+    Codec(sonix_codec::Error),
+}
+
+impl std::fmt::Display for ScreenError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ScreenError::Usage(text) => write!(f, "{text}"),
+            ScreenError::Image { path, reason } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.screen.image", a0 = path, a1 = reason)
+            ),
+            ScreenError::PanelSize {
+                width,
+                height,
+                expected,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.the_image_is_x_the_codec",
+                    a0 = width,
+                    a1 = height,
+                    a2 = expected
+                )
+            ),
+            ScreenError::TooManyFrames {
+                count,
+                max,
+                width,
+                height,
+            } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.too_many_frames_the_x_panel",
+                    a0 = count,
+                    a1 = width,
+                    a2 = height,
+                    a3 = max
+                )
+            ),
+            ScreenError::DelayOutOfRange { delay } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.screen.delay_ms_outside_1_255_byte", a0 = delay)
+            ),
+            ScreenError::Hid { vid, pid, reason } => write!(
+                f,
+                "{}",
+                rust_i18n::t!(
+                    "cli.profile_ops.hid",
+                    a0 = format!("{vid:04x}"),
+                    a1 = format!("{pid:04x}"),
+                    a2 = reason
+                )
+            ),
+            ScreenError::ClearAckMismatch { reply } => write!(
+                f,
+                "{}",
+                rust_i18n::t!("cli.screen.the_panel_replied_instead_of_ac", a0 = reply)
+            ),
+            ScreenError::Codec(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for ScreenError {}
+
+impl From<sonix_codec::Error> for ScreenError {
+    fn from(error: sonix_codec::Error) -> Self {
+        ScreenError::Codec(error)
+    }
 }
 
 /// O que o comando faz; exatamente um por chamada.
@@ -157,15 +183,15 @@ pub enum Action {
 }
 
 impl Action {
-    fn name(&self) -> &'static str {
+    fn name(&self) -> std::borrow::Cow<'static, str> {
         match self {
-            Action::Image { .. } => "imagem",
-            Action::Animation { .. } => "animação",
-            Action::Clock => "relógio",
-            Action::Clear => "limpar",
-            Action::Language(_) => "idioma",
-            Action::Brightness(_) => "brilho",
-            Action::Effect(_) => "efeito",
+            Action::Image { .. } => rust_i18n::t!("cli.screen.action_image"),
+            Action::Animation { .. } => rust_i18n::t!("cli.screen.animation"),
+            Action::Clock => rust_i18n::t!("cli.screen.clock_2"),
+            Action::Clear => rust_i18n::t!("cli.screen.clear"),
+            Action::Language(_) => rust_i18n::t!("cli.screen.language"),
+            Action::Brightness(_) => rust_i18n::t!("cli.screen.brightness"),
+            Action::Effect(_) => rust_i18n::t!("cli.screen.effect"),
         }
     }
 }
@@ -199,7 +225,7 @@ pub fn panel_for(width: u32, height: u32) -> Result<ScreenPanel, ScreenError> {
         None => Err(ScreenError::PanelSize {
             width,
             height,
-            expected: "320x172, 240x240 ou 394x142".to_string(),
+            expected: rust_i18n::t!("cli.screen.320x172_240x240_or_394x142").to_string(),
         }),
     }
 }
@@ -208,9 +234,13 @@ fn parse_format(text: &str) -> Result<PixelFormat, ScreenError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "rgb565" | "565" => Ok(PixelFormat::Rgb565),
         "rgb888" | "888" => Ok(PixelFormat::Rgb888),
-        other => Err(ScreenError::Usage(format!(
-            "--format {other:?} desconhecido; use rgb565 ou rgb888"
-        ))),
+        other => Err(ScreenError::Usage(
+            rust_i18n::t!(
+                "cli.screen.format_unknown_use_rgb565_or_rgb888",
+                a0 = format!("{:?}", other)
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -219,17 +249,19 @@ fn parse_language(text: &str) -> Result<ScreenLanguage, ScreenError> {
         "zh" | "cn" | "chinese" => Ok(ScreenLanguage::Chinese),
         "en" | "english" => Ok(ScreenLanguage::English),
         "ja" | "jp" | "japanese" => Ok(ScreenLanguage::Japanese),
-        other => Err(ScreenError::Usage(format!(
-            "--language {other:?} desconhecido; use zh, en ou ja"
-        ))),
+        other => Err(ScreenError::Usage(
+            rust_i18n::t!(
+                "cli.screen.language_unknown_use_zh_en_or",
+                a0 = format!("{:?}", other)
+            )
+            .to_string(),
+        )),
     }
 }
 
 pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
-    const USAGE: &str = "usage: epomaker screen VID PID \
-                         --image PATH | --animation DIR --delay-ms N | --clock | --clear | \
-                         --language zh|en|ja | --brightness N | --effect N \
-                         [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.screen");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -242,14 +274,20 @@ pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
     };
     let page_ms = match option_value(args, "--page-ms") {
         Some(text) => text.parse::<u64>().map_err(|_| {
-            ScreenError::Usage(format!("--page-ms {text:?} não é um número de milissegundos"))
+            ScreenError::Usage(
+                rust_i18n::t!(
+                    "cli.screen.page_ms_is_not_a_millisecond",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?,
         None => PAGE_GAP_MS,
     };
     if page_ms > 1_000 {
-        return Err(ScreenError::Usage(format!(
-            "--page-ms {page_ms} é grande demais (máximo 1000)"
-        )));
+        return Err(ScreenError::Usage(
+            rust_i18n::t!("cli.screen.page_ms_is_too_large_maximum", a0 = page_ms).to_string(),
+        ));
     }
 
     let mut chosen: Vec<Action> = Vec::new();
@@ -262,12 +300,19 @@ pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
     if let Some(text) = option_value(args, "--animation") {
         let delay = option_value(args, "--delay-ms").ok_or_else(|| {
             ScreenError::Usage(
-                "--animation exige --delay-ms N (1..=255): 0 é a marca de imagem estática"
+                rust_i18n::t!("cli.screen.animation_requires_delay_ms_n_1")
+                    .into_owned()
                     .to_string(),
             )
         })?;
         let delay: u32 = delay.parse().map_err(|_| {
-            ScreenError::Usage(format!("--delay-ms {delay:?} não é um número de milissegundos"))
+            ScreenError::Usage(
+                rust_i18n::t!(
+                    "cli.screen.delay_ms_is_not_a_millisecond",
+                    a0 = format!("{:?}", delay)
+                )
+                .to_string(),
+            )
         })?;
         let delay_ms = u8::try_from(delay).map_err(|_| ScreenError::DelayOutOfRange { delay })?;
         if delay_ms == 0 {
@@ -290,18 +335,35 @@ pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
     }
     if let Some(text) = option_value(args, "--brightness") {
         let level: u32 = text.parse().map_err(|_| {
-            ScreenError::Usage(format!("--brightness {text:?} não é um número (0..=100)"))
+            ScreenError::Usage(
+                rust_i18n::t!(
+                    "cli.screen.brightness_is_not_a_number_0",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
         if level > u32::from(MAX_BRIGHTNESS) {
-            return Err(ScreenError::Usage(format!(
-                "--brightness {level} fora de 0..={MAX_BRIGHTNESS}"
-            )));
+            return Err(ScreenError::Usage(
+                rust_i18n::t!(
+                    "cli.screen.brightness_outside_0",
+                    a0 = level,
+                    a1 = MAX_BRIGHTNESS
+                )
+                .to_string(),
+            ));
         }
         chosen.push(Action::Brightness(level as u8));
     }
     if let Some(text) = option_value(args, "--effect") {
         let effect: u8 = text.parse().map_err(|_| {
-            ScreenError::Usage(format!("--effect {text:?} não é um byte (0..=255)"))
+            ScreenError::Usage(
+                rust_i18n::t!(
+                    "cli.screen.effect_is_not_a_byte_0",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
         chosen.push(Action::Effect(effect));
     }
@@ -311,8 +373,8 @@ pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
         0 => return Err(ScreenError::Usage(USAGE.to_string())),
         _ => {
             return Err(ScreenError::Usage(
-                "escolha uma ação por chamada: --image, --animation, --clock, --clear, \
-                 --language, --brightness ou --effect"
+                rust_i18n::t!("cli.screen.pick_one_action_per_call_image")
+                    .into_owned()
                     .to_string(),
             ))
         }
@@ -322,7 +384,7 @@ pub fn parse(args: &[String]) -> Result<Args, ScreenError> {
         && (option_value(args, "--format").is_some() || option_value(args, "--page-ms").is_some())
     {
         return Err(ScreenError::Usage(
-            "--format e --page-ms só valem para --image/--animation".to_string(),
+            rust_i18n::t!("cli.screen.format_and_page_ms_only_work").to_string(),
         ));
     }
 
@@ -378,11 +440,14 @@ fn load_rgb(path: &Path) -> Result<(u32, u32, Vec<u8>), ScreenError> {
     if rgb.dimensions() != (width, height) {
         return Err(ScreenError::Image {
             path: path.display().to_string(),
-            reason: format!(
-                "o cabeçalho diz {width}x{height} mas a decodificação deu {}x{}",
-                rgb.width(),
-                rgb.height()
-            ),
+            reason: rust_i18n::t!(
+                "cli.screen.the_header_says_x_but_decoding",
+                a0 = width,
+                a1 = height,
+                a2 = rgb.width(),
+                a3 = rgb.height()
+            )
+            .to_string(),
         });
     }
     Ok((width, height, rgb.into_raw()))
@@ -427,7 +492,7 @@ fn image_files(dir: &Path) -> Result<Vec<PathBuf>, ScreenError> {
     if files.is_empty() {
         return Err(ScreenError::Image {
             path: dir.display().to_string(),
-            reason: "nenhum arquivo de imagem no diretório".to_string(),
+            reason: rust_i18n::t!("cli.screen.no_image_file_in_the_directory").to_string(),
         });
     }
     Ok(files)
@@ -487,16 +552,20 @@ pub fn animation_from_dir(
         let frame_panel = panel_for(width, height)?;
         match panel {
             None => panel = Some(frame_panel),
-            Some(first) if first.width != frame_panel.width || first.height != frame_panel.height => {
-                return Err(ScreenError::Usage(format!(
-                    "{} é {}x{} e o primeiro quadro é {}x{}: todos os quadros precisam da mesma \
-                     geometria",
-                    path.display(),
-                    width,
-                    height,
-                    first.width,
-                    first.height
-                )))
+            Some(first)
+                if first.width != frame_panel.width || first.height != frame_panel.height =>
+            {
+                return Err(ScreenError::Usage(
+                    rust_i18n::t!(
+                        "cli.screen.is_x_and_the_first_frame",
+                        a0 = path.display(),
+                        a1 = width,
+                        a2 = height,
+                        a3 = first.width,
+                        a4 = first.height
+                    )
+                    .to_string(),
+                ))
             }
             Some(_) => {}
         }
@@ -543,56 +612,99 @@ pub fn describe(image: &ScreenImage) -> Result<ScreenPlan, ScreenError> {
         pages_per_frame,
         frames: image.frames.len(),
         packets: pages_per_frame * image.frames.len(),
-        delay_ms: image.frames.first().map(|frame| frame.delay_ms).unwrap_or(0),
+        delay_ms: image
+            .frames
+            .first()
+            .map(|frame| frame.delay_ms)
+            .unwrap_or(0),
     })
 }
 
-fn format_label(format: PixelFormat) -> &'static str {
+fn format_label(format: PixelFormat) -> std::borrow::Cow<'static, str> {
     match format {
-        PixelFormat::Rgb565 => "rgb565 (0x25, 2 B/pixel, big-endian)",
-        PixelFormat::Rgb888 => "rgb888 (0x29, 3 B/pixel, ordem de canal não estabelecida)",
+        PixelFormat::Rgb565 => rust_i18n::t!("cli.screen.rgb565_0x25_2_b_pixel_big"),
+        PixelFormat::Rgb888 => rust_i18n::t!("cli.screen.rgb888_0x29_3_b_pixel_channel"),
     }
 }
 
 fn print_packet(label: &str, packet: &[u8]) {
-    println!("  {label:<22}: {}", hex(packet));
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.screen.text",
+            a0 = format!("{:<22}", label),
+            a1 = hex(packet)
+        )
+    );
 }
 
 /// As duas primeiras e as duas últimas páginas, com a contagem total.
-pub fn print_image_plan(plan: &ScreenPlan, packets: &[[u8; REPORT_LEN]]) -> Result<(), ScreenError> {
+pub fn print_image_plan(
+    plan: &ScreenPlan,
+    packets: &[[u8; REPORT_LEN]],
+) -> Result<(), ScreenError> {
     if packets.len() != plan.packets {
-        return Err(ScreenError::Usage(format!(
-            "plano inconsistente: {} páginas calculadas, {} codificadas",
-            plan.packets,
-            packets.len()
-        )));
+        return Err(ScreenError::Usage(
+            rust_i18n::t!(
+                "cli.screen.inconsistent_plan_pages_computed_encoded",
+                a0 = plan.packets,
+                a1 = packets.len()
+            )
+            .to_string(),
+        ));
     }
-    println!("plano: {} quadros, {} páginas de {SCREEN_CHUNK_BYTES} B", plan.frames, plan.packets);
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.screen.plan_frames_pages_of_b",
+            a0 = plan.frames,
+            a1 = plan.packets,
+            a2 = SCREEN_CHUNK_BYTES
+        )
+    );
     if plan.frames == 1 {
-        println!("  atraso          : 0 (imagem estática)");
+        println!("{}", rust_i18n::t!("cli.screen.delay_0_still_image"));
     } else {
-        println!("  atraso          : {} ms por quadro", plan.delay_ms);
+        println!(
+            "{}",
+            rust_i18n::t!("cli.screen.delay_ms_per_frame", a0 = plan.delay_ms)
+        );
     }
     let pages = plan.pages_per_frame;
     let mut shown: Vec<(usize, String)> = Vec::new();
     for index in 0..packets.len().min(2) {
         shown.push((
             index,
-            format!("quadro {} · página {}", index / pages, index % pages),
+            rust_i18n::t!(
+                "cli.screen.frame_page",
+                a0 = index / pages,
+                a1 = index % pages
+            )
+            .to_string(),
         ));
     }
     if packets.len() > 4 {
         for index in packets.len() - 2..packets.len() {
             shown.push((
                 index,
-                format!("quadro {} · página {}", index / pages, index % pages),
+                rust_i18n::t!(
+                    "cli.screen.frame_page",
+                    a0 = index / pages,
+                    a1 = index % pages
+                )
+                .to_string(),
             ));
         }
     } else if packets.len() > 2 {
         for index in 2..packets.len() {
             shown.push((
                 index,
-                format!("quadro {} · página {}", index / pages, index % pages),
+                rust_i18n::t!(
+                    "cli.screen.frame_page",
+                    a0 = index / pages,
+                    a1 = index % pages
+                )
+                .to_string(),
             ));
         }
     }
@@ -617,7 +729,11 @@ pub struct HidSink {
 impl HidSink {
     pub fn open(vid: u16, pid: u16) -> Result<Self, ScreenError> {
         Transport::open(vid, pid)
-            .map(|transport| Self { vid, pid, transport })
+            .map(|transport| Self {
+                vid,
+                pid,
+                transport,
+            })
             .map_err(|error| ScreenError::Hid {
                 vid,
                 pid,
@@ -638,11 +754,13 @@ impl HidSink {
 
 impl PacketSink for HidSink {
     fn send(&mut self, packet: &[u8; REPORT_LEN]) -> Result<(), ScreenError> {
-        self.transport.send(packet).map_err(|error| ScreenError::Hid {
-            vid: self.vid,
-            pid: self.pid,
-            reason: error.to_string(),
-        })
+        self.transport
+            .send(packet)
+            .map_err(|error| ScreenError::Hid {
+                vid: self.vid,
+                pid: self.pid,
+                reason: error.to_string(),
+            })
     }
 }
 
@@ -669,14 +787,14 @@ pub fn local_now() -> Result<Clock, ScreenError> {
         .map_err(|error| ScreenError::Hid {
             vid: 0,
             pid: 0,
-            reason: format!("relógio do sistema antes de 1970: {error}"),
+            reason: rust_i18n::t!("cli.screen.system_clock_before_1970", a0 = error).to_string(),
         })?
         .as_secs() as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let ok = unsafe { libc::localtime_r(&seconds, &mut tm) };
     if ok.is_null() {
         return Err(ScreenError::Usage(
-            "não consegui converter o relógio do sistema para hora local".to_string(),
+            rust_i18n::t!("cli.screen.could_not_convert_the_system_clock").to_string(),
         ));
     }
     Clock::new(
@@ -691,15 +809,31 @@ pub fn local_now() -> Result<Clock, ScreenError> {
 }
 
 fn print_write_plan(action: &Action, vid: u16, pid: u16, packet: &[u8; REPORT_LEN]) {
-    println!("plano: {} — um frame de escrita", action.name());
-    println!("  destino : HID {vid:04x}:{pid:04x}, feature report de 64 B, report id 0");
-    println!("  frame   : {}", hex(packet));
-    println!("  leitura : nenhuma antes da escrita");
     println!(
-        "  {UNVERIFIED}: o frame vem do codec (sonix-codec/src/screen.rs), não de uma captura \
-         nesta bancada"
+        "{}",
+        rust_i18n::t!("cli.screen.plan_one_write_frame", a0 = action.name())
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.screen.target_hid_64_b_feature_report",
+            a0 = format!("{:04x}", vid),
+            a1 = format!("{:04x}", pid)
+        )
+    );
+    println!("{}", rust_i18n::t!("cli.screen.frame_2", a0 = hex(packet)));
+    println!("{}", rust_i18n::t!("cli.screen.read_none_before_the_write"));
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.screen.the_frame_comes_from_the_codec",
+            a0 = unverified()
+        )
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
 }
 
 /// Executa o plano sem dispositivo aberto: só imprime.
@@ -708,22 +842,51 @@ fn plan_only(args: &Args) -> Result<(), ScreenError> {
         Action::Image { path, format } => {
             let image = image_from_path(path, *format)?;
             let plan = describe(&image)?;
-            println!("screen — plano de imagem (nada foi enviado)");
-            println!("  painel          : {}x{}", plan.panel.width, plan.panel.height);
-            println!("  formato         : {}", format_label(plan.format));
-            println!("  arquivo         : {}", path.display());
             println!(
-                "  quadro          : {} B, {} páginas",
-                plan.bytes_per_frame, plan.pages_per_frame
+                "{}",
+                rust_i18n::t!("cli.screen.screen_image_plan_nothing_sent")
+            );
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.panel_x",
+                    a0 = plan.panel.width,
+                    a1 = plan.panel.height
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.screen.format", a0 = format_label(plan.format))
+            );
+            println!("{}", rust_i18n::t!("cli.screen.file", a0 = path.display()));
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.frame_b_pages",
+                    a0 = plan.bytes_per_frame,
+                    a1 = plan.pages_per_frame
+                )
             );
             let packets = image.encode()?;
             print_image_plan(&plan, &packets)?;
             println!(
-                "  cadência        : {} ms entre páginas, sem leitura antes da escrita",
-                args.page_ms
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.cadence_ms_between_pages_no_read",
+                    a0 = args.page_ms
+                )
             );
-            println!("  {UNVERIFIED}: o cabeçalho e o checksum vêm do codec, não de uma captura");
-            println!("dry-run: nada foi enviado; use --yes para escrever");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.the_header_and_checksum_come_from",
+                    a0 = unverified()
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+            );
             Ok(())
         }
         Action::Animation {
@@ -733,58 +896,119 @@ fn plan_only(args: &Args) -> Result<(), ScreenError> {
         } => {
             let (image, files) = animation_from_dir(dir, *format, *delay_ms)?;
             let plan = describe(&image)?;
-            println!("screen — plano de animação (nada foi enviado)");
-            println!("  diretório       : {}", dir.display());
-            println!("  painel          : {}x{}", plan.panel.width, plan.panel.height);
-            println!("  formato         : {}", format_label(plan.format));
             println!(
-                "  quadros         : {} ({} B cada, delay {} ms)",
-                plan.frames, plan.bytes_per_frame, plan.delay_ms
+                "{}",
+                rust_i18n::t!("cli.screen.screen_animation_plan_nothing_sent")
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.screen.directory", a0 = dir.display())
+            );
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.panel_x",
+                    a0 = plan.panel.width,
+                    a1 = plan.panel.height
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.screen.format", a0 = format_label(plan.format))
+            );
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.frames_b_each_delay_ms",
+                    a0 = plan.frames,
+                    a1 = plan.bytes_per_frame,
+                    a2 = plan.delay_ms
+                )
             );
             for (index, path) in files.iter().enumerate() {
-                println!("    quadro {index:>2}   : {}", path.display());
+                println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.screen.frame",
+                        a0 = format!("{:>2}", index),
+                        a1 = path.display()
+                    )
+                );
             }
             let packets = image.encode()?;
             print_image_plan(&plan, &packets)?;
             println!(
-                "  cadência        : {} ms entre páginas, sem leitura antes da escrita",
-                args.page_ms
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.cadence_ms_between_pages_no_read",
+                    a0 = args.page_ms
+                )
             );
-            println!("  {UNVERIFIED}: o cabeçalho e o checksum vêm do codec, não de uma captura");
-            println!("dry-run: nada foi enviado; use --yes para escrever");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.the_header_and_checksum_come_from",
+                    a0 = unverified()
+                )
+            );
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+            );
             Ok(())
         }
         Action::Clock => {
             let clock = local_now()?;
             let packet = clock_packet(&clock)?;
             println!(
-                "  relógio         : {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-                clock.year, clock.month, clock.day, clock.hour, clock.minute, clock.second
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.clock",
+                    a0 = format!("{:04}", clock.year),
+                    a1 = format!("{:02}", clock.month),
+                    a2 = format!("{:02}", clock.day),
+                    a3 = format!("{:02}", clock.hour),
+                    a4 = format!("{:02}", clock.minute),
+                    a5 = format!("{:02}", clock.second)
+                )
             );
             print_write_plan(&args.action, args.vid, args.pid, &packet);
             Ok(())
         }
         Action::Clear => {
             let packet = clear_screen_packet();
-            println!("  ack esperado    : AC AA AA 55 55 depois do frame");
+            println!("{}", rust_i18n::t!("cli.screen.expected_ack_ac_aa_aa_55"));
             print_write_plan(&args.action, args.vid, args.pid, &packet);
             Ok(())
         }
         Action::Language(language) => {
             let packet = language_packet(*language);
-            println!("  idioma          : {language:?} (código {})", language.code());
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.language_code",
+                    a0 = format!("{:?}", language),
+                    a1 = language.code()
+                )
+            );
             print_write_plan(&args.action, args.vid, args.pid, &packet);
             Ok(())
         }
         Action::Brightness(level) => {
             let packet = brightness_packet(*level)?;
-            println!("  brilho          : {level}");
+            println!("{}", rust_i18n::t!("cli.screen.brightness", a0 = level));
             print_write_plan(&args.action, args.vid, args.pid, &packet);
             Ok(())
         }
         Action::Effect(effect) => {
             let packet = effect_packet(*effect);
-            println!("  efeito          : {effect} (byte cru: o vendor não publica vocabulário)");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.effect_raw_byte_the_vendor_publishes",
+                    a0 = effect
+                )
+            );
             print_write_plan(&args.action, args.vid, args.pid, &packet);
             Ok(())
         }
@@ -799,14 +1023,24 @@ fn write_with_sink(args: &Args, sink: &mut dyn PacketSink) -> Result<(), ScreenE
             let plan = describe(&image)?;
             let packets = image.encode()?;
             println!(
-                "enviando: imagem {}x{}, {} páginas, {} ms entre páginas",
-                plan.panel.width, plan.panel.height, plan.packets, args.page_ms
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sending_image_x_pages_ms_between",
+                    a0 = plan.panel.width,
+                    a1 = plan.panel.height,
+                    a2 = plan.packets,
+                    a3 = args.page_ms
+                )
             );
             let started = Instant::now();
             let sent = send_packets(sink, &packets, args.page_ms)?;
             println!(
-                "enviado : {sent} páginas em {:.1} s",
-                started.elapsed().as_secs_f64()
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sent_pages_in_s",
+                    a0 = sent,
+                    a1 = format!("{:.1}", started.elapsed().as_secs_f64())
+                )
             );
             Ok(())
         }
@@ -819,15 +1053,24 @@ fn write_with_sink(args: &Args, sink: &mut dyn PacketSink) -> Result<(), ScreenE
             let plan = describe(&image)?;
             let packets = image.encode()?;
             println!(
-                "enviando: animação de {} quadros, {} páginas por quadro, delay {} ms",
-                plan.frames, plan.pages_per_frame, plan.delay_ms
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sending_animation_of_frames_pages_per",
+                    a0 = plan.frames,
+                    a1 = plan.pages_per_frame,
+                    a2 = plan.delay_ms
+                )
             );
             let started = Instant::now();
             let sent = send_packets(sink, &packets, args.page_ms)?;
             println!(
-                "enviado : {sent} páginas ({} frames) em {:.1} s",
-                plan.frames,
-                started.elapsed().as_secs_f64()
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sent_pages_frames_in_s",
+                    a0 = sent,
+                    a1 = plan.frames,
+                    a2 = format!("{:.1}", started.elapsed().as_secs_f64())
+                )
             );
             Ok(())
         }
@@ -835,31 +1078,51 @@ fn write_with_sink(args: &Args, sink: &mut dyn PacketSink) -> Result<(), ScreenE
             let clock = local_now()?;
             let packet = clock_packet(&clock)?;
             sink.send(&packet)?;
-            println!("enviado: 0x28 com {:02}:{:02}:{:02}", clock.hour, clock.minute, clock.second);
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sent_0x28_with",
+                    a0 = format!("{:02}", clock.hour),
+                    a1 = format!("{:02}", clock.minute),
+                    a2 = format!("{:02}", clock.second)
+                )
+            );
             Ok(())
         }
         Action::Clear => {
             let packet = clear_screen_packet();
             sink.send(&packet)?;
-            println!("enviado: 0xAC (limpar)");
+            println!("{}", rust_i18n::t!("cli.screen.sent_0xac_clear"));
             Ok(())
         }
         Action::Language(language) => {
             let packet = language_packet(*language);
             sink.send(&packet)?;
-            println!("enviado: 0x27 idioma {language:?}");
+            println!(
+                "{}",
+                rust_i18n::t!(
+                    "cli.screen.sent_0x27_language",
+                    a0 = format!("{:?}", language)
+                )
+            );
             Ok(())
         }
         Action::Brightness(level) => {
             let packet = brightness_packet(*level)?;
             sink.send(&packet)?;
-            println!("enviado: 0x2E brilho {level}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.screen.sent_0x2e_brightness", a0 = level)
+            );
             Ok(())
         }
         Action::Effect(effect) => {
             let packet = effect_packet(*effect);
             sink.send(&packet)?;
-            println!("enviado: 0x2B efeito {effect}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.screen.sent_0x2b_effect", a0 = effect)
+            );
             Ok(())
         }
     }
@@ -878,11 +1141,14 @@ fn run(args: &Args) -> Result<(), ScreenError> {
                 ClearAck::parse(&reply).map_err(|_| ScreenError::ClearAckMismatch {
                     reply: hex(&reply[..5.min(reply.len())]),
                 })?;
-                println!("ack     : AC AA AA 55 55 — limpeza confirmada pelo painel");
+                println!("{}", rust_i18n::t!("cli.screen.ack_ac_aa_aa_55_55"));
                 Ok(())
             }
             Err(error) => {
-                println!("ack     : sem resposta ({error}); a limpeza não foi confirmada");
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.screen.ack_no_reply_the_clear_was", a0 = error)
+                );
                 Ok(())
             }
         }
@@ -893,20 +1159,20 @@ fn run(args: &Args) -> Result<(), ScreenError> {
 
 pub fn cli(args: &[String]) -> ExitCode {
     if has(args, "--help") || has(args, "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::from(2);
         }
     };
     match run(&parsed) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -987,15 +1253,20 @@ mod tests {
                 delay_ms: 20,
             })
             .collect();
-        let image = ScreenImage::animation(panel, PixelFormat::Rgb565, 1, frames).expect("animação");
+        let image =
+            ScreenImage::animation(panel, PixelFormat::Rgb565, 1, frames).expect("animação");
         let plan = describe(&image).expect("plano");
         assert_eq!(plan.frames, 3);
         assert_eq!(plan.pages_per_frame, 64 * 64 * 2 / 56 + 1);
         let packets = image.encode().expect("encode");
         assert_eq!(packets.len(), plan.packets);
         let first = sonix_codec::screen::decode_image_chunk(&packets[0]).expect("página");
-        assert_eq!((first.frame_index, first.frame_count, first.delay_ms), (0, 3, 20));
-        let last = sonix_codec::screen::decode_image_chunk(packets.last().unwrap()).expect("página");
+        assert_eq!(
+            (first.frame_index, first.frame_count, first.delay_ms),
+            (0, 3, 20)
+        );
+        let last =
+            sonix_codec::screen::decode_image_chunk(packets.last().unwrap()).expect("página");
         assert_eq!(last.frame_index, 2);
         assert_eq!(last.delay_ms, 20);
     }
@@ -1080,7 +1351,12 @@ mod tests {
 
     #[test]
     fn o_parse_recusa_duas_acoes_e_delay_zero() {
-        let two = vec!["0c45".into(), "8009".into(), "--clock".into(), "--clear".into()];
+        let two = vec![
+            "0c45".into(),
+            "8009".into(),
+            "--clock".into(),
+            "--clear".into(),
+        ];
         assert!(parse(&two).is_err());
 
         let no_delay = vec![

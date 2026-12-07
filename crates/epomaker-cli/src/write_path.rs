@@ -92,7 +92,7 @@ fn write_file(file: &BackupFile, path: &Path) -> Result<(), CliError> {
     if !read_back.same_content(&sealed) {
         return Err(CliError::Io {
             path: path.display().to_string(),
-            reason: "o arquivo relido não é o backup gravado".to_string(),
+            reason: rust_i18n::t!("cli.write_path.the_re_read_file_is_not").to_string(),
         });
     }
     Ok(())
@@ -157,20 +157,27 @@ impl DiffReport {
     pub fn render(&self) -> String {
         let mut out = Vec::new();
         if self.changes.is_empty() {
-            out.push("nenhuma mudança semântica".to_string());
+            out.push(rust_i18n::t!("cli.region.no_semantic_change").to_string());
         }
         for change in &self.changes {
             out.push(format!("  {}", change.describe(self.variant)));
         }
         let s = &self.summary;
-        out.push(format!(
-            "{} mudança(s): {} slot(s), {} macro(s), {} iluminação, identidade {}",
-            s.total,
-            s.slots,
-            s.macros,
-            s.lighting,
-            if s.identity { "diferente" } else { "igual" }
-        ));
+        out.push(
+            rust_i18n::t!(
+                "cli.write_path.change_s_slot_s_macro_s",
+                a0 = s.total,
+                a1 = s.slots,
+                a2 = s.macros,
+                a3 = s.lighting,
+                a4 = if s.identity {
+                    rust_i18n::t!("cli.write_path.different")
+                } else {
+                    rust_i18n::t!("cli.write_path.same")
+                }
+            )
+            .to_string(),
+        );
         out.join("\n")
     }
 }
@@ -214,22 +221,30 @@ impl PlanReport {
     }
 
     fn render_with(&self, applied: bool) -> String {
-        let mut out = vec![format!(
-            "Plano de escrita ({}): {} escrita(s)",
-            if applied { "aplicado" } else { "dry-run" },
-            self.writes
-        )];
+        let mut out = vec![rust_i18n::t!(
+            "cli.write_path.write_plan_write_s",
+            a0 = if applied {
+                rust_i18n::t!("cli.write_path.applied").into_owned()
+            } else {
+                "dry-run".to_string()
+            },
+            a1 = self.writes
+        )
+        .to_string()];
         out.extend(self.lines.iter().cloned());
         if self.write_opcodes.is_empty() {
-            out.push("nada a escrever".to_string());
+            out.push(rust_i18n::t!("cli.write_path.nothing_to_write").to_string());
         } else {
-            out.push(format!(
-                "opcodes de escrita: {} | verificação: {}",
-                hex_list(&self.write_opcodes),
-                hex_list(&self.verify_opcodes)
-            ));
+            out.push(
+                rust_i18n::t!(
+                    "cli.write_path.write_opcodes_verify",
+                    a0 = hex_list(&self.write_opcodes),
+                    a1 = hex_list(&self.verify_opcodes)
+                )
+                .to_string(),
+            );
             if !applied {
-                out.push("nenhum byte foi enviado (sem --yes)".to_string());
+                out.push(rust_i18n::t!("cli.write_path.no_byte_was_sent_without_yes").to_string());
             }
         }
         out.join("\n")
@@ -244,15 +259,18 @@ pub fn plan_report(plan: &Plan, profile: &BoardProfile) -> Result<PlanReport, Cl
 
     for (at, value) in plan.slots() {
         let opcode = slot_write_opcode(family, at.layer);
-        report.lines.push(format!(
-            "  perfil {} camada {} slot {} → {}: escreve opcode {:#04x} (bytes {})",
-            at.profile,
-            layer_name(at.layer),
-            at.slot,
-            BackupSlot::from_royuan(value).describe(ProtocolVariant::RoyuanYc500),
-            opcode,
-            hex_bytes(&value.encode())
-        ));
+        report.lines.push(
+            rust_i18n::t!(
+                "cli.write_path.profile_layer_slot_writes_opcode_bytes",
+                a0 = at.profile,
+                a1 = layer_name(at.layer),
+                a2 = at.slot,
+                a3 = BackupSlot::from_royuan(value).describe(ProtocolVariant::RoyuanYc500),
+                a4 = format!("{:#04x}", opcode),
+                a5 = hex_bytes(&value.encode())
+            )
+            .to_string(),
+        );
         push_opcode(&mut report.write_opcodes, opcode);
         let (page, _) = at.locate(family)?;
         let verify = match at.layer {
@@ -260,19 +278,32 @@ pub fn plan_report(plan: &Plan, profile: &BoardProfile) -> Result<PlanReport, Cl
             LayerKind::Fn => opcodes.get_fn,
         };
         push_opcode(&mut report.verify_opcodes, verify);
-        report.lines.push(format!(
-            "    relê {page} com opcode {verify:#04x} para conferir"
-        ));
+        report.lines.push(
+            rust_i18n::t!(
+                "cli.write_path.re_reads_with_opcode_to_check",
+                a0 = page,
+                a1 = format!("{:#04x}", verify)
+            )
+            .to_string(),
+        );
         report.writes += 1;
         report.slots += 1;
     }
 
     if let Some(light) = plan.lighting() {
         let rgb = light.rgb;
-        report.lines.push(format!(
-            "  iluminação: escreve opcode {:#04x} (modo {}, brilho {}, cor {:02x}{:02x}{:02x})",
-            opcodes.set_ledparam, light.mode, light.brightness, rgb.r, rgb.g, rgb.b
-        ));
+        report.lines.push(
+            rust_i18n::t!(
+                "cli.write_path.lighting_writes_opcode_mode_brightness_colour",
+                a0 = format!("{:#04x}", opcodes.set_ledparam),
+                a1 = light.mode,
+                a2 = light.brightness,
+                a3 = format!("{:02x}", rgb.r),
+                a4 = format!("{:02x}", rgb.g),
+                a5 = format!("{:02x}", rgb.b)
+            )
+            .to_string(),
+        );
         push_opcode(&mut report.write_opcodes, opcodes.set_ledparam);
         push_opcode(&mut report.verify_opcodes, opcodes.get_ledparam);
         report.writes += 1;
@@ -337,7 +368,11 @@ pub fn run_restore<K: Keyboard>(
     verify_identity(&target, board)?;
     let profile = board.profile()?;
 
-    let current = Backup::capture(keyboard, &profile, "estado antes do restore")?;
+    let current = Backup::capture(
+        keyboard,
+        &profile,
+        &rust_i18n::t!("cli.region.state_before_the_restore"),
+    )?;
     let current_file = file_from_ops(&current, board, now())?;
     let changes = backup_store::diff(&current_file, &target);
     let plan = plan_from_changes(&changes)?;
@@ -408,18 +443,25 @@ pub fn run_keymap_apply<K: Keyboard>(
         });
     }
 
-    let current = Backup::capture(keyboard, &profile, "antes do apply")?;
+    let current = Backup::capture(
+        keyboard,
+        &profile,
+        &rust_i18n::t!("cli.region.before_the_apply"),
+    )?;
     // Mesma recusa do caminho por região: a Fn não se remapeia
     // ("Fn按键无法修改", `index.e985458e.js:487`). O backup recém-lido é o
     // estado real da placa, então a checagem acontece antes de qualquer frame.
     if spec.layer == royuan_codec::LayerKind::Base {
         let at = Slot::new(spec.layer, spec.profile, spec.index);
         if current.slot_value(at, profile.family())?.is_fn() {
-            return Err(CliError::Usage(format!(
-                "o slot {} do perfil {} é a tecla Fn ([0x0A,0x01,0x00,0x00]); \
-                 o fornecedor não permite remapear a Fn (Fn按键无法修改)",
-                spec.index, spec.profile
-            )));
+            return Err(CliError::Usage(
+                rust_i18n::t!(
+                    "cli.write_path.slot_of_profile_is_the_fn",
+                    a0 = spec.index,
+                    a1 = spec.profile
+                )
+                .to_string(),
+            ));
         }
     }
     let safety = board.safety_path();
@@ -461,31 +503,35 @@ pub fn verify_identity(file: &BackupFile, board: &Board) -> Result<(), CliError>
 pub fn parse_spec(text: &str, profile: u8) -> Result<KeymapSpec, CliError> {
     let parts: Vec<&str> = text.splitn(3, ':').collect();
     if parts.len() != 3 {
-        return Err(CliError::Usage(format!(
-            "--keymap espera CAMADA:INDICE:VALOR (ex.: base:12:hid:04), veio `{text}`"
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!("cli.region.keymap_expects_layer_index_value_e", a0 = text).to_string(),
+        ));
     }
     let layer = match parts[0].to_ascii_lowercase().as_str() {
         "base" | "0" => LayerKind::Base,
         "fn" | "1" => LayerKind::Fn,
         other => {
-            return Err(CliError::Usage(format!(
-                "camada desconhecida `{other}`; use base ou fn"
-            )))
+            return Err(CliError::Usage(
+                rust_i18n::t!("cli.region.unknown_layer_use_base_or_fn", a0 = other).to_string(),
+            ))
         }
     };
-    let index: u8 = parts[1]
-        .parse()
-        .map_err(|_| CliError::Usage(format!("índice inválido `{}`", parts[1])))?;
+    let index: u8 = parts[1].parse().map_err(|_| {
+        CliError::Usage(rust_i18n::t!("cli.region.invalid_index", a0 = parts[1]).to_string())
+    })?;
     if index as usize >= royuan_codec::keymap::SLOTS_PER_LAYER {
-        return Err(CliError::Usage(format!(
-            "índice {index} fora da camada (0..127)"
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!("cli.write_path.index_outside_the_layer_0_127", a0 = index).to_string(),
+        ));
     }
     if profile >= 8 {
-        return Err(CliError::Usage(format!(
-            "perfil {profile} fora do protocolo (0..7)"
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.write_path.profile_outside_the_protocol_0_7",
+                a0 = profile
+            )
+            .to_string(),
+        ));
     }
     Ok(KeymapSpec {
         layer,
@@ -507,9 +553,11 @@ pub fn parse_value(text: &str) -> Result<KeySlot, CliError> {
         });
     }
     if let Some(rest) = text.strip_prefix("macro:") {
-        let (mode, index) = rest
-            .split_once(',')
-            .ok_or_else(|| CliError::Usage("macro espera macro:MODO,INDICE".to_string()))?;
+        let (mode, index) = rest.split_once(',').ok_or_else(|| {
+            CliError::Usage(
+                rust_i18n::t!("cli.write_path.macro_expects_macro_mode_index").to_string(),
+            )
+        })?;
         return Ok(KeySlot::Macro {
             mode: royuan_codec::MacroMode::from_code(parse_u8(mode)?),
             index: parse_u8(index)?,
@@ -531,10 +579,9 @@ pub fn parse_value(text: &str) -> Result<KeySlot, CliError> {
                 .map(parse_u8)
                 .collect::<Result<_, _>>()?
         };
-        let bytes: [u8; 4] = bytes
-            .as_slice()
-            .try_into()
-            .map_err(|_| CliError::Usage("raw espera exatamente 4 bytes".to_string()))?;
+        let bytes: [u8; 4] = bytes.as_slice().try_into().map_err(|_| {
+            CliError::Usage(rust_i18n::t!("cli.write_path.raw_expects_exactly_4_bytes").to_string())
+        })?;
         return Ok(KeySlot::Raw(bytes));
     }
     // Bare: 8 dígitos hexadecimais são os 4 bytes crus; o resto é usage HID.
@@ -542,8 +589,11 @@ pub fn parse_value(text: &str) -> Result<KeySlot, CliError> {
     if digits.len() == 8 && digits.chars().all(|c| c.is_ascii_hexdigit()) {
         let mut bytes = [0u8; 4];
         for (i, slot) in bytes.iter_mut().enumerate() {
-            *slot = u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16)
-                .map_err(|_| CliError::Usage(format!("valor inválido `{text}`")))?;
+            *slot = u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).map_err(|_| {
+                CliError::Usage(
+                    rust_i18n::t!("cli.write_path.invalid_value", a0 = text).to_string(),
+                )
+            })?;
         }
         return Ok(KeySlot::Raw(bytes));
     }
@@ -557,8 +607,9 @@ fn parse_u8(text: &str) -> Result<u8, CliError> {
         .trim()
         .trim_start_matches("0x")
         .trim_start_matches("0X");
-    u8::from_str_radix(text, 16)
-        .map_err(|_| CliError::Usage(format!("valor hex inválido `{text}`")))
+    u8::from_str_radix(text, 16).map_err(|_| {
+        CliError::Usage(rust_i18n::t!("cli.region.invalid_hex_value", a0 = text).to_string())
+    })
 }
 
 fn parse_hex_u16(text: &str) -> Result<u16, CliError> {
@@ -566,8 +617,9 @@ fn parse_hex_u16(text: &str) -> Result<u16, CliError> {
         .trim()
         .trim_start_matches("0x")
         .trim_start_matches("0X");
-    u16::from_str_radix(text, 16)
-        .map_err(|_| CliError::Usage(format!("valor hex inválido `{text}`")))
+    u16::from_str_radix(text, 16).map_err(|_| {
+        CliError::Usage(rust_i18n::t!("cli.region.invalid_hex_value", a0 = text).to_string())
+    })
 }
 
 // -------------------------------------------------------------------- apoio
@@ -594,8 +646,9 @@ fn to_royuan_layer(layer: BackupLayer) -> LayerKind {
 }
 
 fn led_from_state(state: LightingState) -> Result<LedParam, CliError> {
-    let speed = Speed::from_host(state.speed)
-        .map_err(|e| CliError::Usage(format!("velocidade de iluminação inválida: {e}")))?;
+    let speed = Speed::from_host(state.speed).map_err(|e| {
+        CliError::Usage(rust_i18n::t!("cli.write_path.invalid_lighting_speed", a0 = e).to_string())
+    })?;
     Ok(LedParam::new(
         state.mode,
         speed,
@@ -789,6 +842,7 @@ mod tests {
 
     #[test]
     fn diff_reporta_contagens_semanticas() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let board = board(0x5043);
         let mut keyboard = simulated();
         let before = tmp_file("diff-a.epbk");

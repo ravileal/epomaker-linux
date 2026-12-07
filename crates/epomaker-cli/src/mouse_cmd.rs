@@ -51,75 +51,13 @@ use ch585_codec::{
 };
 
 use crate::profile_cmd::{
-    hex, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS, UNVERIFIED,
+    hex, unverified, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS,
     WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker mouse — lê e escreve cada ajuste do mouse CH585 separadamente
-
-USAGE:
-    epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--yes]
-                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
-                           [--dpi-step N] [--sensor NOME] [--gap-ms N]
-
-Leituras (--get, ou nada): um GET por ajuste, um frame cada, com --gap-ms entre
-eles, e o valor lido:
-    dpi        GET_SENSOR_DPI  0x90 [perfil]   (8 estágios)
-    polling    GET_POLLING_RATE 0x88
-    keyresp    GET_KEY_RESPONSE 0x8C
-    motion     GET_MOTION_SYNC  0x94
-    angle      GET_ANGLE_TUNE   0x98
-    alwaysfire GET_DOWNCOUNT    0x8B
-    lift       GET_LIFT_CUTOFF  0x91
-    debounce   GET_DEBOUNCE     0x84
-    wheel      GET_WHEEL_RELEASE_TIME 0x85
-    line       GET_LINE_CORRECTION 0x92
-    ripple     GET_RIPPLE_CONTROL  0x93
-    killmode   GET_FPS_20000    0x95
-    led        GET_RECEIVER_LED 0x99
-    profile    GET_PROFILE      0x82
-
-Escritas (--set, cada uma um frame):
-    --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — a lista vira os estágios
-                                (1..=8); o slot atual continua se ainda existir
-    --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)
-    --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)
-    --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)
-    --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)
-    --set always-fire=120       SET_DOWNCOUNT 0x0B (segundos, 1..=255)
-    --set lift-off=1            SET_LIFT_CUTOFF 0x11 (índice 0..=2 do sensor)
-    --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)
-    --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)
-    --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)
-    --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)
-    --set kill-mode=on          SET_FPS_20000 0x15 (on|off; é o mesmo frame)
-    --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (modo,velocidade,
-                                brilho,RGB; liga o LED)
-    --set receiver-led=off      SET_RECEIVER_LED 0x19 com o byte 8 = 1
-    --set profile=1             SET_PROFILE 0x02 (perfil onboard 0..=7)
-
-Cada escrita: lê o valor antes (1 frame, o GET do mesmo bloco), imprime o frame
-em hex, dorme 10 ms, envia, dorme 100 ms, relê o mesmo bloco e compara. Sem
---yes nada é enviado; --plan vence --yes.
-
---dpi-min N (padrão 50), --dpi-max N (padrão 12000) e --dpi-step N (padrão 50)
-são a faixa usada por este comando: os três vêm da linha de comando, nunca do
-modelo (o comando não consulta o catálogo), e o teto é o que o fio conhece —
-16 bits. Cada estágio de `--set dpi=` é validado contra essa faixa e o passo
-antes de qualquer frame; `--dpi-min` acima de `--dpi-max`, passo 0 ou valor que
-não cabe no u16 são erro tipado de uso, com o comando encerrando sem tocar o HID.
---sensor NOME (paw3395 padrão, paw3399, paw3950, paw3311, s205) escolhe a tabela
-de lift-off e recusa o que o sensor não declara.
-
---set polling aceita toda a tabela (125..8000 Hz); um modelo sem 8K devolve
-outra taxa na releitura e o comando aborta — a conferência é quem decide.
---family F só valida o par USB ambíguo (ch585|gen2|yc500); o comando não muda
-de frame por causa dela.
-
-Escritas marcadas NÃO VERIFICADO EM HARDWARE: os frames vêm do codec
-(re/vendor/bundle.pretty.js:73819-73822, 75700-76230), não de uma captura.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.mouse")
+}
 
 /// Maior perfil que o fio endereça.
 pub const PROFILE_MAX: u8 = 7;
@@ -157,33 +95,49 @@ pub enum MouseChange {
 impl MouseChange {
     pub fn label(&self) -> String {
         match self {
-            MouseChange::Dpi(values) => format!(
-                "dpi := {}",
-                values
+            MouseChange::Dpi(values) => rust_i18n::t!(
+                "cli.mouse.dpi",
+                a0 = values
                     .iter()
                     .map(u16::to_string)
                     .collect::<Vec<_>>()
                     .join(",")
-            ),
-            MouseChange::Polling(rate) => format!("polling := {} Hz", rate.hz()),
-            MouseChange::KeyResponse(mode) => format!(
-                "key-response := {}",
-                match mode {
+            )
+            .to_string(),
+            MouseChange::Polling(rate) => {
+                rust_i18n::t!("cli.mouse.polling_hz", a0 = rate.hz()).to_string()
+            }
+            MouseChange::KeyResponse(mode) => rust_i18n::t!(
+                "cli.mouse.key_response",
+                a0 = match mode {
                     KeyResponse::Stable => "stable",
                     KeyResponse::Extreme => "extreme",
                 }
-            ),
+            )
+            .to_string(),
             MouseChange::MotionSync(on) => on_off("motion-sync", *on),
-            MouseChange::AngleTune(angle) => format!("angle-tune := {angle}°"),
-            MouseChange::AlwaysFire(seconds) => format!("always-fire := {seconds} s"),
-            MouseChange::LiftCutoff(index) => format!("lift-off := índice {index}"),
-            MouseChange::Debounce(ms) => format!("debounce := {ms} ms"),
-            MouseChange::WheelRelease(ms) => format!("wheel-release := {ms} ms"),
+            MouseChange::AngleTune(angle) => {
+                rust_i18n::t!("cli.mouse.angle_tune", a0 = angle).to_string()
+            }
+            MouseChange::AlwaysFire(seconds) => {
+                rust_i18n::t!("cli.mouse.always_fire_s", a0 = seconds).to_string()
+            }
+            MouseChange::LiftCutoff(index) => {
+                rust_i18n::t!("cli.mouse.lift_off_index", a0 = index).to_string()
+            }
+            MouseChange::Debounce(ms) => {
+                rust_i18n::t!("cli.mouse.debounce_ms", a0 = ms).to_string()
+            }
+            MouseChange::WheelRelease(ms) => {
+                rust_i18n::t!("cli.mouse.wheel_release_ms", a0 = ms).to_string()
+            }
             MouseChange::LineCorrection(on) => on_off("line-correction", *on),
             MouseChange::Ripple(on) => on_off("ripple", *on),
             MouseChange::KillMode(on) => on_off("kill-mode", *on),
             MouseChange::ReceiverLed { enabled, .. } => on_off("receiver-led", *enabled),
-            MouseChange::Profile(profile) => format!("profile := {profile}"),
+            MouseChange::Profile(profile) => {
+                rust_i18n::t!("cli.mouse.profile", a0 = profile).to_string()
+            }
         }
     }
 
@@ -229,7 +183,16 @@ impl MouseChange {
 }
 
 fn on_off(what: &str, on: bool) -> String {
-    format!("{what} := {}", if on { "ligado" } else { "desligado" })
+    rust_i18n::t!(
+        "cli.mouse.text",
+        a0 = what,
+        a1 = if on {
+            rust_i18n::t!("cli.common.on")
+        } else {
+            rust_i18n::t!("cli.common.off")
+        }
+    )
+    .to_string()
 }
 
 /// A faixa de DPI do comando, como `--dpi-min`/`--dpi-max`/`--dpi-step` a
@@ -269,25 +232,53 @@ impl std::fmt::Display for DpiSpecError {
         match self {
             DpiSpecError::AboveWire { flag, value } => write!(
                 f,
-                "{flag}: {value} não cabe nos 16 bits do fio (máximo {})",
-                u16::MAX
+                "{}",
+                rust_i18n::t!(
+                    "cli.mouse.does_not_fit_in_the_wire",
+                    a0 = flag,
+                    a1 = value,
+                    a2 = u16::MAX
+                )
             ),
             DpiSpecError::MinZero => {
-                f.write_str("--dpi-min 0: o mínimo do sensor é pelo menos 1 DPI")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.mouse.dpi_min_0_the_sensor_minimum")
+                )
             }
             DpiSpecError::MinAboveMax { min, max } => write!(
                 f,
-                "--dpi-min {min} maior que --dpi-max {max}: a faixa ficaria vazia"
+                "{}",
+                rust_i18n::t!("cli.mouse.dpi_min_greater_than_dpi_max", a0 = min, a1 = max)
             ),
-            DpiSpecError::StepZero => f.write_str("--dpi-step 0 não divide nada"),
+            DpiSpecError::StepZero => {
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.mouse.dpi_step_0_divides_nothing")
+                )
+            }
             DpiSpecError::ValueBelowMin { value, min } => {
-                write!(f, "dpi {value} abaixo de --dpi-min {min}")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.mouse.dpi_below_dpi_min", a0 = value, a1 = min)
+                )
             }
             DpiSpecError::ValueAboveMax { value, max } => {
-                write!(f, "dpi {value} acima de --dpi-max {max}")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.mouse.dpi_above_dpi_max", a0 = value, a1 = max)
+                )
             }
             DpiSpecError::ValueOffStep { value, step } => {
-                write!(f, "dpi {value} não é múltiplo de --dpi-step {step}")
+                write!(
+                    f,
+                    "{}",
+                    rust_i18n::t!("cli.mouse.dpi_is_not_a_multiple_of", a0 = value, a1 = step)
+                )
             }
         }
     }
@@ -398,9 +389,8 @@ impl Default for Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker mouse VID PID [--get] [--set CHAVE=VALOR ...] \
-                         [--plan|--yes] [--profile N] [--family F] [--dpi-min N] \
-                         [--dpi-max N] [--dpi-step N] [--sensor NOME] [--gap-ms N]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.mouse");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -421,7 +411,9 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
             "--family" => index += 1, // consumido pelo main
             "--profile" => {
                 let text = args.get(index + 1).ok_or_else(|| {
-                    CfgError::Usage("--profile exige um número (0..=7)".to_string())
+                    CfgError::Usage(
+                        rust_i18n::t!("cli.mouse.profile_requires_a_number_0_7").to_string(),
+                    )
                 })?;
                 parsed.profile = profile_number(text)?;
                 index += 1;
@@ -439,15 +431,17 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
                 parsed.gap_ms = number_flag(args, &mut index, "--gap-ms")?;
             }
             "--sensor" => {
-                let text = args
-                    .get(index + 1)
-                    .ok_or_else(|| CfgError::Usage("--sensor exige um nome".to_string()))?;
+                let text = args.get(index + 1).ok_or_else(|| {
+                    CfgError::Usage(rust_i18n::t!("cli.mouse.sensor_requires_a_name").to_string())
+                })?;
                 parsed.sensor = sensor_named(text)?;
                 index += 1;
             }
             "--set" => {
                 let pair = args.get(index + 1).ok_or_else(|| {
-                    CfgError::Usage("--set exige CHAVE=VALOR (ex.: --set debounce=4)".to_string())
+                    CfgError::Usage(
+                        rust_i18n::t!("cli.mouse.set_requires_key_value_e_g").to_string(),
+                    )
                 })?;
                 parsed.changes.push(parse_pair(pair)?);
                 index += 1;
@@ -457,48 +451,82 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
                 parsed.changes.push(parse_pair(pair)?);
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "argumento desconhecido: {other:?}\n{USAGE}"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.cli.unknown_argument",
+                        a0 = format!("{:?}", other),
+                        a1 = USAGE
+                    )
+                    .to_string(),
+                ))
             }
         }
         index += 1;
     }
     parsed.dpi.validate().map_err(spec_error)?;
-    parsed.dpi.check_changes(&parsed.changes).map_err(spec_error)?;
+    parsed
+        .dpi
+        .check_changes(&parsed.changes)
+        .map_err(spec_error)?;
     Ok(parsed)
 }
 
 fn number_flag(args: &[String], index: &mut usize, flag: &str) -> Result<u64, CfgError> {
-    let text = args
-        .get(*index + 1)
-        .ok_or_else(|| CfgError::Usage(format!("{flag} exige um número")))?;
+    let text = args.get(*index + 1).ok_or_else(|| {
+        CfgError::Usage(rust_i18n::t!("cli.mouse.requires_a_number", a0 = flag).to_string())
+    })?;
     *index += 1;
-    text.parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{flag}: {text:?} não é um número")))
+    text.parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = flag,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })
 }
 
 /// Lê uma flag de DPI e recusa o que não cabe no u16 do fio, com erro tipado —
 /// o `as u16` antigo truncava 70 000 para 4 464 em silêncio.
 fn dpi_flag(args: &[String], index: &mut usize, flag: &'static str) -> Result<u16, CfgError> {
-    let text = args
-        .get(*index + 1)
-        .ok_or_else(|| CfgError::Usage(format!("{flag} exige um número (0..=65535)")))?;
+    let text = args.get(*index + 1).ok_or_else(|| {
+        CfgError::Usage(rust_i18n::t!("cli.mouse.requires_a_number_0_65535", a0 = flag).to_string())
+    })?;
     *index += 1;
-    let value = text
-        .parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{flag}: {text:?} não é um número")))?;
+    let value = text.parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = flag,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     u16::try_from(value).map_err(|_| spec_error(DpiSpecError::AboveWire { flag, value }))
 }
 
 fn profile_number(text: &str) -> Result<u8, CfgError> {
-    let value = text
-        .parse::<u8>()
-        .map_err(|_| CfgError::Usage(format!("perfil {text:?} não é um número")))?;
+    let value = text.parse::<u8>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.profile_is_not_a_number",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > PROFILE_MAX {
-        return Err(CfgError::Usage(format!(
-            "perfil {value} fora de 0..={PROFILE_MAX}: o byte 1 do frame não endereça mais"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.profile_outside_0_frame_byte_1",
+                a0 = value,
+                a1 = PROFILE_MAX
+            )
+            .to_string(),
+        ));
     }
     Ok(value)
 }
@@ -510,18 +538,25 @@ fn sensor_named(text: &str) -> Result<SensorProfile, CfgError> {
         "paw3950" => Ok(SensorProfile::PAW3950),
         "paw3311" => Ok(SensorProfile::PAW3311),
         "s205" => Ok(SensorProfile::S205),
-        other => Err(CfgError::Usage(format!(
-            "sensor desconhecido: {other}; use paw3395, paw3399, paw3950, paw3311 ou s205"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950",
+                a0 = other
+            )
+            .to_string(),
+        )),
     }
 }
 
 fn parse_pair(pair: &str) -> Result<MouseChange, CfgError> {
     let (key, value) = pair.split_once('=').ok_or_else(|| {
-        CfgError::Usage(format!(
-            "esperava CHAVE=VALOR, veio {pair:?}; use debounce=4, dpi=800,1600, \
-             polling=1000, lift-off=1, kid"
-        ))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.expected_key_value_got_use_debounce",
+                a0 = format!("{:?}", pair)
+            )
+            .to_string(),
+        )
     })?;
     match key.trim().to_ascii_lowercase().as_str() {
         "dpi" => Ok(MouseChange::Dpi(parse_dpi_list(value)?)),
@@ -548,9 +583,9 @@ fn parse_pair(pair: &str) -> Result<MouseChange, CfgError> {
         }
         "receiver-led" | "led" => parse_receiver_led(value),
         "profile" => Ok(MouseChange::Profile(profile_number(value)?)),
-        other => Err(CfgError::Usage(format!(
-            "ajuste desconhecido: {other}; veja o --help do mouse"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!("cli.mouse.unknown_setting_see_the_mouse_help", a0 = other).to_string(),
+        )),
     }
 }
 
@@ -561,29 +596,40 @@ fn parse_dpi_list(text: &str) -> Result<Vec<u16>, CfgError> {
         .filter(|part| !part.is_empty())
         .collect();
     if parts.is_empty() || parts.len() > DPI_SLOTS {
-        return Err(CfgError::Usage(format!(
-            "dpi espera 1..={DPI_SLOTS} valores separados por vírgula; veio {}",
-            parts.len()
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.dpi_expects_1_comma_separated_values",
+                a0 = DPI_SLOTS,
+                a1 = parts.len()
+            )
+            .to_string(),
+        ));
     }
     parts
         .iter()
         .map(|part| {
-            part.parse::<u16>()
-                .map_err(|_| CfgError::Usage(format!("dpi: {part:?} não é um número")))
+            part.parse::<u16>().map_err(|_| {
+                CfgError::Usage(
+                    rust_i18n::t!("cli.mouse.dpi_is_not_a_number", a0 = format!("{:?}", part))
+                        .to_string(),
+                )
+            })
         })
         .collect()
 }
 
 fn parse_polling(text: &str) -> Result<PollingRate, CfgError> {
-    let hz = text
-        .trim()
-        .parse::<u32>()
-        .map_err(|_| CfgError::Usage(format!("polling: {text:?} não é um número de Hz")))?;
+    let hz = text.trim().parse::<u32>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.polling_is_not_a_hz_number",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     PollingRate::from_hz(hz).ok_or_else(|| {
-        CfgError::Usage(format!(
-            "polling: {hz} Hz não está na tabela do vendor (125, 250, 500, 1000, 2000, 4000, 8000)"
-        ))
+        CfgError::Usage(rust_i18n::t!("cli.mouse.polling_hz_is_not_in_the", a0 = hz).to_string())
     })
 }
 
@@ -591,9 +637,13 @@ fn parse_key_response(text: &str) -> Result<KeyResponse, CfgError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "extreme" | "1" => Ok(KeyResponse::Extreme),
         "stable" | "0" => Ok(KeyResponse::Stable),
-        other => Err(CfgError::Usage(format!(
-            "key-response: {other:?} não é stable nem extreme"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.key_response_is_neither_stable_nor",
+                a0 = format!("{:?}", other)
+            )
+            .to_string(),
+        )),
     }
 }
 
@@ -601,21 +651,31 @@ fn parse_bool(text: &str, what: &str) -> Result<bool, CfgError> {
     match text.trim().to_ascii_lowercase().as_str() {
         "1" | "on" | "ligado" | "true" | "sim" => Ok(true),
         "0" | "off" | "desligado" | "false" | "nao" | "não" => Ok(false),
-        other => Err(CfgError::Usage(format!(
-            "{what}: {other:?} não é on nem off"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.is_neither_on_nor_off",
+                a0 = what,
+                a1 = format!("{:?}", other)
+            )
+            .to_string(),
+        )),
     }
 }
 
 fn parse_angle(text: &str) -> Result<i8, CfgError> {
-    let value: i32 = text
-        .trim()
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("angle-tune: {text:?} não é um número")))?;
+    let value: i32 = text.trim().parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.angle_tune_is_not_a_number",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if !(-90..=90).contains(&value) {
-        return Err(CfgError::Usage(format!(
-            "angle-tune: {value} fora de -90..=90 graus"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.mouse.angle_tune_outside_90_90_degrees", a0 = value).to_string(),
+        ));
     }
     Ok(value as i8)
 }
@@ -624,27 +684,38 @@ fn lift_index(text: &str) -> Result<u8, CfgError> {
     let text = text.trim();
     // Aceita `1` (índice) ou `1mm`/`1.0mm` (o mm do sensor).
     if let Some(mm_text) = text.strip_suffix("mm") {
-        let mm: f32 = mm_text
-            .trim()
-            .parse()
-            .map_err(|_| CfgError::Usage(format!("lift-off: {text:?} não é um número")))?;
+        let mm: f32 = mm_text.trim().parse().map_err(|_| {
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.mouse.lift_off_is_not_a_number",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
+        })?;
         return SensorProfile::PAW3395
             .lift_cutoff_index(mm)
             .or_else(|| SensorProfile::PAW3399.lift_cutoff_index(mm))
             .or_else(|| SensorProfile::PAW3950.lift_cutoff_index(mm))
             .ok_or_else(|| {
-                CfgError::Usage(format!(
-                    "lift-off: {mm} mm não existe em nenhuma tabela (1, 2, 3 e 0.7 mm)"
-                ))
+                CfgError::Usage(
+                    rust_i18n::t!("cli.mouse.lift_off_mm_exists_in_no", a0 = mm).to_string(),
+                )
             });
     }
-    let index: u8 = text
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("lift-off: {text:?} não é um índice")))?;
+    let index: u8 = text.parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.lift_off_is_not_an_index",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if index > 2 {
-        return Err(CfgError::Usage(format!(
-            "lift-off: índice {index} fora de 0..=2 (o vendor aceita [0,1,2])"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.mouse.lift_off_index_outside_0_2", a0 = index).to_string(),
+        ));
     }
     Ok(index)
 }
@@ -672,13 +743,16 @@ fn parse_receiver_led(text: &str) -> Result<MouseChange, CfgError> {
     let parts: Vec<&str> = text.split(',').map(str::trim).collect();
     if parts.len() != 4 {
         return Err(CfgError::Usage(
-            "receiver-led espera MODO,VELOCIDADE,BRILHO,RGB (ex.: 3,2,4,ff8000), on ou off"
-                .to_string(),
+            rust_i18n::t!("cli.mouse.receiver_led_expects_mode_speed_brightness").to_string(),
         ));
     }
-    let mode = byte(parts[0], 0, "receiver-led modo")?;
-    let speed = byte(parts[1], 0, "receiver-led velocidade")?;
-    let brightness = byte(parts[2], 0, "receiver-led brilho")?;
+    let mode = byte(parts[0], 0, &rust_i18n::t!("cli.mouse.receiver_led_mode"))?;
+    let speed = byte(parts[1], 0, &rust_i18n::t!("cli.mouse.receiver_led_speed"))?;
+    let brightness = byte(
+        parts[2],
+        0,
+        &rust_i18n::t!("cli.mouse.receiver_led_brightness"),
+    )?;
     let rgb = parse_rgb(parts[3])?;
     Ok(MouseChange::ReceiverLed {
         enabled: true,
@@ -692,14 +766,24 @@ fn parse_receiver_led(text: &str) -> Result<MouseChange, CfgError> {
 fn parse_rgb(text: &str) -> Result<[u8; 3], CfgError> {
     let clean = text.trim_start_matches('#').trim_start_matches("0x");
     if clean.len() != 6 {
-        return Err(CfgError::Usage(format!(
-            "receiver-led: cor {text:?} não é RRGGBB"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.receiver_led_colour_is_not_rrggbb",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        ));
     }
     let mut rgb = [0u8; 3];
     for (index, slot) in rgb.iter_mut().enumerate() {
         *slot = u8::from_str_radix(&clean[index * 2..index * 2 + 2], 16).map_err(|_| {
-            CfgError::Usage(format!("receiver-led: cor {text:?} não é hexadecimal"))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.mouse.receiver_led_colour_is_not_hexadecimal",
+                    a0 = format!("{:?}", text)
+                )
+                .to_string(),
+            )
         })?;
     }
     Ok(rgb)
@@ -707,13 +791,20 @@ fn parse_rgb(text: &str) -> Result<[u8; 3], CfgError> {
 
 fn byte(text: &str, min: u8, what: &str) -> Result<u8, CfgError> {
     let text = text.trim();
-    let value: u16 = text
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value: u16 = text.parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value < u16::from(min) || value > 255 {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} fora de {min}..=255"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.mouse.outside_255", a0 = what, a1 = value, a2 = min).to_string(),
+        ));
     }
     Ok(value as u8)
 }
@@ -731,8 +822,7 @@ fn parse_id(text: &str) -> Option<u16> {
 pub fn run(args: &Args) -> Result<Outcome, CfgError> {
     if args.get && !args.changes.is_empty() {
         return Err(CfgError::Usage(
-            "--get lê e --set escreve: escolha um por chamada, para o relatório não misturar"
-                .to_string(),
+            rust_i18n::t!("cli.mouse.get_reads_and_set_writes_pick").to_string(),
         ));
     }
     // O plano nunca abre o HID: uma placa fechada que recusaria qualquer frame.
@@ -781,19 +871,19 @@ fn read_checked(
         return Err(CfgError::Unsupported {
             opcode: request[0],
             command,
-            message: format!(
-                "0x{:02x} {command}: a placa devolveu o próprio pedido (eco) — nesta família \
-                 isso é \"comando não entendido\", e um valor 0 produz bytes idênticos ao pedido, \
-                 o que a hidraw não distingue; nada foi reenviado",
-                request[0]
-            ),
+            message: rust_i18n::t!(
+                "cli.mouse.0x_the_board_returned_the_request",
+                a0 = format!("{:02x}", request[0]),
+                a1 = command
+            )
+            .to_string(),
         });
     }
     Ok(reply)
 }
 
 fn hw_error(error: ch585_codec::Error) -> CfgError {
-    CfgError::Hw(format!("codec CH585: {error}"))
+    CfgError::Hw(rust_i18n::t!("cli.mouse.codec_ch585", a0 = error).to_string())
 }
 
 // -- leituras ---------------------------------------------------------------
@@ -837,13 +927,12 @@ fn read_sensor_byte(
 ) -> Result<u8, CfgError> {
     let request = *sensor::query(op).map_err(hw_error)?.report();
     let reply = read_checked(board, &request, command)?;
-    let value = match op {
-        Opcode::GetLiftCutoff => sensor::parse_lift_cutoff(&reply),
-        other => Err(ch585_codec::Error::Unsupported(match other {
-            _ => "leitura de sensor sem decodificador de byte",
-        })),
-    };
-    value.map_err(hw_error)
+    match op {
+        Opcode::GetLiftCutoff => sensor::parse_lift_cutoff(&reply).map_err(hw_error),
+        _other => Err(CfgError::Hw(
+            rust_i18n::t!("cli.mouse.sensor_read_with_no_byte_decoder").to_string(),
+        )),
+    }
 }
 
 fn read_angle(board: &mut dyn Board) -> Result<i8, CfgError> {
@@ -875,15 +964,36 @@ fn read_all(board: &mut dyn Board, args: &Args, outcome: &mut Outcome) -> Result
             }
             first = false;
             match $expr {
-                Ok(value) => println!("{:<11}: {}", $label, value),
+                Ok(value) => println!(
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.common.text",
+                        a0 = format!("{:<11}", $label),
+                        a1 = value
+                    )
+                ),
                 Err(CfgError::Unsupported {
                     opcode, message, ..
                 }) => {
-                    println!("{:<11}: {message}", $label);
+                    println!(
+                        "{}",
+                        rust_i18n::t!(
+                            "cli.common.text",
+                            a0 = format!("{:<11}", $label),
+                            a1 = message
+                        )
+                    );
                     outcome.unsupported.push(opcode);
                 }
                 Err(other) => {
-                    println!("{:<11}: recusado — {other}", $label);
+                    println!(
+                        "{}",
+                        rust_i18n::t!(
+                            "cli.mouse.refused",
+                            a0 = format!("{:<11}", $label),
+                            a1 = other
+                        )
+                    );
                     if first_error.is_none() {
                         first_error = Some(other);
                     }
@@ -899,7 +1009,7 @@ fn read_all(board: &mut dyn Board, args: &Args, outcome: &mut Outcome) -> Result
     );
     read_line!(
         "polling",
-        read_polling(board).map(|rate| format!("{} Hz", rate.hz()))
+        read_polling(board).map(|rate| rust_i18n::t!("cli.mouse.hz", a0 = rate.hz()).to_string())
     );
     read_line!(
         "keyresp",
@@ -917,8 +1027,11 @@ fn read_all(board: &mut dyn Board, args: &Args, outcome: &mut Outcome) -> Result
     read_line!("angle", read_angle(board).map(|angle| format!("{angle}°")));
     read_line!(
         "alwaysfire",
-        read_byte(board, Opcode::GetDowncount, "GET_DOWNCOUNT")
-            .map(|seconds| format!("{seconds} s"))
+        read_byte(board, Opcode::GetDowncount, "GET_DOWNCOUNT").map(|seconds| rust_i18n::t!(
+            "cli.mouse.s",
+            a0 = seconds
+        )
+        .to_string())
     );
     read_line!(
         "lift",
@@ -927,12 +1040,16 @@ fn read_all(board: &mut dyn Board, args: &Args, outcome: &mut Outcome) -> Result
     );
     read_line!(
         "debounce",
-        read_byte(board, Opcode::GetDebounce, "GET_DEBOUNCE").map(|ms| format!("{ms} ms"))
+        read_byte(board, Opcode::GetDebounce, "GET_DEBOUNCE").map(|ms| rust_i18n::t!(
+            "cli.mouse.ms",
+            a0 = ms
+        )
+        .to_string())
     );
     read_line!(
         "wheel",
         read_byte(board, Opcode::GetWheelReleaseTime, "GET_WHEEL_RELEASE_TIME")
-            .map(|ms| format!("{ms} ms"))
+            .map(|ms| rust_i18n::t!("cli.mouse.ms", a0 = ms).to_string())
     );
     read_line!(
         "line",
@@ -958,9 +1075,9 @@ fn read_all(board: &mut dyn Board, args: &Args, outcome: &mut Outcome) -> Result
 
 fn describe_bool(on: bool) -> String {
     if on {
-        "ligado".to_string()
+        rust_i18n::t!("cli.common.on").to_string()
     } else {
-        "desligado".to_string()
+        rust_i18n::t!("cli.common.off").to_string()
     }
 }
 
@@ -979,44 +1096,62 @@ fn describe_dpi(block: &DpiBlock) -> String {
         };
         parts.push(format!("{index}:{}x{}{mark}", slot.x, slot.y));
     }
-    format!(
-        "{} estágio(s), atual {} — {}",
-        block.count,
-        block.current,
-        parts.join(" ")
+    rust_i18n::t!(
+        "cli.mouse.stage_s_current",
+        a0 = block.count,
+        a1 = block.current,
+        a2 = parts.join(" ")
     )
+    .to_string()
 }
 
 fn describe_lift(sensor: &SensorProfile, index: u8) -> String {
     match sensor.lift_cutoff_mm(index) {
-        Some(mm) => format!("índice {index} ({mm} mm)"),
-        None => format!("índice {index} (fora da tabela do {})", sensor.name),
+        Some(mm) => rust_i18n::t!("cli.mouse.index_mm", a0 = index, a1 = mm).to_string(),
+        None => rust_i18n::t!(
+            "cli.mouse.index_outside_the_table",
+            a0 = index,
+            a1 = sensor.name
+        )
+        .to_string(),
     }
 }
 
 fn describe_receiver_led(led: &ReceiverLed) -> String {
-    format!(
-        "{} modo {} velocidade {} brilho {} cor #{} opção {}",
-        if led.enabled { "ligado" } else { "desligado" },
-        led.mode,
-        led.speed,
-        led.brightness,
-        hex(&led.rgb),
-        led.option
+    rust_i18n::t!(
+        "cli.mouse.mode_speed_brightness_colour_option",
+        a0 = if led.enabled {
+            rust_i18n::t!("cli.common.on")
+        } else {
+            rust_i18n::t!("cli.common.off")
+        },
+        a1 = led.mode,
+        a2 = led.speed,
+        a3 = led.brightness,
+        a4 = hex(&led.rgb),
+        a5 = led.option
     )
+    .to_string()
 }
 
 // -- plano ------------------------------------------------------------------
 
 fn print_read_plan(args: &Args) {
     println!(
-        "plano: só leitura ({} GET, um frame cada, {} ms entre eles)",
-        14, args.gap_ms
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.plan_read_only_gets_one_frame",
+            a0 = 14,
+            a1 = args.gap_ms
+        )
     );
     for (command, frame) in read_frames(args) {
         println!("  {command:<24} {}", hex(&frame[..8]));
     }
-    println!("dry-run: nada é enviado por --plan; sem --set o comando lê e imprime");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.mouse.dry_run_plan_sends_nothing_without")
+    );
 }
 
 /// Os 14 frames de leitura, na ordem em que `--get` os envia.
@@ -1094,33 +1229,55 @@ fn read_frames(args: &Args) -> Vec<(&'static str, [u8; REPORT_LEN])> {
 
 fn print_plan(args: &Args) -> Result<(), CfgError> {
     println!(
-        "plano: {} escrita(s) de configuração do mouse, um frame cada",
-        args.changes.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.plan_mouse_configuration_write_s_one",
+            a0 = args.changes.len()
+        )
     );
     for (index, change) in args.changes.iter().enumerate() {
         let frame = frame_for(args, change)?;
         println!(
-            "  {}. {} — {} 0x{:02x}, 1 frame",
-            index + 1,
-            change.label(),
-            change.set_command(),
-            frame[0]
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.0x_1_frame",
+                a0 = index + 1,
+                a1 = change.label(),
+                a2 = change.set_command(),
+                a3 = format!("{:02x}", frame[0])
+            )
         );
-        println!("     frame: {}", hex(&frame[..used(change)]));
         println!(
-            "     antes/depois: {} (1 frame cada, o bloco do ajuste)",
-            change.get_command()
+            "{}",
+            rust_i18n::t!("cli.common.frame_4", a0 = hex(&frame[..used(change)]))
+        );
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.before_after_1_frame_each_the",
+                a0 = change.get_command()
+            )
         );
     }
     println!(
-        "  cadência : {WRITE_GAP_BEFORE_MS} ms antes, 1 frame, {WRITE_GAP_AFTER_MS} ms depois, \
-         relê e compara"
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.cadence_ms_before_1_frame_ms",
+            a0 = WRITE_GAP_BEFORE_MS,
+            a1 = WRITE_GAP_AFTER_MS
+        )
     );
     println!(
-        "  {UNVERIFIED}: os frames vêm do codec (re/vendor/bundle.pretty.js), não de uma \
-         captura nesta placa"
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.the_frames_come_from_the_codec",
+            a0 = unverified()
+        )
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
     Ok(())
 }
 
@@ -1202,13 +1359,19 @@ fn apply(
     let (expected, found, after) = match change {
         MouseChange::Dpi(values) => {
             let before = read_dpi(board, args.profile)?;
-            println!("dpi antes: {}", describe_dpi(&before));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.dpi_before", a0 = describe_dpi(&before))
+            );
             let block = dpi_block(values, &before);
             let frame =
                 dpi::set(args.profile, &block, Some(&args.dpi.range())).map_err(hw_error)?;
             send(board, &*frame.report(), change)?;
             let after = read_dpi(board, args.profile)?;
-            println!("leitura de volta: {}", describe_dpi(&after));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.read_back", a0 = describe_dpi(&after))
+            );
             let equal = after.count == block.count
                 && after.current == block.current
                 && (0..usize::from(block.count)).all(|i| after.slots[i] == block.slots[i]);
@@ -1217,15 +1380,18 @@ fn apply(
         MouseChange::Polling(rate) => {
             note_before(
                 "polling",
-                read_polling(board).map(|r| format!("{} Hz", r.hz())),
+                read_polling(board).map(|r| rust_i18n::t!("cli.mouse.hz", a0 = r.hz()).to_string()),
             );
             let frame = report_rate::set(*rate, RatePolicy::EightK).map_err(hw_error)?;
             send(board, &*frame.report(), change)?;
             let after = read_polling(board)?;
-            println!("leitura de volta: polling {} Hz", after.hz());
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.read_back_polling_hz", a0 = after.hz())
+            );
             (
-                format!("{} Hz", rate.hz()),
-                format!("{} Hz", after.hz()),
+                rust_i18n::t!("cli.mouse.hz", a0 = rate.hz()).to_string(),
+                rust_i18n::t!("cli.mouse.hz", a0 = after.hz()).to_string(),
                 after == *rate,
             )
         }
@@ -1258,7 +1424,10 @@ fn apply(
                 read_bool(board, Opcode::GetMotionSync, "GET_MOTION_SYNC"),
                 "motion-sync",
             )?;
-            println!("leitura de volta: motion-sync {}", describe_bool(after));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.read_back_motion_sync", a0 = describe_bool(after))
+            );
             (describe_bool(*on), describe_bool(after), after == *on)
         }
         MouseChange::AngleTune(angle) => {
@@ -1266,7 +1435,10 @@ fn apply(
             let frame = sensor::set_angle_tune(*angle).map_err(hw_error)?;
             send(board, &*frame.report(), change)?;
             let after = zero_echo_angle(*angle, read_angle(board))?;
-            println!("leitura de volta: angle-tune {after}°");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.read_back_angle_tune", a0 = after)
+            );
             (format!("{angle}°"), format!("{after}°"), after == *angle)
         }
         MouseChange::AlwaysFire(seconds) => {
@@ -1280,8 +1452,8 @@ fn apply(
                 *seconds,
             )?;
             (
-                format!("{seconds} s"),
-                format!("{after} s"),
+                rust_i18n::t!("cli.mouse.s", a0 = seconds).to_string(),
+                rust_i18n::t!("cli.mouse.s", a0 = after).to_string(),
                 after == *seconds,
             )
         }
@@ -1295,8 +1467,11 @@ fn apply(
                 "lift-off",
             )?;
             println!(
-                "leitura de volta: lift-off {}",
-                describe_lift(&args.sensor, after)
+                "{}",
+                rust_i18n::t!(
+                    "cli.mouse.read_back_lift_off",
+                    a0 = describe_lift(&args.sensor, after)
+                )
             );
             (
                 describe_lift(&args.sensor, *index),
@@ -1314,7 +1489,11 @@ fn apply(
                 change,
                 *ms,
             )?;
-            (format!("{ms} ms"), format!("{after} ms"), after == *ms)
+            (
+                rust_i18n::t!("cli.mouse.ms", a0 = ms).to_string(),
+                rust_i18n::t!("cli.mouse.ms", a0 = after).to_string(),
+                after == *ms,
+            )
         }
         MouseChange::WheelRelease(ms) => {
             let (_before, after) = byte_change(
@@ -1326,7 +1505,11 @@ fn apply(
                 change,
                 *ms,
             )?;
-            (format!("{ms} ms"), format!("{after} ms"), after == *ms)
+            (
+                rust_i18n::t!("cli.mouse.ms", a0 = ms).to_string(),
+                rust_i18n::t!("cli.mouse.ms", a0 = after).to_string(),
+                after == *ms,
+            )
         }
         MouseChange::LineCorrection(on) => {
             let (_before, after) = bool_change(
@@ -1373,17 +1556,26 @@ fn apply(
         } => {
             let before = match read_receiver_led(board) {
                 Ok(led) => {
-                    println!("led antes: {}", describe_receiver_led(&led));
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.mouse.led_before", a0 = describe_receiver_led(&led))
+                    );
                     led
                 }
                 Err(CfgError::Unsupported { message, .. }) => {
                     if mode.is_none() || speed.is_none() || brightness.is_none() || rgb.is_none() {
-                        return Err(CfgError::Usage(format!(
-                            "led antes: indeterminado — {message}; sem os campos atuais, um ajuste \
-                             parcial não pode preservar o resto (informe MODO,VELOCIDADE,BRILHO,RGB)"
-                        )));
+                        return Err(CfgError::Usage(
+                            rust_i18n::t!(
+                                "cli.mouse.led_before_undetermined_without_the_current",
+                                a0 = message
+                            )
+                            .to_string(),
+                        ));
                     }
-                    println!("led antes: indeterminado — {message}");
+                    println!(
+                        "{}",
+                        rust_i18n::t!("cli.mouse.led_before_undetermined", a0 = message)
+                    );
                     ReceiverLed::default()
                 }
                 Err(other) => return Err(other),
@@ -1399,7 +1591,10 @@ fn apply(
             let frame = target.encode().map_err(hw_error)?;
             send(board, &*frame.report(), change)?;
             let after = read_receiver_led(board)?;
-            println!("leitura de volta: {}", describe_receiver_led(&after));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.read_back", a0 = describe_receiver_led(&after))
+            );
             (
                 describe_receiver_led(&target),
                 describe_receiver_led(&after),
@@ -1414,17 +1609,23 @@ fn apply(
                 Ok(value) => value,
                 Err(CfgError::Unsupported { message, .. }) if *profile == 0 => {
                     println!(
-                        "leitura de volta: indeterminada — {message}; o alvo é 0, que tem os \
-                         mesmos bytes do pedido, então a conferência fica fraca"
+                        "{}",
+                        rust_i18n::t!(
+                            "cli.mouse.read_back_undetermined_the_target_is",
+                            a0 = message
+                        )
                     );
                     0
                 }
                 Err(other) => return Err(other),
             };
-            println!("leitura de volta: profile {after}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.read_back_profile", a0 = after)
+            );
             (
-                format!("profile {profile}"),
-                format!("profile {after}"),
+                rust_i18n::t!("cli.mouse.profile_2", a0 = profile).to_string(),
+                rust_i18n::t!("cli.mouse.profile_2", a0 = after).to_string(),
                 after == *profile,
             )
         }
@@ -1437,18 +1638,30 @@ fn apply(
         });
     }
     outcome.writes += 1;
-    println!("veredito: {} confirmado por leitura", change.label());
+    println!(
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.verdict_confirmed_by_read_back",
+            a0 = change.label()
+        )
+    );
     Ok(())
 }
 
 fn note_before(label: &str, value: Result<String, CfgError>) -> Option<String> {
     match value {
         Ok(text) => {
-            println!("{label} antes: {text}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before", a0 = label, a1 = text)
+            );
             Some(text)
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("{label} antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before_undetermined", a0 = label, a1 = message)
+            );
             None
         }
         Err(_) => None,
@@ -1463,11 +1676,17 @@ fn note_bool(
 ) -> Option<String> {
     match read_bool(board, op, command) {
         Ok(on) => {
-            println!("{label} antes: {}", describe_bool(on));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before", a0 = label, a1 = describe_bool(on))
+            );
             Some(describe_bool(on))
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("{label} antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before_undetermined", a0 = label, a1 = message)
+            );
             None
         }
         Err(_) => None,
@@ -1477,11 +1696,17 @@ fn note_bool(
 fn note_before_angle(board: &mut dyn Board) -> Option<String> {
     match read_angle(board) {
         Ok(angle) => {
-            println!("angle-tune antes: {angle}°");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.angle_tune_before", a0 = angle)
+            );
             Some(format!("{angle}°"))
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("angle-tune antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.angle_tune_before_undetermined", a0 = message)
+            );
             None
         }
         Err(_) => None,
@@ -1492,11 +1717,14 @@ fn note_before_lift(board: &mut dyn Board, sensor: &SensorProfile) -> Option<Str
     match read_sensor_byte(board, Opcode::GetLiftCutoff, "GET_LIFT_CUTOFF") {
         Ok(index) => {
             let text = describe_lift(sensor, index);
-            println!("lift-off antes: {text}");
+            println!("{}", rust_i18n::t!("cli.mouse.lift_off_before", a0 = text));
             Some(text)
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("lift-off antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.lift_off_before_undetermined", a0 = message)
+            );
             None
         }
         Err(_) => None,
@@ -1512,8 +1740,12 @@ fn zero_echo_byte(target: u8, result: Result<u8, CfgError>, label: &str) -> Resu
         Ok(value) => Ok(value),
         Err(CfgError::Unsupported { message, .. }) if target == 0 => {
             println!(
-                "leitura de volta: {label} indeterminada — {message}; o alvo é 0, que tem os \
-                 mesmos bytes do pedido, então a conferência fica fraca"
+                "{}",
+                rust_i18n::t!(
+                    "cli.mouse.read_back_undetermined_the_target_is_2",
+                    a0 = label,
+                    a1 = message
+                )
             );
             Ok(0)
         }
@@ -1530,8 +1762,12 @@ fn zero_echo_bool(
         Ok(value) => Ok(value),
         Err(CfgError::Unsupported { message, .. }) if !target => {
             println!(
-                "leitura de volta: {label} indeterminada — {message}; o alvo é 0, que tem os \
-                 mesmos bytes do pedido, então a conferência fica fraca"
+                "{}",
+                rust_i18n::t!(
+                    "cli.mouse.read_back_undetermined_the_target_is_2",
+                    a0 = label,
+                    a1 = message
+                )
             );
             Ok(false)
         }
@@ -1544,8 +1780,11 @@ fn zero_echo_angle(target: i8, result: Result<i8, CfgError>) -> Result<i8, CfgEr
         Ok(value) => Ok(value),
         Err(CfgError::Unsupported { message, .. }) if target == 0 => {
             println!(
-                "leitura de volta: angle-tune indeterminado — {message}; o alvo é 0, que tem os \
-                 mesmos bytes do pedido, então a conferência fica fraca"
+                "{}",
+                rust_i18n::t!(
+                    "cli.mouse.read_back_angle_tune_undetermined_the",
+                    a0 = message
+                )
             );
             Ok(0)
         }
@@ -1564,11 +1803,17 @@ fn byte_change(
 ) -> Result<(Option<String>, u8), CfgError> {
     let before = match read_byte(board, op, command) {
         Ok(value) => {
-            println!("{label} antes: {value}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before", a0 = label, a1 = value)
+            );
             Some(value.to_string())
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("{label} antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before_undetermined", a0 = label, a1 = message)
+            );
             None
         }
         Err(other) => return Err(other),
@@ -1576,7 +1821,10 @@ fn byte_change(
     let frame = frame.map_err(hw_error)?;
     send(board, &*frame.report(), change)?;
     let after = zero_echo_byte(target, read_byte(board, op, command), label)?;
-    println!("leitura de volta: {label} {after}");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.mouse.read_back", a0 = label, a1 = after)
+    );
     Ok((before, after))
 }
 
@@ -1591,11 +1839,17 @@ fn bool_change(
 ) -> Result<(Option<String>, bool), CfgError> {
     let before = match read_bool(board, op, command) {
         Ok(on) => {
-            println!("{label} antes: {}", describe_bool(on));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before", a0 = label, a1 = describe_bool(on))
+            );
             Some(describe_bool(on))
         }
         Err(CfgError::Unsupported { message, .. }) => {
-            println!("{label} antes: indeterminado — {message}");
+            println!(
+                "{}",
+                rust_i18n::t!("cli.mouse.before_undetermined", a0 = label, a1 = message)
+            );
             None
         }
         Err(other) => return Err(other),
@@ -1603,7 +1857,10 @@ fn bool_change(
     let frame = frame.map_err(hw_error)?;
     send(board, &*frame.report(), change)?;
     let after = zero_echo_bool(target, read_bool(board, op, command), label)?;
-    println!("leitura de volta: {label} {}", describe_bool(after));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.mouse.read_back", a0 = label, a1 = describe_bool(after))
+    );
     Ok((before, after))
 }
 
@@ -1612,7 +1869,10 @@ fn send(
     frame: &[u8; REPORT_LEN],
     change: &MouseChange,
 ) -> Result<(), CfgError> {
-    println!("frame: {}", hex(&frame[..used(change)]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..used(change)]))
+    );
     board.write(frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)
 }
 
@@ -1623,20 +1883,23 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         return remap_cli(&args[1..]);
     }
     if crate::profile_cmd::has(args, "--help") || args.iter().any(|arg| arg == "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::FAILURE;
         }
     };
     // `--family` só é validado aqui: o comando não muda de frame por família.
     if let Some(text) = crate::profile_cmd::option_value(args, "--family") {
         if !matches!(text, "ch585" | "gen2" | "yc500") {
-            eprintln!("erro: --family desconhecida: `{text}`; use ch585, gen2 ou yc500");
+            eprintln!(
+                "{}",
+                rust_i18n::t!("cli.mouse.error_family_unknown_use_ch585_gen2", a0 = text)
+            );
             return ExitCode::FAILURE;
         }
     }
@@ -1644,7 +1907,7 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -1654,53 +1917,9 @@ pub fn cli(args: &[String]) -> std::process::ExitCode {
 // `epomaker mouse remap` — a tela 改键设置
 // ---------------------------------------------------------------------------
 
-pub const REMAP_HELP: &str = "\
-epomaker mouse remap — remapeia os 16 botões do mouse (tela 改键设置)
-
-USAGE:
-    epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] [--profile N] [--plan|--yes]
-
-Sem --set o comando lê e imprime o mapa atual, um GET_ALL_BUTTONS 0x81 (1 frame).
-Com --set o padrão é o plano: nenhum frame é enviado sem --yes. --plan vence
---yes. Cada botão mudado é um SET_BUTTON 0x00, com a cadência do vendor (10 ms
-antes, 1 frame, 100 ms depois); no fim o bloco inteiro é relido e cada botão é
-comparado — divergência aborta sem reenviar.
-
-FUNÇÕES (as da tela 改键设置; bundle.pretty.js:80451-80575):
-    left|esquerdo        botão esquerdo               01 00 F0 00
-    right|direito        botão direito                01 00 F1 00
-    middle|meio          botão do meio (clique)       01 00 F2 00
-    back|voltar          voltar                       01 00 F3 00
-    forward|avançar      avançar                      01 00 F4 00
-    scroll-up            roda para cima               01 00 F5 01
-    scroll-down          roda para baixo              01 00 F5 FF
-    dpi                  ciclo de DPI                 14 00 00 00
-    dpi+ | dpi-          DPI mais / DPI menos         14 00 01|02 00
-    profile              ciclo de perfil              08 00 03 00
-    profile+ | profile-  perfil mais / menos          08 00 01|02 00
-    disabled             desabilita o botão           00 00 00 00
-    key:COD             uma tecla (HID, 1..255)       00 00 COD 00
-    shortcut:C1,C2      atalho de até 3 códigos       00 C1 C2 C3
-    macro:ID[:MODO]     macro (MODO = repeat|always|release)
-    media:COD           tecla de mídia (16 bits)
-    system:COD          código de sistema cru (16 bits)
-    fire:ALVO[:MS[:N]]  tecla de tiro (alvo 0x04..0xF2)
-    recoil:ARMA[:MODO]  recuo na arma 0..=15         16 04|06|07 ARMA 00
-                        (MODO = sensitive|hold|toggle; padrão sensitive)
-    gun+ | gun-         troca de arma por tecla      16 01 | 16 02 00 00
-    gun-loop            troca de arma em ciclo       16 03 00 00
-
-As quatro linhas do grupo 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) não são
-keycodes: o fornecedor as grava como função de botão, byte 1 = método e byte 2 =
-arma (`re/analysis/js/index.beauty.js:10401-10406` e `:98927`). Elas só aparecem
-na tela 改键设置 de modelo com `other.hasRecoilControl`; numa placa sem recuo o
-frame é montado, mas o firmware não tem a que responder.
-
-Exemplos:
-    epomaker mouse remap 3151 5030
-    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
-    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
-";
+pub fn remap_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.mouse_remap")
+}
 
 /// `epomaker mouse remap VID PID ...`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1728,8 +1947,8 @@ impl Default for RemapArgs {
 }
 
 pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
-    const USAGE: &str = "usage: epomaker mouse remap VID PID [--get] [--set N=FUNÇÃO ...] \
-                         [--profile N] [--plan|--yes]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.mouse_remap");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -1750,14 +1969,18 @@ pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
             "--yes" => parsed.yes = true,
             "--profile" => {
                 let text = args.get(index + 1).ok_or_else(|| {
-                    CfgError::Usage("--profile exige um número (0..=7)".to_string())
+                    CfgError::Usage(
+                        rust_i18n::t!("cli.mouse.profile_requires_a_number_0_7").to_string(),
+                    )
                 })?;
                 parsed.profile = profile_number(text)?;
                 index += 1;
             }
             "--set" => {
                 let pair = args.get(index + 1).ok_or_else(|| {
-                    CfgError::Usage("--set exige N=FUNÇÃO (ex.: --set 4=forward)".to_string())
+                    CfgError::Usage(
+                        rust_i18n::t!("cli.mouse.set_requires_n_function_e_g").to_string(),
+                    )
                 })?;
                 parsed.assignments.push(parse_assignment(pair)?);
                 index += 1;
@@ -1766,16 +1989,21 @@ pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
                 parsed.assignments.push(parse_assignment(&other[2..])?);
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "argumento desconhecido: {other:?}\n{USAGE}"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.cli.unknown_argument",
+                        a0 = format!("{:?}", other),
+                        a1 = USAGE
+                    )
+                    .to_string(),
+                ))
             }
         }
         index += 1;
     }
     if want_get && !parsed.assignments.is_empty() {
         return Err(CfgError::Usage(
-            "--get lê e --set escreve: escolha um por chamada".to_string(),
+            rust_i18n::t!("cli.lighting.get_reads_and_set_writes_pick").to_string(),
         ));
     }
     for (position, (key, _)) in parsed.assignments.iter().enumerate() {
@@ -1783,9 +2011,9 @@ pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
             .iter()
             .any(|(other, _)| other == key)
         {
-            return Err(CfgError::Usage(format!(
-                "o botão {key} aparece mais de uma vez; use uma atribuição por botão"
-            )));
+            return Err(CfgError::Usage(
+                rust_i18n::t!("cli.mouse.button_appears_more_than_once_use", a0 = key).to_string(),
+            ));
         }
     }
     Ok(parsed)
@@ -1793,18 +2021,27 @@ pub fn parse_remap(args: &[String]) -> Result<RemapArgs, CfgError> {
 
 fn parse_assignment(pair: &str) -> Result<(u8, ButtonFunction), CfgError> {
     let (key, function) = pair.split_once('=').ok_or_else(|| {
-        CfgError::Usage(format!(
-            "esperava N=FUNÇÃO, veio {pair:?}; ex.: 3=forward, 5=dpi+, 7=disabled"
-        ))
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.expected_n_function_got_e_g",
+                a0 = format!("{:?}", pair)
+            )
+            .to_string(),
+        )
     })?;
-    let key: u8 = key
-        .trim()
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("botão {key:?} não é um número")))?;
+    let key: u8 = key.trim().parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.mouse.button_is_not_a_number",
+                a0 = format!("{:?}", key)
+            )
+            .to_string(),
+        )
+    })?;
     if key as usize >= buttons::KEY_COUNT {
-        return Err(CfgError::Usage(format!(
-            "botão {key} fora de 0..=15: o bloco do mouse tem 16 teclas"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.mouse.button_outside_0_15_the_mouse", a0 = key).to_string(),
+        ));
     }
     // The vendor's function-table names (`枪械切换加`) are not keycodes but they
     // are exactly what the remap page shows; map them to the token the button
@@ -1813,7 +2050,7 @@ fn parse_assignment(pair: &str) -> Result<(u8, ButtonFunction), CfgError> {
         Some(only) => buttons::parse_function(only.remap),
         None => buttons::parse_function(function),
     }
-    .map_err(|error| CfgError::Usage(format!("{error}\n{REMAP_HELP}")))?;
+    .map_err(|error| CfgError::Usage(format!("{error}\n{}", remap_help())))?;
     Ok((key, function))
 }
 
@@ -1837,8 +2074,11 @@ fn run_remap_with_board(board: &mut dyn Board, args: &RemapArgs) -> Result<Outco
         }
         let map = read_button_map(board, args.profile)?;
         println!(
-            "mapa de botões do perfil {} (16 botões, SET_BUTTON 0x00):",
-            args.profile
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.button_map_of_profile_16_buttons",
+                a0 = args.profile
+            )
         );
         print_map(&map);
         return Ok(outcome);
@@ -1852,7 +2092,7 @@ fn run_remap_with_board(board: &mut dyn Board, args: &RemapArgs) -> Result<Outco
 }
 
 fn remap_error(error: buttons::RemapError) -> CfgError {
-    CfgError::Hw(format!("remapeamento de botão: {error}"))
+    CfgError::Hw(rust_i18n::t!("cli.mouse.button_remapping", a0 = error).to_string())
 }
 
 fn read_button_map(
@@ -1877,35 +2117,59 @@ fn print_map(map: &[ButtonFunction; buttons::KEY_COUNT]) {
 fn print_remap_read_plan(args: &RemapArgs) -> Result<(), CfgError> {
     let frame = buttons::query_all(args.profile).map_err(hw_error)?;
     println!(
-        "plano: 1 GET_ALL_BUTTONS 0x81 (bloco de 16 botões, 1 frame, {READ_SETTLE_MS} ms de espera)"
+        "{}",
+        rust_i18n::t!("cli.mouse.plan_1_get_all_buttons_0x81", a0 = READ_SETTLE_MS)
     );
-    println!("  GET_ALL_BUTTONS              {}", hex(&frame.report()[..8]));
-    println!("dry-run: nada é enviado por --plan; sem --set o comando lê e imprime o mapa");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.mouse.get_all_buttons", a0 = hex(&frame.report()[..8]))
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.mouse.dry_run_plan_sends_nothing_without_2")
+    );
     Ok(())
 }
 
 fn print_remap_plan(args: &RemapArgs) -> Result<(), CfgError> {
     println!(
-        "plano: {} botão(ões) do mouse, 1 frame SET_BUTTON 0x00 cada",
-        args.assignments.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.plan_mouse_button_s_1_frame",
+            a0 = args.assignments.len()
+        )
     );
     for (key, function) in &args.assignments {
         let frame = buttons::set_button(args.profile, *key, function).map_err(remap_error)?;
         println!(
-            "  botão {key:>2}: {} — SET_BUTTON 0x00, frame {}",
-            function.label(),
-            hex(&frame.report()[..12])
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.button_set_button_0x00_frame",
+                a0 = format!("{:>2}", key),
+                a1 = function.label(),
+                a2 = hex(&frame.report()[..12])
+            )
         );
     }
     println!(
-        "  cadência : {WRITE_GAP_BEFORE_MS} ms antes, 1 frame, {WRITE_GAP_AFTER_MS} ms depois, \
-         relê o bloco e compara"
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.cadence_ms_before_1_frame_ms_2",
+            a0 = WRITE_GAP_BEFORE_MS,
+            a1 = WRITE_GAP_AFTER_MS
+        )
     );
     println!(
-        "  {UNVERIFIED}: os bytes vêm do keymapper do vendor \
-         (re/vendor/bundle.pretty.js:80451), não de uma captura nesta placa"
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.the_bytes_come_from_the_vendor",
+            a0 = unverified()
+        )
     );
-    println!("dry-run: nada foi enviado; use --yes para escrever");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+    );
     Ok(())
 }
 
@@ -1915,21 +2179,28 @@ fn apply_remap(
     outcome: &mut Outcome,
 ) -> Result<(), CfgError> {
     let before = read_button_map(board, args.profile)?;
-    println!("mapa antes:");
+    println!("{}", rust_i18n::t!("cli.mouse.map_before"));
     print_map(&before);
     for (key, function) in &args.assignments {
         let frame = buttons::set_button(args.profile, *key, function).map_err(remap_error)?;
         println!(
-            "botão {key}: {} → {}",
-            before[*key as usize].label(),
-            function.label()
+            "{}",
+            rust_i18n::t!(
+                "cli.mouse.button",
+                a0 = key,
+                a1 = before[*key as usize].label(),
+                a2 = function.label()
+            )
         );
-        println!("frame: {}", hex(&frame.report()[..12]));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame.report()[..12]))
+        );
         board.write(frame.report(), WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
         outcome.writes += 1;
     }
     let after = read_button_map(board, args.profile)?;
-    println!("mapa depois:");
+    println!("{}", rust_i18n::t!("cli.mouse.map_after"));
     print_map(&after);
     for (key, function) in &args.assignments {
         let found = &after[*key as usize];
@@ -1942,8 +2213,11 @@ fn apply_remap(
         }
     }
     println!(
-        "veredito: {} botão(ões) confirmados por leitura",
-        args.assignments.len()
+        "{}",
+        rust_i18n::t!(
+            "cli.mouse.verdict_button_s_confirmed_by_read",
+            a0 = args.assignments.len()
+        )
     );
     Ok(())
 }
@@ -1952,13 +2226,13 @@ fn apply_remap(
 pub fn remap_cli(args: &[String]) -> std::process::ExitCode {
     use std::process::ExitCode;
     if crate::profile_cmd::has(args, "--help") || args.iter().any(|arg| arg == "-h") {
-        print!("{REMAP_HELP}");
+        print!("{}", remap_help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse_remap(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::FAILURE;
         }
     };
@@ -1966,7 +2240,7 @@ pub fn remap_cli(args: &[String]) -> std::process::ExitCode {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -2361,7 +2635,8 @@ mod tests {
 
     #[test]
     fn o_eco_na_conferencia_aborta_sem_retry() {
-        // Alvo não zero: um eco depois da escrita não confirma nada.
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+                                                                   // Alvo não zero: um eco depois da escrita não confirma nada.
         let mut board = FakeMouse::new().echoing(0x94);
         let args = args_with(vec![MouseChange::MotionSync(true)]);
         let error = run_with_board(&mut board, &args).expect_err("eco é erro tipado");
@@ -2509,8 +2784,8 @@ mod tests {
         ]);
         args.plan_only = true;
         args.yes = true; // --plan vence --yes
-        // `ClosedBoard` falha em qualquer leitura ou escrita: o plano só
-        // termina Ok se não tocar o canal — isto é, sem abrir HID.
+                         // `ClosedBoard` falha em qualquer leitura ou escrita: o plano só
+                         // termina Ok se não tocar o canal — isto é, sem abrir HID.
         let outcome = run_remap(&args).expect("plano com placa fechada");
         assert_eq!(outcome.writes, 0, "o plano não escreve");
         let mut board = FakeMouse::new();
@@ -2552,7 +2827,10 @@ mod tests {
     #[test]
     fn o_ajuda_do_remap_mostra_as_funcoes_do_grupo_22() {
         for token in ["gun+", "gun-", "gun-loop", "recoil:", "16 01", "16 03"] {
-            assert!(REMAP_HELP.contains(token), "{token} ausente da ajuda");
+            assert!(
+                rust_i18n::t!("cli.help.mouse_remap", locale = "pt-BR").contains(token),
+                "{token} ausente da ajuda"
+            );
         }
     }
 
@@ -2578,10 +2856,7 @@ mod tests {
         assert_eq!(board.writes[0].0[1], 3);
         assert_eq!(board.writes[1].0[1], 15);
         assert_eq!(board.buttons[3], ButtonFunction::DpiUp);
-        assert_eq!(
-            board.buttons[15],
-            ButtonFunction::Macro { id: 2, mode: 1 }
-        );
+        assert_eq!(board.buttons[15], ButtonFunction::Macro { id: 2, mode: 1 });
         assert_eq!(board.reads.len(), 2, "um antes e um depois");
         assert_eq!(board.reads[0][0], 0x81, "a leitura é o bloco inteiro");
     }
@@ -2637,10 +2912,7 @@ mod tests {
         assert!(parsed.yes);
         assert_eq!(
             parsed.assignments,
-            vec![
-                (3, ButtonFunction::Forward),
-                (15, ButtonFunction::DpiUp),
-            ]
+            vec![(3, ButtonFunction::Forward), (15, ButtonFunction::DpiUp),]
         );
         assert!(parse_remap(&words("3151 5030 --set 16=forward")).is_err());
         assert!(parse_remap(&words("3151 5030 --set 300=forward")).is_err());
@@ -2651,6 +2923,7 @@ mod tests {
 
     #[test]
     fn a_faixa_do_dpi_vem_das_flags_e_recusa_antes_do_fio() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let words = |text: &str| {
             text.split_whitespace()
                 .map(str::to_string)
@@ -2737,7 +3010,10 @@ mod tests {
     #[test]
     fn a_ajuda_do_mouse_documenta_a_faixa_por_flags() {
         for token in ["--dpi-min", "--dpi-max", "--dpi-step", "nunca do"] {
-            assert!(HELP.contains(token), "{token} ausente da ajuda");
+            assert!(
+                rust_i18n::t!("cli.help.mouse", locale = "pt-BR").contains(token),
+                "{token} ausente da ajuda"
+            );
         }
     }
 }

@@ -31,36 +31,12 @@ use royuan_codec::{
 };
 
 use crate::profile_cmd::{
-    has, hex, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS, UNVERIFIED,
+    has, hex, unverified, Board, CfgError, ClosedBoard, HidBoard, Outcome, READ_SETTLE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker fn-read — lê a camada Fn (0x90) e imprime os slots decodificados
-
-USAGE:
-    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
-                             [--family F] [--plan] [--gap-ms N]
-
-O pedido gen2 é selado: [0x90, os, perfil, 0xFF, página, 0, 0, checksum] — nos
-valores default da HE65 V2 sai `90 00 00 ff 00 00 00 70` (win, perfil 0,
-sentinela, página 0). O byte do sistema NÃO é o code() do enum: o vendor usa
-win 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).
-
-Sem --page: as oito páginas de 64 bytes, uma leitura de cada vez com --gap-ms
-(padrão 40) entre elas, concatenadas em 512 bytes (128 slots de 4 bytes); só os
-slots ligados aparecem, mais um resumo. Com --page N (0..=7): só aquela página,
-com os 16 slots, transparentes inclusive.
-
-Uma página que volta byte a byte igual ao pedido é eco: se as oito ecoarem, a
-placa não tem camada Fn atrás de 0x90 e o comando aborta (saída 3); se só
-algumas, o aviso nomeia quais e o resto é decodificado.
-
---plan imprime as oito páginas de pedido em hex e não abre o dispositivo.
---family F (gen2|yc500): o yc500 pede [0x90, perfil, página] — sem byte de
-sistema e sem a sentinela 0xFF.
-
-Nada é escrito: o comando só envia GETs.
-";
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.fn_read")
+}
 
 #[derive(Debug, Clone)]
 pub struct Args {
@@ -88,8 +64,8 @@ impl Default for Args {
 }
 
 pub fn parse(args: &[String]) -> Result<Args, CfgError> {
-    const USAGE: &str = "usage: epomaker fn-read VID PID [--profile N] [--page N] \
-                         [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]";
+    #[allow(non_snake_case)]
+    let USAGE = rust_i18n::t!("cli.usage.fn_read");
     let vid = args.first().and_then(|arg| parse_id(arg));
     let pid = args.get(1).and_then(|arg| parse_id(arg));
     let (Some(vid), Some(pid)) = (vid, pid) else {
@@ -122,15 +98,26 @@ pub fn parse(args: &[String]) -> Result<Args, CfgError> {
             }
             "--gap-ms" => {
                 let text = value_at(args, index, "--gap-ms")?;
-                parsed.gap_ms = text
-                    .parse()
-                    .map_err(|_| CfgError::Usage(format!("--gap-ms: {text:?} não é um número")))?;
+                parsed.gap_ms = text.parse().map_err(|_| {
+                    CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.error.gap_ms_is_not_a_number",
+                            a0 = format!("{:?}", text)
+                        )
+                        .to_string(),
+                    )
+                })?;
                 index += 1;
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "argumento desconhecido: {other:?}\n{USAGE}"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.cli.unknown_argument",
+                        a0 = format!("{:?}", other),
+                        a1 = USAGE
+                    )
+                    .to_string(),
+                ))
             }
         }
         index += 1;
@@ -142,7 +129,9 @@ fn value_at(args: &[String], index: usize, name: &str) -> Result<String, CfgErro
     args.get(index + 1)
         .filter(|value| !value.starts_with("--"))
         .cloned()
-        .ok_or_else(|| CfgError::Usage(format!("{name} exige um valor")))
+        .ok_or_else(|| {
+            CfgError::Usage(rust_i18n::t!("cli.error.requires_a_value", a0 = name).to_string())
+        })
 }
 
 fn parse_id(text: &str) -> Option<u16> {
@@ -151,13 +140,20 @@ fn parse_id(text: &str) -> Option<u16> {
 }
 
 fn number_u8(text: &str, what: &str, max: u8) -> Result<u8, CfgError> {
-    let value: u8 = text
-        .parse()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value: u8 = text.parse().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > max {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} fora de 0..={max}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!("cli.error.outside_0", a0 = what, a1 = value, a2 = max).to_string(),
+        ));
     }
     Ok(value)
 }
@@ -168,9 +164,9 @@ fn os_named(text: &str) -> Result<Os, CfgError> {
         "mac" | "macos" => Ok(Os::Mac),
         "ios" => Ok(Os::Ios),
         "android" => Ok(Os::Android),
-        other => Err(CfgError::Usage(format!(
-            "--os desconhecido: {other}; use win, mac, ios ou android"
-        ))),
+        other => Err(CfgError::Usage(
+            rust_i18n::t!("cli.cli.os_unknown_use_win_mac_ios", a0 = other).to_string(),
+        )),
     }
 }
 
@@ -202,16 +198,14 @@ fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<
             print_header(family, args, page, decoded.echoed);
             if decoded.echoed {
                 println!(
-                    "página {page}: eco do próprio pedido — a placa não respondeu 0x90 nesta \
-                     página, então não há slot para decodificar"
+                    "{}",
+                    rust_i18n::t!("cli.fnread.page_echo_of_the_request_itself", a0 = page)
                 );
                 return Err(CfgError::Unsupported {
                     opcode: 0x90,
                     command: "GET_FN",
-                    message: format!(
-                        "0x90 GET_FN página {page}: a placa devolveu o próprio pedido (eco) — \
-                         nesta página não há camada Fn para ler"
-                    ),
+                    message: rust_i18n::t!("cli.fnread.0x90_get_fn_page_the_board", a0 = page)
+                        .to_string(),
                 });
             }
             print_page_slots(page, &decoded.bytes, true);
@@ -231,28 +225,35 @@ fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<
             print_header(family, args, 0, layer.echoed_pages > 0);
             if !layer.answered() {
                 println!(
-                    "todas as {FN_PAGES} páginas voltaram como eco — esta placa não tem camada \
-                     Fn atrás de 0x90 (ou o frame não está selado)"
+                    "{}",
+                    rust_i18n::t!("cli.fnread.all_pages_came_back_as_echo", a0 = FN_PAGES)
                 );
                 return Err(CfgError::Unsupported {
                     opcode: 0x90,
                     command: "GET_FN",
-                    message: format!(
-                        "0x90 GET_FN: as {FN_PAGES} páginas voltaram como o próprio pedido; \
-                         nada foi escrito e não há camada Fn para imprimir"
-                    ),
+                    message: rust_i18n::t!("cli.fnread.0x90_get_fn_the_pages_came", a0 = FN_PAGES)
+                        .to_string(),
                 });
             }
             if layer.echoed_pages > 0 {
                 println!(
-                    "aviso: {} de {FN_PAGES} página(s) voltaram como eco",
-                    layer.echoed_pages
+                    "{}",
+                    rust_i18n::t!(
+                        "cli.fnread.warning_of_page_s_came_back",
+                        a0 = layer.echoed_pages,
+                        a1 = FN_PAGES
+                    )
                 );
             }
             let bound = print_layer_slots(&layer.image);
             println!(
-                "{bound} slot(s) ligado(s) em {FN_PAGES} páginas de 64 bytes ({} slots)",
-                layer.image.len() / 4
+                "{}",
+                rust_i18n::t!(
+                    "cli.fnread.bound_slot_s_in_pages_of",
+                    a0 = bound,
+                    a1 = FN_PAGES,
+                    a2 = layer.image.len() / 4
+                )
             );
         }
     }
@@ -266,48 +267,60 @@ fn request(family: Family, args: &Args, page: u8) -> Result<[u8; REPORT_LEN], Cf
 
 fn print_plan(family: Family, args: &Args) -> Result<(), CfgError> {
     println!(
-        "plano: ler a camada Fn (0x90) — {} página(s), um frame de leitura cada, nada é escrito",
-        if args.page.is_some() {
-            1
-        } else {
-            FN_PAGES as usize
-        }
+        "{}",
+        rust_i18n::t!(
+            "cli.fnread.plan_read_the_fn_layer_0x90",
+            a0 = if args.page.is_some() {
+                1
+            } else {
+                FN_PAGES as usize
+            }
+        )
     );
     match args.page {
         Some(page) => {
             let frame = request(family, args, page)?;
-            println!("  página {page}: {}", hex(&frame[..8]));
+            println!(
+                "{}",
+                rust_i18n::t!("cli.common.page", a0 = page, a1 = hex(&frame[..8]))
+            );
         }
         None => {
             for frame in fn_read_frames(family, args.profile, args.os)
                 .map_err(|error| CfgError::Usage(error.to_string()))?
             {
-                println!("  página {}: {}", frame[4], hex(&frame[..8]));
+                println!(
+                    "{}",
+                    rust_i18n::t!("cli.common.page", a0 = frame[4], a1 = hex(&frame[..8]))
+                );
             }
         }
     }
     println!(
-        "  {UNVERIFIED}: o frame é o que o codec monta (base_1ce4de03.pretty.js:1336-1345); o \
-         byte 7 selado é o que faz a HE65 V2 responder em vez de ecoar"
+        "{}",
+        rust_i18n::t!("cli.fnread.the_frame_is_what_the_codec", a0 = unverified())
     );
-    println!("dry-run: --plan não abre o dispositivo");
+    println!("{}", rust_i18n::t!("cli.fnread.dry_run_plan_does_not_open"));
     Ok(())
 }
 
 fn print_header(family: Family, args: &Args, page: u8, any_echo: bool) {
     println!(
-        "camada Fn — família {}, perfil {}, os {} ({:02x}), {}",
-        family.name(),
-        args.profile,
-        os_label(args.os),
-        args.os.vendor_byte(),
-        match args.page {
-            Some(_) => format!("página {page}"),
-            None => format!("{FN_PAGES} páginas"),
-        }
+        "{}",
+        rust_i18n::t!(
+            "cli.fnread.fn_layer_family_profile_os",
+            a0 = family.name(),
+            a1 = args.profile,
+            a2 = os_label(args.os),
+            a3 = format!("{:02x}", args.os.vendor_byte()),
+            a4 = match args.page {
+                Some(_) => rust_i18n::t!("cli.fnread.page", a0 = page).to_string(),
+                None => rust_i18n::t!("cli.fnread.pages", a0 = FN_PAGES).to_string(),
+            }
+        )
     );
     if any_echo {
-        println!("  (há página(s) em eco nesta leitura)");
+        println!("{}", rust_i18n::t!("cli.fnread.there_are_echoed_page_s_in"));
     }
 }
 
@@ -328,25 +341,47 @@ fn describe_slot(slot: &[u8]) -> (KeySlot, String) {
     let key = KeySlot::decode(bytes);
     let text = match key {
         KeySlot::None => match key.meaning(LayerKind::Fn) {
-            SlotMeaning::Transparent => "transparente (cai para a base)".to_string(),
-            SlotMeaning::Dead => "sem função".to_string(),
-            SlotMeaning::Bound => "ligado".to_string(),
+            SlotMeaning::Transparent => {
+                rust_i18n::t!("cli.fnread.transparent_falls_to_base").to_string()
+            }
+            SlotMeaning::Dead => rust_i18n::t!("cli.fnread.no_function").to_string(),
+            SlotMeaning::Bound => rust_i18n::t!("cli.common.on").to_string(),
         },
-        KeySlot::Hid { usage } => format!("HID {}", key_name(usage)),
-        KeySlot::Combo { first, second } => {
-            format!("combo {} + {}", key_name(first), key_name(second))
+        KeySlot::Hid { usage } => rust_i18n::t!("cli.fnread.hid", a0 = key_name(usage)).to_string(),
+        KeySlot::Combo { first, second } => rust_i18n::t!(
+            "cli.fnread.combo",
+            a0 = key_name(first),
+            a1 = key_name(second)
+        )
+        .to_string(),
+        KeySlot::MouseButton { button } => {
+            rust_i18n::t!("cli.fnread.mouse_button", a0 = button).to_string()
         }
-        KeySlot::MouseButton { button } => format!("botão de mouse {button}"),
-        KeySlot::Consumer { usage } => format!("consumer 0x{usage:04x}"),
-        KeySlot::Macro { mode, index } => format!("macro {index} (modo {mode:?})"),
-        KeySlot::Special(special) => format!("especial {special:?}"),
-        KeySlot::SnapKey { number, keycode } => {
-            format!("snapkey grupo {number} tecla {}", key_name(keycode))
+        KeySlot::Consumer { usage } => {
+            rust_i18n::t!("cli.fnread.consumer_0x", a0 = format!("{:04x}", usage)).to_string()
         }
-        KeySlot::Mds { number, keycode } => {
-            format!("mds grupo {number} tecla {}", key_name(keycode))
+        KeySlot::Macro { mode, index } => rust_i18n::t!(
+            "cli.fnread.macro_mode",
+            a0 = index,
+            a1 = format!("{:?}", mode)
+        )
+        .to_string(),
+        KeySlot::Special(special) => {
+            rust_i18n::t!("cli.fnread.special", a0 = format!("{:?}", special)).to_string()
         }
-        KeySlot::Raw(bytes) => format!("cru {}", hex(&bytes)),
+        KeySlot::SnapKey { number, keycode } => rust_i18n::t!(
+            "cli.fnread.snapkey_group_key",
+            a0 = number,
+            a1 = key_name(keycode)
+        )
+        .to_string(),
+        KeySlot::Mds { number, keycode } => rust_i18n::t!(
+            "cli.fnread.mds_group_key",
+            a0 = number,
+            a1 = key_name(keycode)
+        )
+        .to_string(),
+        KeySlot::Raw(bytes) => rust_i18n::t!("cli.fnread.raw", a0 = hex(&bytes)).to_string(),
     };
     (key, text)
 }
@@ -359,7 +394,15 @@ fn print_page_slots(page: u8, bytes: &[u8; REPORT_LEN], include_transparent: boo
             continue;
         }
         let slot = usize::from(page) * (REPORT_LEN / 4) + index;
-        println!("  slot {slot:>3}  [{}]  {text}", hex(&bytes[at..at + 4]));
+        println!(
+            "{}",
+            rust_i18n::t!(
+                "cli.fnread.slot",
+                a0 = format!("{:>3}", slot),
+                a1 = hex(&bytes[at..at + 4]),
+                a2 = text
+            )
+        );
     }
 }
 
@@ -372,8 +415,13 @@ fn print_layer_slots(image: &[u8]) -> usize {
         }
         bound += 1;
         println!(
-            "  slot {slot:>3}  [{}]  {text}",
-            hex(&image[slot * 4..slot * 4 + 4])
+            "{}",
+            rust_i18n::t!(
+                "cli.fnread.slot",
+                a0 = format!("{:>3}", slot),
+                a1 = hex(&image[slot * 4..slot * 4 + 4]),
+                a2 = text
+            )
         );
     }
     bound
@@ -383,13 +431,13 @@ fn print_layer_slots(image: &[u8]) -> usize {
 pub fn cli(args: &[String], family: Family) -> std::process::ExitCode {
     use std::process::ExitCode;
     if has(args, "--help") || has(args, "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     let parsed = match parse(args) {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             return ExitCode::FAILURE;
         }
     };
@@ -397,7 +445,7 @@ pub fn cli(args: &[String], family: Family) -> std::process::ExitCode {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -540,6 +588,7 @@ mod tests {
 
     #[test]
     fn todas_as_paginas_em_eco_abortam_com_a_razao() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let mut board = FakeFnBoard::new();
         board.echo_all = true;
         let error =
@@ -578,7 +627,8 @@ mod tests {
 
     #[test]
     fn os_slots_decodificados_batem_com_os_bytes() {
-        // slot 1 = [00 00 04 00] = A; slot 2 = [00 00 00 00] = transparente.
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
+                                                                   // slot 1 = [00 00 04 00] = A; slot 2 = [00 00 00 00] = transparente.
         let (key, text) = describe_slot(&[0x00, 0x00, 0x04, 0x00]);
         assert!(matches!(key, KeySlot::Hid { usage: 0x04 }));
         assert_eq!(text, "HID A");

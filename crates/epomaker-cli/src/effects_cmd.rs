@@ -29,35 +29,13 @@ use crate::profile_cmd::{
     Outcome, WRITE_GAP_AFTER_MS, WRITE_GAP_BEFORE_MS,
 };
 
-pub const HELP: &str = "\
-epomaker effects — as tabelas de efeito do fornecedor, por família
+pub fn help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.effects")
+}
 
-USO:
-    epomaker effects [gen2|yc500|all]
-
-Sem argumento lista as duas famílias. Para cada efeito mostra o id de fio, a
-chave do fornecedor, o rótulo EN e o ZH. A luz lateral é listada em separado
-porque tem tabela própria. Cor aleatória não aparece como comando: é o nibble
-de dazzle/rainbow do próprio SET_LEDPARAM, não um opcode.
-";
-
-pub const SLED_HELP: &str = "\
-epomaker sled — luz lateral (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)
-
-USO:
-    epomaker sled VID PID [--get] \\
-        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\
-              [,color=RRGGBB]] [--plan|--yes] [--family F]
-
-effect aceita a chave do fornecedor (LightBreath), o rótulo EN (Dynamic
-Breathing) ou o ZH (呼吸), e também o id de fio da família. gen2 usa
-{0,1,2,3,4,5,6,14,15}; yc500 usa {0,1,2,3,4,5,20,21,22} — um efeito que só
-existe na outra família é recusado com o motivo, não remapeado.
-
-A velocidade da luz lateral vai literal (1..4 na prática, sem inversão).
-Sem --yes nada é enviado; --plan vence --yes. Escrita = um frame + leitura de
-volta comparada, marcada NÃO VERIFICADO EM HARDWARE.
-";
+pub fn sled_help() -> std::borrow::Cow<'static, str> {
+    rust_i18n::t!("cli.help.sled")
+}
 
 /// One side-light write, before it becomes a [`SledParam`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,19 +61,24 @@ impl Sled {
     }
 
     pub fn describe(&self) -> String {
-        format!(
-            "luz lateral {} ({} / {}), velocidade {}, brilho {}, opção {}, {}, cor {:02x} {:02x} {:02x}",
-            self.effect.key(),
-            self.effect.en(),
-            self.effect.zh(),
-            self.speed,
-            self.brightness,
-            self.option,
-            if self.dazzle { "dazzle" } else { "cor fixa" },
-            self.rgb.r,
-            self.rgb.g,
-            self.rgb.b
+        rust_i18n::t!(
+            "cli.effects.side_light_speed_brightness_option_colour",
+            a0 = self.effect.key(),
+            a1 = self.effect.en(),
+            a2 = self.effect.zh(),
+            a3 = self.speed,
+            a4 = self.brightness,
+            a5 = self.option,
+            a6 = if self.dazzle {
+                "dazzle".to_string()
+            } else {
+                rust_i18n::t!("cli.effects.fixed_colour").into_owned()
+            },
+            a7 = format!("{:02x}", self.rgb.r),
+            a8 = format!("{:02x}", self.rgb.g),
+            a9 = format!("{:02x}", self.rgb.b)
         )
+        .to_string()
     }
 }
 
@@ -109,9 +92,15 @@ pub fn family_filter(args: &[String]) -> Result<Option<Family>, String> {
             "yc500" | "ycc500" => wanted = Some(Family::Yc500),
             "all" | "" => wanted = None,
             other if other.starts_with('-') => {
-                return Err(format!("flag desconhecida: {other}"));
+                return Err(rust_i18n::t!("cli.cli.unknown_flag", a0 = other).to_string());
             }
-            other => return Err(format!("família desconhecida: {other:?} (use gen2|yc500|all)")),
+            other => {
+                return Err(rust_i18n::t!(
+                    "cli.effects.unknown_family_use_gen2_yc500_all",
+                    a0 = format!("{:?}", other)
+                )
+                .to_string())
+            }
         }
     }
     Ok(wanted)
@@ -124,16 +113,19 @@ pub fn render_effects(filter: Option<Family>) -> String {
         Some(Family::Yc500) => &[Family::Yc500],
         None => &[Family::Gen2, Family::Yc500],
     };
-    let mut out = String::from("efeitos de LED do campo de modo (SET_LEDPARAM 0x07)\n");
+    let mut out = String::from(rust_i18n::t!("cli.effects.led_effects_of_the_mode_field"));
     for family in families {
         let table = Effect::table(*family);
-        out.push_str(&format!(
-            "\n{} — {} efeitos, ids {}\n",
-            family.name(),
-            table.len(),
-            royuan_codec::effects::mode_range(*family)
-        ));
-        out.push_str("  id  chave do fornecedor    EN                    ZH\n");
+        out.push_str(
+            &rust_i18n::t!(
+                "cli.effects.effects_ids",
+                a0 = family.name(),
+                a1 = table.len(),
+                a2 = royuan_codec::effects::mode_range(*family)
+            )
+            .to_string(),
+        );
+        out.push_str(&rust_i18n::t!("cli.effects.id_vendor_key_en_zh"));
         for (id, effect) in table {
             out.push_str(&format!(
                 "  {id:>2}  {:<22}  {:<20}  {}\n",
@@ -143,11 +135,14 @@ pub fn render_effects(filter: Option<Family>) -> String {
             ));
         }
         let sled = SledEffect::table(*family);
-        out.push_str(&format!(
-            "\n  luz lateral (SET_SLEDPARAM 0x08) — {} efeitos, ids {}\n",
-            sled.len(),
-            sled_range(*family)
-        ));
+        out.push_str(
+            &rust_i18n::t!(
+                "cli.effects.side_light_set_sledparam_0x08_effects",
+                a0 = sled.len(),
+                a1 = sled_range(*family)
+            )
+            .to_string(),
+        );
         for (id, effect) in sled {
             out.push_str(&format!(
                 "  {id:>2}  {:<22}  {:<20}  {}\n",
@@ -162,7 +157,7 @@ pub fn render_effects(filter: Option<Family>) -> String {
 
 pub fn effects_cli(args: &[String]) -> ExitCode {
     if profile_cmd::has(args, "--help") || profile_cmd::has(args, "-h") {
-        print!("{HELP}");
+        print!("{}", help());
         return ExitCode::SUCCESS;
     }
     match family_filter(args) {
@@ -171,7 +166,7 @@ pub fn effects_cli(args: &[String]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(message) => {
-            eprintln!("erro: {message}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = message));
             ExitCode::FAILURE
         }
     }
@@ -190,7 +185,13 @@ fn parse_sled(text: &str, family: Family) -> Result<Sled, CfgError> {
             continue;
         }
         let (key, value) = part.split_once('=').ok_or_else(|| {
-            CfgError::Usage(format!("--set espera CHAVE=VALOR, veio {part:?}"))
+            CfgError::Usage(
+                rust_i18n::t!(
+                    "cli.effects.set_expects_key_value_got",
+                    a0 = format!("{:?}", part)
+                )
+                .to_string(),
+            )
         })?;
         match key.trim().to_ascii_lowercase().as_str() {
             "effect" => {
@@ -201,19 +202,27 @@ fn parse_sled(text: &str, family: Family) -> Result<Sled, CfgError> {
                     .and_then(|id| SledEffect::from_id(family, id).ok())
                     .or_else(|| SledEffect::from_label(value));
                 let chosen = found.ok_or_else(|| {
-                    CfgError::Usage(format!(
-                        "effect {value:?} não existe na luz lateral do {} (ids {})",
-                        family.name(),
-                        sled_range(family)
-                    ))
+                    CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.effects.effect_does_not_exist_in_side",
+                            a0 = format!("{:?}", value),
+                            a1 = family.name(),
+                            a2 = sled_range(family)
+                        )
+                        .to_string(),
+                    )
                 })?;
                 // A label can exist in the union and still have no id here.
                 chosen.id(family).map_err(|_| {
-                    CfgError::Usage(format!(
-                        "effect {value:?} não existe na luz lateral do {} (ids {})",
-                        family.name(),
-                        sled_range(family)
-                    ))
+                    CfgError::Usage(
+                        rust_i18n::t!(
+                            "cli.effects.effect_does_not_exist_in_side",
+                            a0 = format!("{:?}", value),
+                            a1 = family.name(),
+                            a2 = sled_range(family)
+                        )
+                        .to_string(),
+                    )
                 })?;
                 effect = Some(chosen);
             }
@@ -234,21 +243,24 @@ fn parse_sled(text: &str, family: Family) -> Result<Sled, CfgError> {
                 rgb[slot] = Some(hex_byte(value, key)?);
             }
             other => {
-                return Err(CfgError::Usage(format!(
-                    "--set desconhece {other:?}; use effect, speed, brightness, \
-                     option, dazzle, color"
-                )))
+                return Err(CfgError::Usage(
+                    rust_i18n::t!(
+                        "cli.effects.set_does_not_know_use_effect",
+                        a0 = format!("{:?}", other)
+                    )
+                    .to_string(),
+                ))
             }
         }
     }
     let (Some(effect), Some(speed), Some(brightness)) = (effect, speed, brightness) else {
         return Err(CfgError::Usage(
-            "--set precisa de effect, speed e brightness".to_string(),
+            rust_i18n::t!("cli.effects.set_needs_effect_speed_and_brightness").to_string(),
         ));
     };
     let (Some(r), Some(g), Some(b)) = (rgb[0], rgb[1], rgb[2]) else {
         return Err(CfgError::Usage(
-            "--set precisa de color=RRGGBB (ou r=, g= e b=)".to_string(),
+            rust_i18n::t!("cli.effects.set_needs_color_rrggbb_or_r").to_string(),
         ));
     };
     Ok(Sled {
@@ -263,63 +275,105 @@ fn parse_sled(text: &str, family: Family) -> Result<Sled, CfgError> {
 
 fn decimal(text: &str, max: u64, what: &str) -> Result<u64, CfgError> {
     let text = text.trim();
-    let value = text
-        .parse::<u64>()
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um número")))?;
+    let value = text.parse::<u64>().map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_number",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })?;
     if value > max {
-        return Err(CfgError::Usage(format!(
-            "{what}: {value} acima do máximo {max}"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.above_the_maximum",
+                a0 = what,
+                a1 = value,
+                a2 = max
+            )
+            .to_string(),
+        ));
     }
     Ok(value)
 }
 
 fn hex_byte(text: &str, what: &str) -> Result<u8, CfgError> {
-    let clean = text.trim().trim_start_matches("0x").trim_start_matches("0X");
-    u8::from_str_radix(clean, 16)
-        .map_err(|_| CfgError::Usage(format!("{what}: {text:?} não é um byte hex")))
+    let clean = text
+        .trim()
+        .trim_start_matches("0x")
+        .trim_start_matches("0X");
+    u8::from_str_radix(clean, 16).map_err(|_| {
+        CfgError::Usage(
+            rust_i18n::t!(
+                "cli.error.is_not_a_hex_byte",
+                a0 = what,
+                a1 = format!("{:?}", text)
+            )
+            .to_string(),
+        )
+    })
 }
 
 fn parse_colour(text: &str) -> Result<[u8; 3], CfgError> {
     let clean = text.trim().trim_start_matches('#').trim_start_matches("0x");
     if clean.len() != 6 {
-        return Err(CfgError::Usage(format!(
-            "color: {text:?} não é RRGGBB"
-        )));
+        return Err(CfgError::Usage(
+            rust_i18n::t!(
+                "cli.effects.color_is_not_rrggbb",
+                a0 = format!("{:?}", text)
+            )
+            .to_string(),
+        ));
     }
     let mut out = [0u8; 3];
     for (slot, pair) in out.iter_mut().zip(clean.as_bytes().chunks(2)) {
-        let pair = std::str::from_utf8(pair)
-            .map_err(|_| CfgError::Usage(format!("color: {text:?} não é hex")))?;
-        *slot = u8::from_str_radix(pair, 16)
-            .map_err(|_| CfgError::Usage(format!("color: {text:?} não é hex")))?;
+        let pair = std::str::from_utf8(pair).map_err(|_| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.effects.color_is_not_hex", a0 = format!("{:?}", text))
+                    .to_string(),
+            )
+        })?;
+        *slot = u8::from_str_radix(pair, 16).map_err(|_| {
+            CfgError::Usage(
+                rust_i18n::t!("cli.effects.color_is_not_hex", a0 = format!("{:?}", text))
+                    .to_string(),
+            )
+        })?;
     }
     Ok(out)
 }
 
 pub fn sled_cli(args: &[String], family: Family) -> ExitCode {
     if profile_cmd::has(args, "--help") || profile_cmd::has(args, "-h") {
-        print!("{SLED_HELP}");
+        print!("{}", sled_help());
         return ExitCode::SUCCESS;
     }
     let vid = args.first().and_then(|text| parse_id(text));
     let pid = args.get(1).and_then(|text| parse_id(text));
     let (Some(vid), Some(pid)) = (vid, pid) else {
-        eprintln!("usage: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.usage.usage_epomaker_sled_vid_pid_get")
+        );
         return ExitCode::FAILURE;
     };
     let set = match option_value(args, "--set") {
         Some(text) => match parse_sled(text, family) {
             Ok(set) => Some(set),
             Err(error) => {
-                eprintln!("erro: {error}");
+                eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
                 return ExitCode::FAILURE;
             }
         },
         None => None,
     };
     if set.is_some() && profile_cmd::has(args, "--get") {
-        eprintln!("erro: --get lê e --set escreve: escolha um por chamada");
+        eprintln!(
+            "{}",
+            rust_i18n::t!("cli.effects.error_get_reads_and_set_writes")
+        );
         return ExitCode::FAILURE;
     }
     let plan_only = profile_cmd::has(args, "--plan");
@@ -342,7 +396,7 @@ pub fn sled_cli(args: &[String], family: Family) -> ExitCode {
         Ok(outcome) if outcome.unsupported.is_empty() => ExitCode::SUCCESS,
         Ok(_) => ExitCode::from(3),
         Err(error) => {
-            eprintln!("erro: {error}");
+            eprintln!("{}", rust_i18n::t!("cli.error.error", a0 = error));
             ExitCode::FAILURE
         }
     }
@@ -355,15 +409,14 @@ pub struct Args {
     pub set: Option<Sled>,
 }
 
-fn run_with_board(
-    board: &mut dyn Board,
-    family: Family,
-    args: &Args,
-) -> Result<Outcome, CfgError> {
+fn run_with_board(board: &mut dyn Board, family: Family, args: &Args) -> Result<Outcome, CfgError> {
     let mut outcome = Outcome::default();
     let Some(set) = &args.set else {
         let current = read_sled(board, family)?;
-        println!("luz lateral: {}", describe(&current));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.effects.side_light", a0 = describe(&current))
+        );
         return Ok(outcome);
     };
     let param = set.to_param();
@@ -372,24 +425,51 @@ fn run_with_board(
         .map_err(|error| CfgError::Usage(error.to_string()))?;
     if args.plan_only || !args.yes {
         println!(
-            "plano: troca da luz lateral ({}), 1 frame de escrita",
-            family.name()
+            "{}",
+            rust_i18n::t!(
+                "cli.effects.plan_side_light_change_1_write",
+                a0 = family.name()
+            )
         );
-        println!("  leitura 1 : GET_SLEDPARAM 0x88 — o estado antes (1 frame)");
-        println!("  escrita   : SET_SLEDPARAM 0x08 — {}", set.describe());
-        println!("  leitura 2 : GET_SLEDPARAM 0x88 — a conferência (1 frame)");
-        println!("  frame     : {}", hex(&frame[..9]));
+        println!(
+            "{}",
+            rust_i18n::t!("cli.effects.read_1_get_sledparam_0x88_the")
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.effects.write_set_sledparam_0x08", a0 = set.describe())
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.effects.read_2_get_sledparam_0x88_the")
+        );
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.frame_2", a0 = hex(&frame[..9]))
+        );
         println!("  {}", profile_cmd::cadence_line());
-        println!("dry-run: nada foi enviado; use --yes para escrever");
+        println!(
+            "{}",
+            rust_i18n::t!("cli.common.dry_run_nothing_was_sent_use")
+        );
         return Ok(outcome);
     }
     let before = read_sled(board, family)?;
-    println!("luz lateral antes: {}", describe(&before));
-    println!("frame: {}", hex(&frame[..9]));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.effects.side_light_before", a0 = describe(&before))
+    );
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.frame_3", a0 = hex(&frame[..9]))
+    );
     board.write(&frame, WRITE_GAP_BEFORE_MS, WRITE_GAP_AFTER_MS)?;
     outcome.writes += 1;
     let after = read_sled(board, family)?;
-    println!("leitura de volta: {}", describe(&after));
+    println!(
+        "{}",
+        rust_i18n::t!("cli.common.read_back", a0 = describe(&after))
+    );
     if after != param {
         return Err(CfgError::Mismatch {
             command: "SET_SLEDPARAM",
@@ -397,30 +477,40 @@ fn run_with_board(
             found: describe(&after),
         });
     }
-    println!("veredito: a luz lateral mudou no firmware");
+    println!(
+        "{}",
+        rust_i18n::t!("cli.effects.verdict_the_side_light_changed_in")
+    );
     Ok(outcome)
 }
 
 fn describe(param: &SledParam) -> String {
-    format!(
-        "{} ({}), velocidade {}, brilho {}, opção {}, {}, cor {:02x} {:02x} {:02x}",
-        param.effect.key(),
-        param.effect.en(),
-        param.speed,
-        param.brightness,
-        param.option,
-        if param.dazzle { "dazzle" } else { "cor fixa" },
-        param.rgb.r,
-        param.rgb.g,
-        param.rgb.b
+    rust_i18n::t!(
+        "cli.effects.speed_brightness_option_colour",
+        a0 = param.effect.key(),
+        a1 = param.effect.en(),
+        a2 = param.speed,
+        a3 = param.brightness,
+        a4 = param.option,
+        a5 = if param.dazzle {
+            "dazzle".to_string()
+        } else {
+            rust_i18n::t!("cli.effects.fixed_colour").into_owned()
+        },
+        a6 = format!("{:02x}", param.rgb.r),
+        a7 = format!("{:02x}", param.rgb.g),
+        a8 = format!("{:02x}", param.rgb.b)
     )
+    .to_string()
 }
 
 fn read_sled(board: &mut dyn Board, family: Family) -> Result<SledParam, CfgError> {
     let request = SledParam::request(family);
     let reply = read_checked(board, &request, "GET_SLEDPARAM")?;
     SledParam::decode(family, &reply).map_err(|error: CodecError| {
-        CfgError::Hw(format!("GET_SLEDPARAM fora do layout: {error}"))
+        CfgError::Hw(
+            rust_i18n::t!("cli.effects.get_sledparam_outside_the_layout", a0 = error).to_string(),
+        )
     })
 }
 
@@ -432,9 +522,13 @@ mod tests {
 
     #[test]
     fn a_lista_traz_as_duas_familias_e_o_id_66() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let text = render_effects(None);
         assert!(text.contains("gen2 — 26 efeitos, ids 0..=25"), "{text}");
-        assert!(text.contains("yc500 — 26 efeitos, ids 0..=24 plus 66"), "{text}");
+        assert!(
+            text.contains("yc500 — 26 efeitos, ids 0..=24 plus 66"),
+            "{text}"
+        );
         assert!(text.contains("LightFireWorks"), "{text}");
         assert!(text.contains("灯效编辑"), "{text}");
         // A luz lateral mostra tabelas diferentes, não uma média.
@@ -472,12 +566,16 @@ mod tests {
 
     #[test]
     fn um_efeito_da_outra_familia_e_recusado_no_parse() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let error = parse_sled(
             "effect=LightScreenColor,speed=1,brightness=2,color=ffffff",
             Family::Gen2,
         )
         .expect_err("ScreenColor não existe no gen2");
-        assert!(error.to_string().contains("não existe na luz lateral"), "{error}");
+        assert!(
+            error.to_string().contains("não existe na luz lateral"),
+            "{error}"
+        );
         let ok = parse_sled(
             "effect=LightScreenColor,speed=1,brightness=2,color=ffffff",
             Family::Yc500,
@@ -549,14 +647,7 @@ mod tests {
     #[test]
     fn a_escrita_do_sled_e_um_frame_e_a_leitura_de_volta_confere() {
         let mut board = SledBoard {
-            state: SledParam::new(
-                SledEffect::Off,
-                1,
-                2,
-                0,
-                false,
-                Rgb::new(0, 0, 0),
-            ),
+            state: SledParam::new(SledEffect::Off, 1, 2, 0, false, Rgb::new(0, 0, 0)),
             written: Vec::new(),
         };
         let set = Sled {
@@ -602,14 +693,7 @@ mod tests {
 
     #[test]
     fn a_descricao_nao_depende_de_terminal() {
-        let text = describe(&SledParam::new(
-            SledEffect::Neon,
-            2,
-            3,
-            0,
-            true,
-            Rgb::WHITE,
-        ));
+        let text = describe(&SledParam::new(SledEffect::Neon, 2, 3, 0, true, Rgb::WHITE));
         assert!(text.contains("LightNeon"), "{text}");
         assert!(text.contains("dazzle"), "{text}");
         // frame_with is still what the encoder builds on top of.

@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use epomaker_backup::{self as backup_store, BackupFile, ProtocolVariant};
 use epomaker_ops::region::{VIA_COLS, VIA_ROWS};
 use epomaker_ops::{
-    diff_region_backups, provider, render_restore_plan,
-    restore_region_backup_selected_report, BoardFamily, OpDirection, RegionBackend, RegionBackup,
-    RegionChange, RegionDump, RegionKind, RegionProvider, RegionStatus, RestoreReport,
+    diff_region_backups, provider, render_restore_plan, restore_region_backup_selected_report,
+    BoardFamily, OpDirection, RegionBackend, RegionBackup, RegionChange, RegionDump, RegionKind,
+    RegionProvider, RegionStatus, RestoreReport,
 };
 
 use crate::board::Board;
@@ -49,7 +49,12 @@ pub struct RegionAnswer {
 
 impl RegionAnswer {
     pub fn describe(&self) -> String {
-        format!("{}: {}", self.region, self.verdict.label())
+        rust_i18n::t!(
+            "cli.common.text",
+            a0 = self.region,
+            a1 = self.verdict.label()
+        )
+        .to_string()
     }
 }
 
@@ -82,12 +87,12 @@ fn reason_is_echo(reason: &str) -> bool {
 }
 
 fn unsupported_line(kind: &str, reason: &str) -> String {
-    let verdict = if reason_is_echo(reason) {
-        "ECO"
+    let verdict: std::borrow::Cow<'static, str> = if reason_is_echo(reason) {
+        "ECO".into()
     } else {
-        "FALHA DE LEITURA"
+        rust_i18n::t!("cli.region.read_failure")
     };
-    format!("{kind}: {verdict} — {reason}")
+    rust_i18n::t!("cli.region.text", a0 = kind, a1 = verdict, a2 = reason).to_string()
 }
 
 /// Captura todas as regiões e grava o arquivo, conferindo por releitura.
@@ -103,7 +108,7 @@ pub fn capture_region<B: RegionBackend + ?Sized>(
         return Err(CliError::Ops(epomaker_ops::OpError::RegionSetMismatch {
             backup: family.name().to_string(),
             board: backend.family().name().to_string(),
-            detail: "o backend fala outra família que a placa".to_string(),
+            detail: rust_i18n::t!("cli.region.the_backend_speaks_another_family_than").to_string(),
         }));
     }
     let prov = provider(family);
@@ -208,18 +213,25 @@ impl AnyDiff {
             AnyDiff::Sealed(report) => report.render(),
             AnyDiff::Region { changes, family } => {
                 let changed = changes.iter().filter(|change| change.changed()).count();
-                let mut out = vec![format!("diff por região ({}):", family.label())];
+                let mut out =
+                    vec![
+                        rust_i18n::t!("cli.region.per_region_diff", a0 = family.label())
+                            .to_string(),
+                    ];
                 if changed == 0 {
-                    out.push("nenhuma mudança semântica".to_string());
+                    out.push(rust_i18n::t!("cli.region.no_semantic_change").to_string());
                 }
                 for change in changes.iter().filter(|change| change.changed()) {
                     out.push(format!("  {}", change.describe()));
                 }
-                out.push(format!(
-                    "{} mudança(s) em {} região(ões) comparada(s)",
-                    changed,
-                    changes.len()
-                ));
+                out.push(
+                    rust_i18n::t!(
+                        "cli.region.change_s_in_compared_region_s",
+                        a0 = changed,
+                        a1 = changes.len()
+                    )
+                    .to_string(),
+                );
                 out.join("\n")
             }
         }
@@ -246,7 +258,7 @@ pub fn diff_any(a: &Path, b: &Path) -> Result<AnyDiff, CliError> {
             }))
         }
         _ => Err(CliError::Usage(
-            "não se compara um backup por região com um backup selado".to_string(),
+            rust_i18n::t!("cli.region.a_per_region_backup_cannot_be").to_string(),
         )),
     }
 }
@@ -457,7 +469,7 @@ fn run_region_restore_scoped<B: RegionBackend + ?Sized>(
         backend,
         prov.as_ref(),
         board.region_identity(),
-        "estado antes do restore",
+        &rust_i18n::t!("cli.region.state_before_the_restore"),
     )?;
     current.save(&safety)?;
 
@@ -470,7 +482,9 @@ fn run_region_restore_scoped<B: RegionBackend + ?Sized>(
         unverifiable: restore
             .unverifiable()
             .into_iter()
-            .map(|(kind, reason)| format!("{}: {reason}", kind.name()))
+            .map(|(kind, reason)| {
+                rust_i18n::t!("cli.common.text", a0 = kind.name(), a1 = reason).to_string()
+            })
             .collect(),
         report: restore,
     };
@@ -501,7 +515,7 @@ pub fn verify_region_identity(backup: &RegionBackup, board: &Board) -> Result<()
         return Ok(());
     }
     let fields = if backup.family != family {
-        "família".to_string()
+        rust_i18n::t!("cli.region.family_field").to_string()
     } else if backup.identity.vendor_id != want.vendor_id {
         "vendor".to_string()
     } else {
@@ -575,7 +589,7 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
             backend,
             provider(family).as_ref(),
             board.region_identity(),
-            "dry-run sem backup",
+            &rust_i18n::t!("cli.region.dry_run_with_no_backup"),
         )?
     };
     let prov = provider(family);
@@ -598,7 +612,7 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
         backend,
         prov.as_ref(),
         board.region_identity(),
-        "antes do apply",
+        &rust_i18n::t!("cli.region.before_the_apply"),
     )?;
     current.save(&safety)?;
 
@@ -611,11 +625,14 @@ pub fn run_region_apply<B: RegionBackend + ?Sized>(
     // O apply continua estrito: sem leitura de volta não há como afirmar que a
     // tecla entrou, e "0 conferidas" numa saída de sucesso seria uma mentira.
     if let Some((kind, reason)) = applied.unverifiable().into_iter().next() {
-        return Err(CliError::Usage(format!(
-            "apply sem conferência em {}: {reason}; os frames de escrita saíram, mas a placa \
-             não deixou reler — rode de novo quando ela responder",
-            kind.name()
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.region.apply_with_no_check_on_the",
+                a0 = kind.name(),
+                a1 = reason
+            )
+            .to_string(),
+        ));
     }
     Ok(RegionApplyOutcome {
         report,
@@ -635,11 +652,14 @@ pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usi
     // 56) e é o backend de região que diz onde o slot cai.
     if let Some(royuan) = family.royuan() {
         if edit.layer > 1 {
-            return Err(CliError::Usage(format!(
-                "camada {} fora da matriz {} (0..1)",
-                edit.layer,
-                family.label()
-            )));
+            return Err(CliError::Usage(
+                rust_i18n::t!(
+                    "cli.region.layer_outside_the_matrix_0_1",
+                    a0 = edit.layer,
+                    a1 = family.label()
+                )
+                .to_string(),
+            ));
         }
         let layer = if edit.layer == 0 {
             royuan_codec::LayerKind::Base
@@ -665,29 +685,38 @@ pub fn keymap_offset(family: BoardFamily, edit: &RegionKeymapEdit) -> Result<usi
         BoardFamily::RoyuanYc500 | BoardFamily::RoyuanGen2 => unreachable!("tratado acima"),
     };
     if edit.layer >= layers {
-        return Err(CliError::Usage(format!(
-            "camada {} fora da matriz {} (0..{})",
-            edit.layer,
-            family.label(),
-            layers - 1
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.region.layer_outside_the_matrix_0",
+                a0 = edit.layer,
+                a1 = family.label(),
+                a2 = layers - 1
+            )
+            .to_string(),
+        ));
     }
     let index = edit.index as usize;
     if index >= per_layer {
-        return Err(CliError::Usage(format!(
-            "índice {} fora da camada {} (0..{})",
-            index,
-            family.label(),
-            per_layer - 1
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.region.index_outside_layer_0",
+                a0 = index,
+                a1 = family.label(),
+                a2 = per_layer - 1
+            )
+            .to_string(),
+        ));
     }
     if edit.bytes.len() != key_len {
-        return Err(CliError::Usage(format!(
-            "{} espera {} bytes por tecla, recebeu {}",
-            family.label(),
-            key_len,
-            edit.bytes.len()
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.region.expects_bytes_per_key_got",
+                a0 = family.label(),
+                a1 = key_len,
+                a2 = edit.bytes.len()
+            )
+            .to_string(),
+        ));
     }
     Ok((edit.layer as usize * per_layer + index) * key_len)
 }
@@ -711,10 +740,7 @@ pub(crate) fn fn_remap_refusal(
     if !royuan_codec::KeySlot::decode(current).is_fn() {
         return None;
     }
-    Some(format!(
-        "o slot {index} da camada base é a tecla Fn ([0x0A,0x01,0x00,0x00]); \
-         o fornecedor não permite remapear a Fn (Fn按键无法修改)"
-    ))
+    Some(rust_i18n::t!("cli.region.slot_of_the_base_layer_is", a0 = index).to_string())
 }
 
 fn patch_region_keymap(
@@ -724,15 +750,22 @@ fn patch_region_keymap(
 ) -> Result<RegionBackup, CliError> {
     let offset = keymap_offset(family, edit)?;
     let mut target = backup.clone();
-    let dump = target
-        .region_mut(RegionKind::KeymapLayers)
-        .ok_or_else(|| CliError::Usage("backup sem a região keymap_layers".to_string()))?;
+    let dump = target.region_mut(RegionKind::KeymapLayers).ok_or_else(|| {
+        CliError::Usage(
+            rust_i18n::t!("cli.region.backup_without_the_keymap_layers_region").to_string(),
+        )
+    })?;
     let end = offset + edit.bytes.len();
     if end > dump.bytes.len() {
-        return Err(CliError::Usage(format!(
-            "edição em {offset}..{end} passa do keymap de {} bytes",
-            dump.bytes.len()
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!(
+                "cli.region.edit_at_runs_past_the_byte",
+                a0 = offset,
+                a1 = end,
+                a2 = dump.bytes.len()
+            )
+            .to_string(),
+        ));
     }
     // A tecla Fn não se remapeia: o app do fornecedor recusa o clique nela
     // ("Fn按键无法修改", `index.e985458e.js:487`). O firmware aceitaria
@@ -755,22 +788,22 @@ fn patch_region_keymap(
 pub fn parse_region_keymap(text: &str, family: BoardFamily) -> Result<RegionKeymapEdit, CliError> {
     let parts: Vec<&str> = text.splitn(3, ':').collect();
     if parts.len() != 3 {
-        return Err(CliError::Usage(format!(
-            "--keymap espera CAMADA:INDICE:VALOR (ex.: base:12:hid:04), veio `{text}`"
-        )));
+        return Err(CliError::Usage(
+            rust_i18n::t!("cli.region.keymap_expects_layer_index_value_e", a0 = text).to_string(),
+        ));
     }
     let layer = match parts[0].to_ascii_lowercase().as_str() {
         "base" | "0" => 0u8,
         "fn" | "1" => 1u8,
         other => {
-            return Err(CliError::Usage(format!(
-                "camada desconhecida `{other}`; use base ou fn"
-            )))
+            return Err(CliError::Usage(
+                rust_i18n::t!("cli.region.unknown_layer_use_base_or_fn", a0 = other).to_string(),
+            ))
         }
     };
-    let index: u16 = parts[1]
-        .parse()
-        .map_err(|_| CliError::Usage(format!("índice inválido `{}`", parts[1])))?;
+    let index: u16 = parts[1].parse().map_err(|_| {
+        CliError::Usage(rust_i18n::t!("cli.region.invalid_index", a0 = parts[1]).to_string())
+    })?;
     let bytes = match family {
         BoardFamily::Via => {
             let code = parse_keycode(parts[2])?;
@@ -778,10 +811,13 @@ pub fn parse_region_keymap(text: &str, family: BoardFamily) -> Result<RegionKeym
         }
         BoardFamily::Ruilianwei => parse_rlw_key(parts[2])?,
         other => {
-            return Err(CliError::Usage(format!(
-                "{} não usa --keymap por região",
-                other.label()
-            )))
+            return Err(CliError::Usage(
+                rust_i18n::t!(
+                    "cli.region.does_not_use_per_region_keymap",
+                    a0 = other.label()
+                )
+                .to_string(),
+            ))
         }
     };
     Ok(RegionKeymapEdit {
@@ -812,14 +848,17 @@ fn parse_rlw_key(text: &str) -> Result<Vec<u8>, CliError> {
         let cleaned = rest.replace([' ', ',', '.'], "");
         if cleaned.len() != 8 || !cleaned.chars().all(|c| c.is_ascii_hexdigit()) {
             return Err(CliError::Usage(
-                "raw da 睿联威 espera 4 bytes (8 dígitos hex)".to_string(),
+                rust_i18n::t!("cli.region.ruilianwei_raw_expects_4_bytes_8").to_string(),
             ));
         }
         let mut bytes = Vec::with_capacity(4);
         for index in (0..8).step_by(2) {
             bytes.push(
-                u8::from_str_radix(&cleaned[index..index + 2], 16)
-                    .map_err(|_| CliError::Usage(format!("valor hex inválido `{cleaned}`")))?,
+                u8::from_str_radix(&cleaned[index..index + 2], 16).map_err(|_| {
+                    CliError::Usage(
+                        rust_i18n::t!("cli.region.invalid_hex_value", a0 = cleaned).to_string(),
+                    )
+                })?,
             );
         }
         return Ok(bytes);
@@ -841,8 +880,9 @@ fn parse_hex_u16(text: &str) -> Result<u16, CliError> {
         .trim()
         .trim_start_matches("0x")
         .trim_start_matches("0X");
-    u16::from_str_radix(text, 16)
-        .map_err(|_| CliError::Usage(format!("valor hex inválido `{text}`")))
+    u16::from_str_radix(text, 16).map_err(|_| {
+        CliError::Usage(rust_i18n::t!("cli.region.invalid_hex_value", a0 = text).to_string())
+    })
 }
 
 /// Um plano textual para uma placa que não está conectada (`restore --plan`).
@@ -879,6 +919,7 @@ mod tests {
 
     #[test]
     fn only_an_echo_keeps_the_old_unsupported_wording() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         let echo = dump(
             RegionStatus::Unsupported {
                 reason: "0x8c voltou ECO: frame idêntico ao pedido".to_string(),
@@ -905,6 +946,7 @@ mod tests {
 
     #[test]
     fn the_fn_key_refuses_a_remap_but_a_normal_slot_does_not() {
+        epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr); // pin: afirma texto pt-BR (spec 26-6)
         use epomaker_ops::BoardFamily;
 
         let fn_slot = [0x0A, 0x01, 0x00, 0x00];
