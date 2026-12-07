@@ -145,5 +145,12 @@ Nota L2.2: `settings_page.rs::factory_reset_footer` ficou sem uso (o único cami
 
 ## Backlog
 
-- [ ] i18n: adicionar suporte a múltiplas línguas na GUI/CLI (catálogo de strings, seleção de idioma, fallback en-US).
+## i18n (2026-12-06)
+
+- [x] Desenho aprovado: `rust-i18n`, fatia GUI chrome/teclado, locales `en`/`pt-BR`/`es-ES`. Docs: `docs/superpowers/specs/2026-12-06-i18n-design.md`, plano em `docs/superpowers/plans/2026-12-06-i18n.md`.
+- [x] Infra i18n (`rust-i18n`, `i18n.rs`, detecção por ambiente, fallback de compilação `pt-BR`) com testes que falham antes. Spec: `spec/17-i18n-slice1.md`.
+- [x] Seletor de idioma + migração do chrome (nav/boas-vindas) e do teclado principal (abas/títulos/botões) para `t!()`.
+- [x] Suíte `cargo test -p epomaker-gui --lib` verde + reviewer com prints `en`/`pt-BR`.
+- [x] Commit, push e CI/release acompanhados.
+- [ ] Lotes seguintes: corpos de página (luz/macro/mouse/tela/config), boas-vindas em `discovery.rs` e menu em `sysmenu.rs`, CLI help/erros, persistência da escolha.
 - [ ] Ajustar o ícone do executável/AppImage/desktop (substituir placeholder).
