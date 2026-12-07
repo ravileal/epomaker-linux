@@ -1,0 +1,2050 @@
+"_version": 1
+"cli.help.advanced": |
+  epomaker advanced — combo, DKS, travel și DPI în dry-run (fără HID)
+
+  UTILIZARE:
+      epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]
+                                     [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]
+                            [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]
+                            [--states1 a,b,c,d] ... [--entry N] [--json]
+      epomaker advanced travel MM [--model-min MM] [--model-max MM]
+                                  [--model-step MM] [--json]
+      epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]
+                              [--range MIN-MAX:STEP]... [--json]
+
+  combo  2–3 utilizări HID (0x04-0xE7). 1 tastă, 3 identice și membrul non-HID sunt
+         refuzate. Tipărește slotul `[00 k1 k2 k3]` și frame-ul de scriere al unui slot.
+  dks    patru niveluri per cursă: make1/make2/break1/break2 în mm + 4 acțiuni și 4
+         măști. Intervalele suprapuse sau care nu acoperă cursa sunt refuzate.
+         Tipărește cei 16 bytes ai `SET_MAGNETIC_AXIS_DKS_DATA`.
+  travel valoare în mm; interval 0.10..=3.30, pas 0.005, plafon global 3.3; un model
+         poate aduce propriul pas prin --model-step.
+  dpi    intervalul registrului (până la 52000) și pasul per senzor (PAW3955/PAW3311/...),
+         cu --range pentru override-ul dpiStepRanges.
+
+  Numerele acceptă 0x. Nimic nu este trimis niciunui dispozitiv.
+"cli.help.effects": |
+  epomaker effects — tabelele de efecte ale furnizorului, per familie
+
+  UTILIZARE:
+      epomaker effects [gen2|yc500|all]
+
+  Fără argument listează cele două familii. Pentru fiecare efect arată id-ul de fir,
+  cheia furnizorului, eticheta EN și cea ZH. Lumina laterală este listată separat,
+  deoarece are tabel propriu. Culoarea aleatoare nu apare ca comandă: este nibble-ul
+  de dazzle/rainbow al SET_LEDPARAM însuși, nu un opcode.
+"cli.help.extras": |
+  epomaker extras — comenzi ROYUAN din Onda B (gen2 și yc500)
+
+  UTILIZARE:
+      epomaker extras VID PID [--family F] <subcomandă> [flags]
+
+  Citiri (trimit GET, fără --yes):
+      info
+          GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; în yc500 și
+          GET_KEY_MAGNETISM_MODE 0x9D (gen2 nu are 0x1D/0x9D).
+      report-rate [--get]
+          GET_REPORT 0x83 (gen2) / 0x84 (yc500), indice în byte-ul 2.
+      kboption [--get]
+          GET_KBOPTION 0x86 al yc500 (bitfield, 3 bytes). În gen2 folosește `settings`.
+      screen-read --kind 16|24 --frame N --total N --delay N --width W --height H
+                  [--channel N] [--yes]
+          Construiește și trimite GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 și arată
+          ack-ul și bufferul brut. Layout-ul payload-ului răspunsului NU este în bundle:
+          numai ack-ul (byte 1 == 1) este decodificat.
+
+  Scrieri (plan în hex; --yes pentru trimitere; --plan câștigă în fața --yes):
+      magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]
+                [--mode comfort|sensitive|gaming|custom]
+          SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,
+          SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (ambele familii) și
+          SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E calibrează cu adevărat:
+          firmware-ul baleiază cursa timp de 2 s.
+      kboption --set BITFIELD,FN,PS [--channel N]
+          SET_KBOPTION 0x06 al yc500, bitfield de 8 flags în hex.
+      report-rate --set HZ [--channel N]
+          SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz nu există în yc500.
+      gif --frame N --frames N --delay MS [--colours PATH]
+          SET_USERGIF 0x12 + start (gen2) sau 0x18 + 0x19 (yc500). --colours este un
+          fișier binar de triplete RGB; plafonul este de 384 bytes (128 de taste).
+      weather --forecast T,STATUS [--forecast ...] [--night]
+          SET_OLEDWEATHER 0x2A, yc500, până la trei prognoze.
+      sku --set N --company NUME
+          SET_SKU 0x50, gen2, și numai cu --company TITANHUB (poarta vendorului).
+      sync-color --colours PATH
+          sendSyncColor 0x0F, gen2, pagini de 56 bytes.
+      macro-legacy --slot N --blob HEX
+          SET_MACRO 0x0B al clasei de bază yc500 (cea concretă folosește 0x16).
+
+  Nicio comandă nouă nu trimite reset, erase, bootloader sau flash: acești opcodes sunt
+  pe blocklist, iar comanda tipărește motivul în loc să construiască un frame.
+"cli.help.fields": |
+  epomaker fields — cei 34 de câmpuri ai registrului furnizorului, per model
+
+  UTILIZARE:
+      epomaker fields [MODEL] [--json] [--check]
+      epomaker fields [MODEL] --set CÂMP=VALOARE [--key N]
+
+  MODEL    o bucată din nume (`HE65`), productNum (`3417`) sau `VID PID`.
+            Fără argument, implicitul este `HE65 V2`.
+  --json    un rând JSON per câmp, cu valoare, origine și stare.
+  --check   validează intervalele declarate (min<=max, pas>0, valoare înăuntru) și pe
+            cele ale plicului furnizorului; iese cu 1 dacă vreunul este greșit.
+  --set     validează valoarea față de intervalul câmpului și tipărește planul dry-run al
+            subcomenzii care scrie (nimic nu este trimis). Cere --key N la câmpurile
+            per tastă (travel, lift, dead-zone, rt-*).
+
+  Un câmp pe care registrul furnizorului îl publică drept `null` apare ca
+  `null (absent la furnizor)`. Este un dat pe care furnizorul nu îl publică pentru acel
+  model: nu devine zero și nu se completează prin codul nostru.
+"cli.help.fn_read": |
+  epomaker fn-read — citește stratul Fn (0x90) și tipărește sloturile decodificate
+
+  UTILIZARE:
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan] [--gap-ms N]
+
+  Cererea gen2 este sigilată: [0x90, os, profil, 0xFF, pagină, 0, 0, checksum] — la
+  valorile implicite ale HE65 V2 iese `90 00 00 ff 00 00 00 70` (win, profil 0,
+  santinelă, pagina 0). Byte-ul de sistem NU este code() al enum-ului: vendorul folosește
+  win 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).
+
+  Fără --page: cele opt pagini de 64 bytes, câte o citire pe rând cu --gap-ms
+  (implicit 40) între ele, concatenate în 512 bytes (128 sloturi de 4 bytes); apar numai
+  sloturile legate, plus un rezumat. Cu --page N (0..=7): numai acea pagină,
+  cu cei 16 sloturi, transparenții inclusiv.
+
+  O pagină care revine byte cu byte identică cu cererea este ecou: dacă cele opt fac ecou,
+  placa nu are strat Fn în spatele 0x90, iar comanda avortează (ieșire 3); dacă numai
+  unele, avertizarea le numește pe cele și restul este decodificat.
+
+  --plan tipărește cele opt pagini de cerere în hex și nu deschide dispozitivul.
+  --family F (gen2|yc500): yc500 cere [0x90, profil, pagină] — fără byte de
+  sistem și fără santinela 0xFF.
+
+  Nimic nu este scris: comanda trimite numai GET-uri.
+"cli.help.keycode": |
+  epomaker keycode — keycode-uri de firmware + taste avansate ale vendorului (dry-run, fără HID)
+
+  UTILIZARE:
+      epomaker keycode list [--category C] [--advanced] [--json]
+      epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+                                 [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker keycode advanced [--json]
+
+  Categorii: hid, system, consumer, mouse, firmware.
+
+      list       tipărește fiecare keycode cu categorie, tag, bytes și valoare numerică.
+                 --category filtrează o categorie; --advanced listează variantele
+                 de tastă avansată în loc de tabel; --functions listează numele
+                 tabelului de funcții al vendorului (tipul 22) care NU sunt keycode.
+      show       rezolvă NAME (nume canonic sau alias, fără a distinge majuscule/spații)
+                 sau o SPEC de tastă avansată și tipărește cei 4 bytes ai slotului și
+                 frame-ul de scriere al unui slot. Frame-ul este numai tipărit: această
+                 comandă nu deschide niciodată dispozitivul.
+      advanced   listează variantele avansate cu bytes, câmpuri și pagina vendorului.
+
+  Nume din tabelul de FUNCȚIE care nu sunt keycode (tipul 22, `index.beauty.js:10404`):
+      枪械切换加            [16 01 00 00]   remap gun+
+      枪械切换减            [16 02 00 00]   remap gun-
+      枪械切换(循环)        [16 03 00 00]   remap gun-loop
+  `show` acceptă aceste nume și tipărește slotul cu originea, dar nu construiește frame de
+  tastatură: legătura este buton→funcție a mouse-ului (`epomaker mouse remap … --set N=gun+`).
+
+  SPEC-uri de tastă avansată (numerele acceptă 0x):
+      dks:LAYER:TARGET:MS   DKS, tap-hold dublu   layer 0-3, MS 10-1000
+      mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000
+      tgl:LAYER             TGL, comută stratul   layer 0-3
+      fn-lock               Fn Lock               [0a 0d 00 00]
+      restore-key           Restore Key / Reset   [0a 02 00 00]
+      system-key:CODE       System Key            0x81-0x83
+      extended:USAGE        tastă extinsă (HID)   0x04-0xE7
+
+  Frame-ul gen2 este `0x0A` (SET_KEYMATRIX pentru un slot); al yc500 este `0x13`.
+  Un nume necunoscut sau o valoare în afara intervalului se termină cu codul 1.
+
+  Categoria `mouse` include grupul `0x14` (DPI Loop, DPI +, DPI -). Acești bytes
+  sunt corpul SET_BUTTON la mouse, nu slot de keymap: `show` tipărește linia
+  `wire:` cu avertizare, iar proprietarul frame-ului este `ch585_codec::buttons::ButtonFunction`.
+"cli.help.lighting": |
+  epomaker lighting — citește și scrie SET_LEDPARAM (mod, viteză, luminozitate, culoare)
+
+  UTILIZARE:
+      epomaker lighting VID PID [--get] \
+          [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \
+          [--plan|--yes] [--family F]
+
+  Fără --set: GET_LEDPARAM (0x87), un frame, și tipărește modul, viteza, luminozitatea și
+  culoarea — pe HE65 V2, măsurat, aceasta întoarce 04 02 04 08 ff ff ff.
+
+  Cu --set: SET_LEDPARAM (0x07), un singur frame. Câmpuri:
+      mode=N       0..=25 în gen2; 0..=24 sau 66 în yc500 (0 dezactivat, 4 undă,
+                   8 umbra tastei, 20 Music Follow 3, 66 culoare utilizator …)
+                   un id în afara tabelului familiei este refuzat înainte de frame
+      speed=N      0..=4 pe scala gazdei; firul inversează (gen2 4-N, yc500 5-N)
+      brightness=N 0..=255
+      r=H g=H b=H  hex; ffffff călătorește ca fafafa și revine alb
+      flags=N      opțional, 0..=15: 7 fixează culoarea, 8 curcubeu (implicit 7)
+      option=N     opțional, 0..=15 (nibble de mod: direcție, slot USERPIC)
+  Înaintea scrierii doarme 10 ms; după, 100 ms și o citire înapoi comparată.
+  Fără --yes nimic nu este trimis; --plan câștigă în fața --yes. Niciun keymap nu este citit.
+
+  Un opcode care revine ca ecou este raportat drept „nesuportat pe această placă” cu
+  motivul măsurat (HE65 V2: 0x89 și 0x8C) și nu este retrimit.
+
+  --family F (yc500|gen2) rezolvă o pereche USB ambiguă precum 3151:5030.
+  Scriere marcată NEVERIFICAT PE HARDWARE: frame-ul vine din codec, nu dintr-o
+  captură pe această placă.
+"cli.help.macro": |
+  epomaker macro — macro-uri ale tastaturii prin modelul de text al codec-ului
+
+  UTILIZARE:
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'LINIE'] [--delete N]
+                             [--plan|--yes] [--profile N] [--os win|mac|ios|android]
+                             [--gap-ms N] [--family F]
+
+  Citiri:
+      --list        pagina 0 din fiecare din cele 50 de sloturi; sloturile cu conținut au
+                    și celelalte pagini citite, iar rezumatul este un rând per macro
+      --show N      cele patru pagini ale slotului N și macro-ul decodificat, în text
+
+  Scriere:
+      --set N --text 'macro(N) name="Combo" repeat=1: press(A) delay(50) release(A)'
+                    scrie slotul N. Linia este formatul codec-ului (același pe care
+                    `--show` îl tipărește), indicele trebuie să fie N, slotul are 256
+                    bytes, iar blocul 50 de sloturi. Un frame per pagină folosită (până la 5),
+                    antet gen2 [0x0B, slot, pagină, 56, ultima, 0, 0]; doarme
+                    10 ms înaintea primeia și 100 ms după fiecare; fără a aștepta
+                    răspuns. Recitește și compară byte cu byte.
+      --delete N    șterge macro-ul din modelul local. NU EXISTĂ FRAME DE ȘTERGERE: vendorul
+                    șterge numai local, iar comanda spune aceasta; nimic nu este
+                    trimis, iar slotul rămâne pe placă până la o scriere ulterioară.
+
+  Fără --yes scrierea tipărește planul în hex și nu deschide dispozitivul; --plan
+  câștigă în fața --yes. --profile N (0..=7) este profilul al cărui bloc de macro-uri este citit;
+  --os alege byte-ul de sistem al citirilor Fn (aici afectează numai cererea).
+  --gap-ms (implicit 40) separă citirile unui aceluiași macro.
+
+  --family F (gen2|yc500) alege antetul de pagină: gen2 folosește
+  [0x0B, slot, pagină, 56, ultima, 0, 0], iar yc500 [0x0B, slot, 0, 1, pagină, 0, 0].
+
+  Scriere marcată NEVERIFICAT PE HARDWARE: frame-urile vin din codec
+  (base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), nu dintr-o
+  captură pe această placă.
+"cli.help.magnetic": |
+  epomaker magnetic — blocul axei magnetice (0xE5/0x65) per tastă
+
+  UTILIZARE:
+      epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]
+                             [--family gen2]
+          Citește blocul (0xE5) și arată, per tastă, punctul de acționare în mm și
+          celelalte câmpuri pe care modelul le are. Raportează precizia folosită și numărul
+          de taste.
+
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                             [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                             [--backup PATH] [--precision P] [--family gen2]
+          Arată planul FĂRĂ a scrie: înainte/după în mm, valoarea brută
+          (counts = mm × precizie), frame-urile 0x65 în hex ale paginilor care se schimbă și
+          numărul total de pagini. Baza este ÎNTOTDEAUNA o citire: cea a 0xE5 făcută acum
+          (numai citire) sau, dacă treci intenționat --backup PATH, blob-ul acelui
+          fișier — planul spune pe care l-a folosit. Citire eșuată sau goală este refuz (fără
+          plan, fără frame); nu mai există bază goală.
+
+      epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
+                            [--precision P] [--family gen2] --yes
+          Citește blocul (0xE5), scrie backup-ul (regiunea magnetic) și abia atunci trimite
+          paginile care se schimbă — numai bytes-ii tastei țintă diferă de citire: 10 ms
+          înaintea fiecărui transfer, 5 ms între pagini, 100 ms după
+          ultima. Recitește blocul și verifică ținta; dacă ORICE ALTĂ tastă s-a schimbat,
+          verdictul este EȘEC cu lista și iese diferit de zero. Fără --yes tipărește
+          planul citirii (nimic nu este scris) și iese cu 2. Aici --backup este destinația
+          backup-ului; baza este întotdeauna citirea, niciodată fișierul.
+
+      epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
+          Restaurează regiunea magnetic a fișierului prin mașina de restore per
+          regiune. Fără --yes tipărește planul.
+
+  Valorile acceptă sufixul mm (1.20mm). Interval: 0.10..=4.00 mm pentru travel,
+  lift, rt-press, rt-lift și dynamic; dead zone nu este citită de 0xE5 și este refuzată.
+"cli.help.main": |
+  epomaker — unealtă de tastatură EPOMAKER / ROYUAN
+
+  UTILIZARE:
+      epomaker catalog [family]     listează registrul încorporat de dispozitive
+      epomaker families             numără dispozitivele per stivă de protocol OEM
+      epomaker fields [MODEL] [--json] [--check]
+                                    cei 34 de câmpuri ai registrului furnizorului pentru un
+                                    model: valoare, origine și comanda dry-run care
+                                    îl scrie; null se tipărește ca null, niciodată zero
+      epomaker discover             enumeră HID-ul și rezolvă fiecare model cunoscut
+      epomaker protocol             arată tabelele de comenzi numite
+      epomaker scan                 enumeră dispozitive HID și le rezolvă
+      epomaker identify [VID PID]   identifică o placă (flux relay dacă e fără fir)
+      epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
+                                    trimite un frame și arată răspunsul integral,
+                                    semnalând un frame care este numai propriul nostru ecou
+      epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
+                          [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
+                          [--family F|--catalogue] [--plan-only] [--candidate N]
+                          [--frame HEX] [--list-candidates] [--resume-after-timeout]
+                          [--resume-wait-ms N]
+                                    baleiere de frame-uri numai citire. Lista de
+                                    opcodes vine din read_plan al royuan-codec când
+                                    placa este gen2, din modelul de regiuni altfel,
+                                    și din lista fixă a catalogului când
+                                    --family lipsește și perechea USB este necunoscută;
+                                    --opcodes suprascrie cele trei, iar --catalogue
+                                    forțează lista fixă. --plan-only tipărește planul
+                                    și iese fără a atinge HID-ul, --list-candidates numerează
+                                    fiecare frame al codec-ului, --candidate N sondează unul dintre ele
+                                    și --frame HEX sondează bytes arbitrari de citire.
+                                    --resume-after-timeout așteaptă 0x8F din nou după
+                                    un timeout în loc să oprească planul.
+      epomaker watch [--socket PATH] [--json] [--count N]
+                                    abonează watch.subscribe al epomakerd și tipărește
+                                    snapshot-ul și fiecare eveniment până la Ctrl-C (sau N evenimente)
+      epomaker status [VID PID]     citește frame-ul de stare al receptorului 2.4G
+      epomaker keycode list [--category C] [--json]
+      epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
+                                 [--os win|mac|android|ios] [--json]
+                                    tabel de keycode-uri de firmware al vendorului și
+                                    frame-ul unui slot în dry-run (fără HID); refuză
+                                    nume necunoscut și valoare în afara intervalului
+
+      epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
+                                    capturează fiecare regiune, scrie un backup
+      epomaker diff PATH_A PATH_B   modificări semantice între două backup-uri
+      epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
+                                    tipărește planul de restaurare; --yes îl aplică
+      epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
+                     [--plan|--yes] [VID PID] [--family F]
+                                    remapează o tastă; dry-run fără --yes
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+                                    citește profilul activ (GET_PROFILE) sau îl schimbă
+                                    cu un frame (SET_PROFILE)
+      epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+                                    copiază keymap-ul de bază al unui profil în altul
+                                    (8 citiri, 10 scrieri, verificare byte cu byte)
+      epomaker via-export VID PID --out FILE.json [--family via]
+                                    citește keymap-ul dinamic al unei plăci QMK/VIA și
+                                    scrie un JSON încărcabil în VIA, cu definiția
+      epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
+                      [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
+                                    citește și scrie debounce, temporizatoare de somn,
+                                    auto-OS și blocul KBOPTION, câte o ajustare pe rând
+      epomaker lighting VID PID [--get]
+                      [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
+                      [--plan|--yes] [--family F]
+                                    citește și scrie SET_LEDPARAM (mod, viteză,
+                                    luminozitate, culoare) cu un frame
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+                                    stratul de culoare per tastă: LOAD_CUSTOM_LAYER
+                                    (0x8C) citește exact șapte pagini (126 × 3
+                                    bytes) și numește fiecare slot cunoscut de tabelul HE65
+                                    V2; --set planifică frame-urile
+                                    SAVE_CUSTOM_LAYER (0x0C) cu opcode, pagini,
+                                    checksum și o diferență byte cu byte față de stratul
+                                    proaspăt citit, și scrie numai cu --yes; --verify
+                                    recitește cele șapte pagini și restaurează snapshot-ul în
+                                    memorie la divergență (ok/restaurat/eșuat);
+                                    --restore rescrie dintr-un fișier --out;
+                                    --one-key-probe face citire/scriere/recitire/
+                                    restaurare într-o singură execuție. Orice scriere este
+                                    precedată de o citire completă; nicio
+                                    scriere fără --yes.
+      epomaker effects [gen2|yc500|all]
+                                    tabelele de mod și lumină laterală ale vendorului:
+                                    id de fir, cheie a vendorului, etichetă EN și ZH
+                                    per familie
+      epomaker sled VID PID [--get]
+                      [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
+                            [,dazzle=0|1][,color=RRGGBB]]
+                      [--plan|--yes] [--family F]
+                                    citește și scrie SET_SLEDPARAM (lumină laterală) cu
+                                    tabelul de efecte al propriei familii; un frame
+      epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
+                          sync-color|screen-read|macro-legacy> [--plan|--yes]
+                                    Onda B: blocul magnetic (0x1B/0x1C/0x1E/0x1D),
+                                    versiunile de panou (0xAD/0xAE), bitfield-ul
+                                    yc500 (0x06/0x86), rata (0x03/0x83, 0x04/0x84),
+                                    GIF-ul per tastă, prognoza OLED, SKU-ul, culoarea
+                                    sincronizată și citirea de cadru. Plan și hex
+                                    fără --yes; blocklist-ul este verificat înainte de orice.
+      epomaker wireless channels [--json]
+                                    cele cinci canale Bluetooth și destinațiile 2.4G,
+                                    wired, ciclu și asociere, cu bytes-ii 0x0E
+      epomaker wireless status VID PID [--json]
+                                    citește 0x8F (numai GET) și arată byte-ul brut de conexiune:
+                                    furnizorul îl citește și nu îl interpretează
+      epomaker wireless plan --channel 1..5 | --pair 24g|bt
+                             | --target 24g|wired|cycle|bt1..bt5
+                             [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|ios|android] [--family gen2|yc500]
+                                    nu există frame de comutare a canalului: tipărește
+                                    slotul 0x0E și frame-ul de scriere de slot (dry-run)
+      epomaker magnetic read [VID PID] [--key N] [--json]
+                            [--precision 0.01|0.005|0.001]
+                                    citește blocul magnetic 0xE5 per tastă: cursa și
+                                    fiecare câmp în milimetri pe care modelul îl poartă,
+                                    în mm, cu precizia și numărul de taste
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                            [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                            [--backup PATH] [--precision P]
+                                    tipărește planul fără a scrie: înainte și după
+                                    în mm, numărul brut al firului, frame-urile 0x65 în
+                                    hex ale paginilor care se schimbă și numărul total de pagini.
+                                    Baza este întotdeauna o citire — blocul 0xE5 live,
+                                    sau blob-ul unui fișier --backup explicit — iar
+                                    planul tipărește pe care l-a folosit. O citire eșuată
+                                    sau goală este refuzată: fără plan, fără frame
+      epomaker magnetic set [VID PID] --key N --travel MM ... --yes
+                                    capturează blocul, salvează un backup al regiunii
+                                    Magnetic înaintea primului frame, apoi scrie
+                                    numai paginile care se schimbă (10 ms înainte, 5 ms între
+                                    pagini, 100 ms după), recitește și compară per
+                                    tastă. Fără --yes: numai planul, iese cu 2
+      epomaker magnetic restore --backup PATH [VID PID] [--yes]
+                                    restaurează regiunea magnetică prin calea de
+                                    restore per regiune (Restored/FillerNormalized/
+                                    Unverifiable/Skipped)
+      epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
+                                    dry-run-uri de combo/DKS/travel/DPI: construiește bytes-ii
+                                    și îi tipărește, nu deschide niciodată HID-ul
+      epomaker pan1080 VID PID [--device-id N]
+                                    rezolvă un mouse Pan1080 în catalog și tipărește
+                                    planul de citire al pan1080-codec; nu deschide
+                                    nimic și nu trimite nimic (fără cale de scriere)
+      epomaker mouse VID PID [--get] [--set CHEIE=VALOARE ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NUME] [--gap-ms N]
+                                    citește și scrie stadii DPI, rată de polling,
+                                    răspunsul tastei, motion sync, ajustare de unghi,
+                                    always fire, lift-off, debounce, eliberare rotiță,
+                                    corecție de linie, ripple, kill mode, LED al
+                                    receptorului și profilul onboard — un frame per modificare
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'LINIE']
+                             [--delete N] [--plan|--yes] [--profile N] [--family F]
+                                    listează, arată, scrie și șterge macro-uri prin
+                                    modelul de text al codec-ului; --delete este numai local
+                                    (vendorul nu are frame de ștergere)
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan]
+                                    citește stratul Fn cu frame-ul sigilat 0x90 și tipărește
+                                    sloturile decodificate
+      epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                             [--gain N] [--tilt N] [--contrast N] [--release N]
+                             [--min-db N] [--max-db N] [--attack-frames N]
+                             [--plan|--yes] [--json]
+      epomaker music --list-devices [--json]
+                                    capturează monitorul sink-ului și trimite frame-uri de
+                                    ritm (52 59 0D, 64 B) până la --duration;
+                                    --list-devices listează sursele Pulse/PipeWire;
+                                    fără --yes arată primul frame și nu scrie
+                                    nimic
+      epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                                   [--plan|--yes]
+                                    capturează ecranul, reduce la culoarea medie și trimite
+                                    frame-ul 14 01; raportează backend-ul portal/X11 și
+                                    rata efectivă
+      epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                                  [--plan|--yes] [--json]
+                                    eșantionează CPU/RAM/disc/rețea/temperatură în frame-ul
+                                    de panou 0x22; --once măsoară și iese
+      epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                            [--plan|--yes]
+      epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
+      epomaker screen VID PID --clock|--clear|--language zh|en|ja
+                            |--brightness N|--effect N [--plan|--yes]
+                                    trimite o imagine sau animație pe canalul de
+                                    panou 0x25/0x29, sau trimite o comandă de panou;
+                                    --plan tipărește primele și ultimele pagini în hex
+      epomaker regions              matrice de regiuni per familie (suportat/de ce nu)
+
+  --plan câștigă întotdeauna în fața --yes: numește fiecare regiune și fiecare opcode și nu scrie
+  nimic. --family F suprascrie familia când catalogul este ambiguu:
+    yc500 | gen2 | via | ruilianwei. Fără el, o placă care se rezolvă la mai mult de
+  o familie este refuzată înaintea oricărei citiri sau scrieri.
+
+  probe-sweep nu trimite niciodată o scriere: numai allowlist-ul de citire este acceptat, iar
+  planul este construit din read_plan al royuan-codec (gen2) sau din modelul de regiuni,
+  filtrat prin același allowlist înaintea oricărei trimiteri (ieșire 2 altfel). Așteaptă până la --wait-ms ca 0x8F să răspundă înaintea primei sonde,
+  doarme --gap-ms între frame-uri, iar --out scrie harta JSON chiar și când baleierea
+  avortează. Un timeout oprește planul, spune că placa este surdă și cere reconectarea
+  cablului și înregistrează starea în JSON (deaf, deafAt, deafMessage) — ieșire 3.
+  --resume-after-timeout așteaptă --resume-wait-ms (implicit: --wait-ms) și continuă numai
+  dacă 0x8F răspunde din nou. --stop-on-deaf avortează și la semnătura de ecou
+  (propriul nostru frame înapoi, ceea ce face HE65 V2 după o rafală de GET); el
+  și --resume-after-timeout sunt reciproc exclusive. Un frame poate fi ales
+  în loc de plan: --candidate N (listează-le pe toate cu --list-candidates) sau --frame
+  e5 07 00, un frame brut de citire judecat după opcode în spatele unui prefix de
+  transport 0xAA opțional.
+
+  Scrierile nu au loc NICIODATĂ fără --yes. Orice cale de scriere cere un fișier de
+  backup pe disc pentru placa conectată și tipărește opcodes-urile exacte pe care le va trimite.
+  Forme de --keymap VALUE: hid:04, consumer:00E9, macro:1,3, raw:0A010000.
+  backup, diff, restore și apply folosesc modelul de regiuni pentru cele patru familii,
+  inclusiv ROYUAN: setul capturat are șase regiuni, iar per_key_lighting este una
+  dintre ele. Calea veche de pagini ROYUAN rămâne disponibilă în spatele
+  --legacy-pages (sau EPOMAKER_LEGACY_PAGES=1) și nu capturează niciodată culoare per tastă; comanda
+  tipărește ce cale a folosit.
+  VID/PID acceptă hex (3151) sau forma cu prefix 0x.
+"cli.help.mouse": |
+  epomaker mouse — citește și scrie fiecare ajustare a mouse-ului CH585 separat
+
+  UTILIZARE:
+      epomaker mouse VID PID [--get] [--set CHEIE=VALOARE ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NUME] [--gap-ms N]
+
+  Citiri (--get, sau nimic): un GET per ajustare, un frame fiecare, cu --gap-ms între
+  ele, și valoarea citită:
+      dpi        GET_SENSOR_DPI  0x90 [profil]   (8 stadii)
+      polling    GET_POLLING_RATE 0x88
+      keyresp    GET_KEY_RESPONSE 0x8C
+      motion     GET_MOTION_SYNC  0x94
+      angle      GET_ANGLE_TUNE   0x98
+      alwaysfire GET_DOWNCOUNT    0x8B
+      lift       GET_LIFT_CUTOFF  0x91
+      debounce   GET_DEBOUNCE     0x84
+      wheel      GET_WHEEL_RELEASE_TIME 0x85
+      line       GET_LINE_CORRECTION 0x92
+      ripple     GET_RIPPLE_CONTROL  0x93
+      killmode   GET_FPS_20000    0x95
+      led        GET_RECEIVER_LED 0x99
+      profile    GET_PROFILE      0x82
+
+  Scrieri (--set, fiecare un frame):
+      --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — lista devine stadiile
+                                  (1..=8); slotul curent continuă dacă încă există
+      --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)
+      --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)
+      --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)
+      --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)
+      --set always-fire=120       SET_DOWNCOUNT 0x0B (secunde, 1..=255)
+      --set lift-off=1            SET_LIFT_CUTOFF 0x11 (indice 0..=2 al senzorului)
+      --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)
+      --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)
+      --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)
+      --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)
+      --set kill-mode=on          SET_FPS_20000 0x15 (on|off; este același frame)
+      --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (mod,viteză,
+                                  luminozitate,RGB; activează LED-ul)
+      --set receiver-led=off      SET_RECEIVER_LED 0x19 cu byte-ul 8 = 1
+      --set profile=1             SET_PROFILE 0x02 (profil onboard 0..=7)
+
+  Fiecare scriere: citește valoarea înainte (1 frame, GET-ul aceluiași bloc), tipărește frame-ul
+  în hex, doarme 10 ms, trimite, doarme 100 ms, recitește același bloc și compară. Fără
+  --yes nimic nu este trimis; --plan câștigă în fața --yes.
+
+  --dpi-min N (implicit 50), --dpi-max N (implicit 12000) și --dpi-step N (implicit 50)
+  sunt intervalul folosit de această comandă: cei trei vin din linia de comandă, niciodată din
+  model (comanda nu consultă catalogul), iar plafonul este ce cunoaște firul —
+  16 biți. Fiecare stadiu din `--set dpi=` este validat față de acest interval și de pas
+  înaintea oricărui frame; `--dpi-min` peste `--dpi-max`, pas 0 sau valoare care
+  nu încape în u16 sunt eroare tipată de utilizare, comanda încheindu-se fără a atinge HID-ul.
+  --sensor NUME (paw3395 implicit, paw3399, paw3950, paw3311, s205) alege tabelul
+  de lift-off și refuză ce senzorul nu declară.
+
+  --set polling acceptă întregul tabel (125..8000 Hz); un model fără 8K întoarce
+  altă rată la recitire, iar comanda avortează — verificarea este cea care decide.
+  --family F validează numai perechea USB ambiguă (ch585|gen2|yc500); comanda nu își schimbă
+  frame-ul din cauza ei.
+
+  Scrieri marcate NEVERIFICAT PE HARDWARE: frame-urile vin din codec
+  (re/vendor/bundle.pretty.js:73819-73822, 75700-76230), nu dintr-o captură.
+"cli.help.mouse_remap": |
+  epomaker mouse remap — remapează cele 16 butoane ale mouse-ului (ecranul 改键设置)
+
+  UTILIZARE:
+      epomaker mouse remap VID PID [--get] [--set N=FUNCȚIE ...] [--profile N] [--plan|--yes]
+
+  Fără --set comanda citește și tipărește harta curentă, un GET_ALL_BUTTONS 0x81 (1 frame).
+  Cu --set implicitul este planul: niciun frame nu este trimis fără --yes. --plan câștigă
+  în fața --yes. Fiecare buton schimbat este un SET_BUTTON 0x00, cu cadența vendorului (10 ms
+  înainte, 1 frame, 100 ms după); la sfârșit blocul întreg este recitit, iar fiecare buton este
+  comparat — divergența avortează fără retrimitere.
+
+  FUNCȚII (cele ale ecranului 改键设置; bundle.pretty.js:80451-80575):
+      left|esquerdo        buton stânga                 01 00 F0 00
+      right|direito        buton dreapta                01 00 F1 00
+      middle|meio          buton mijloc (clic)         01 00 F2 00
+      back|voltar          înapoi                       01 00 F3 00
+      forward|avançar      înainte                      01 00 F4 00
+      scroll-up            rotiță în sus                01 00 F5 01
+      scroll-down          rotiță în jos                01 00 F5 FF
+      dpi                  ciclu DPI                    14 00 00 00
+      dpi+ | dpi-          DPI plus / DPI minus         14 00 01|02 00
+      profile              ciclu profil                 08 00 03 00
+      profile+ | profile-  profil plus / minus          08 00 01|02 00
+      disabled             dezactivează butonul         00 00 00 00
+      key:COD             o tastă (HID, 1..255)         00 00 COD 00
+      shortcut:C1,C2      scurtătură de până la 3 coduri 00 C1 C2 C3
+      macro:ID[:MOD]      macro (MOD = repeat|always|release)
+      media:COD           tastă media (16 biți)
+      system:COD          cod de sistem brut (16 biți)
+      fire:ȚINTĂ[:MS[:N]] tastă de foc (țintă 0x04..0xF2)
+      recoil:ARMĂ[:MOD]   recul pe armă 0..=15          16 04|06|07 ARMĂ 00
+                          (MOD = sensitive|hold|toggle; implicit sensitive)
+      gun+ | gun-         comutare armă per tastă       16 01 | 16 02 00 00
+      gun-loop            comutare armă în ciclu         16 03 00 00
+
+  Cele patru rânduri ale grupului 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) nu sunt
+  keycode-uri: furnizorul le scrie ca funcție de buton, byte 1 = metodă și byte 2 =
+  armă (`re/analysis/js/index.beauty.js:10401-10406` și `:98927`). Ele apar numai
+  pe ecranul 改键设置 al modelului cu `other.hasRecoilControl`; pe o placă fără recul
+  frame-ul este construit, dar firmware-ul nu are la ce răspunde.
+
+  Exemple:
+      epomaker mouse remap 3151 5030
+      epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
+      epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
+"cli.help.music": |
+  epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                         [--gain N] [--tilt N] [--contrast N] [--release N]
+                         [--min-db N] [--max-db N] [--attack-frames N]
+                         [--plan|--yes] [--json]
+  epomaker music --list-devices [--json]
+
+  Capturează monitorul sink-ului (Pulse/PipeWire via libpulse-simple, sau parec),
+  analizează 2048 de eșantioane cu hop 1024 și trimite un frame de ritm de 64 bytes
+  (52 59 0d 00 ...) per iterație, până la --duration sau Ctrl-C.
+
+    --family F        eticheta familiei în raport (yc500|gen2|via|ruilianwei)
+    --duration S      timpul total în secunde (implicit: până la Ctrl-C)
+    --device SINK     sursa Pulse; implicit @DEFAULT_MONITOR@ (monitorul sink-ului curent)
+    --list-devices    listează sursele expuse de serverul de sunet și iese
+    --fps N           plafonul de frame-uri pe secundă (implicit: fără plafon, ~46.9 fps)
+    --gain N          1..20 (implicit 10)
+    --tilt N          0..2 (implicit 0.5)
+    --contrast N      0.5..4 (implicit 2)
+    --release N       0.5..0.99 (implicit 0.85)
+    --min-db N        -80..-20 (implicit -60)
+    --max-db N        -20..20 (implicit 0)
+    --attack-frames N 1..20, întreg (implicit 5)
+    --plan            arată primul frame și configurația, fără a deschide HID-ul
+    --yes             deschide HID-ul și scrie frame-urile
+    --json            rezumat final pe un rând JSON
+
+  Cele șapte intervale de mai sus și implicitele sunt cele ale Configure al serviciului de ritm
+  al furnizorului (rhythm_analysis.RhythmAnalysisService), verificate în bundle la
+  crates/epomaker-daemon/src/music.rs. Valoarea în afara intervalului este refuzată cu eroare
+  tipată înaintea deschiderii HID-ului. Frame-ul în sine continuă să folosească curba măsurată a
+  daemon-ului furnizorului (epomaker-music); acești parametri sunt suprafața de
+  configurare expusă și validată, nu un al doilea analizor.
+
+  Fără --yes nimic nu este scris: un frame este capturat, tipărit în hex, iar comanda
+  iese. NEVERIFICAT PE HARDWARE: frame-ul 52 59 0D vine de pe calea
+  iot_manager și nu a fost niciodată confirmat pe un HE65 V2 3151:5030.
+"cli.help.oled_panel": |
+  epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                              [--plan|--yes] [--json]
+
+  Citește CPU, RAM, disc, rețea și temperatură din kernel, construiește frame-ul 0x22 al
+  panoului OLED de sistem și îl trimite. --once măsoară o dată și iese; --interval repetă
+  până la Ctrl-C.
+
+    --family F     eticheta familiei în raport (yc500|gen2|via|ruilianwei)
+    --mount PATH   punct de montare măsurat prin statvfs (implicit: /)
+    --once         o măsurare și iese (implicit când --interval nu este dat)
+    --interval S   secunde între măsurări; repetă până la Ctrl-C
+    --plan         arată panoul și frame-ul, fără a deschide HID-ul
+    --yes          deschide HID-ul și scrie frame-ul
+    --json         rezumat pe un rând JSON
+
+  Fără --yes nimic nu este scris. Eșecul citirii tuturor surselor avortează cu
+  mesaj clar în loc să trimită un panou de zerouri. NEVERIFICAT PE
+  HARDWARE: frame-ul 0x22 nu a fost niciodată confirmat pe un HE65 V2 3151:5030.
+"cli.help.perkey": |
+  epomaker light perkey — strat de culoare per tastă (0x8C citește, 0x0C scrie, 126×3)
+
+  UTILIZARE:
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+
+  --get citește exact cele șapte pagini de LOAD_CUSTOM_LAYER (0x8C) și tipărește cele 126
+  triplete; slotul care există în tabelul măsurat al HE65 V2 iese cu numele tastei.
+  --out scrie un fișier cu cei 378 bytes și originea (vid:pid, familie, dată);
+  --json tipărește aceeași informație în JSON.
+
+  --set construiește frame-ul SAVE_CUSTOM_LAYER (0x0C) și tipărește opcode, pagini,
+  checksum și diferența byte cu byte față de stratul citit. Fără --yes nimic nu este trimis.
+  Scrierea citește stratul întreg înainte (snapshot), trimite șapte pagini și, cu
+  --verify, recitește cele șapte și compară byte cu byte; divergența restaurează snapshot-ul în
+  memorie, recitește și spune verdictul final (ok / restaurat / eșuat).
+
+  --restore FILE rescrie stratul cu bytes-ii unui fișier de --out, validează
+  dimensiunea (378) și familia și verifică întotdeauna prin recitirea celor șapte pagini.
+
+  --one-key-probe face testul de banc într-o singură execuție: citește, modifică numai
+  aceea tripletă, scrie, recitește, compară și restaurează bytes-ii originali. Dacă orice
+  etapă eșuează, încearcă restaurarea și raportează — nu există o a doua comandă manuală.
+  Cere --yes.
+
+  SLOT este indicele 0..125 al stratului (acceptă și 0x..), dar trece numai dacă este
+  în tabelul măsurat; KEY este numele tastei (Q, ShiftLeft, Space, ArrowUp …),
+  rezolvat de led_map. RRGGBB sunt șase cifre hex.
+
+  Refuzuri tipate: fișier cu dimensiune greșită (sau fără antet), slot/tastă în afara
+  tabelului, culoare în afara intervalului și citire care a eșuat (stratul nu este niciodată inventat).
+  Nicio scriere fără --yes; --one-key-probe fără --yes este refuzat înainte de a deschide
+  placa. Scriere marcată NEVERIFICAT PE HARDWARE: frame-urile vin din codec.
+
+  Citire care nu răspunde: comanda spune care a fost eșecul — ecou (frame-ul 0x8C revine
+  identic cu cererea, măsurat pe HE65 V2 reală la 2026-12-05) sau divergență de
+  opcode (răspunsul a venit cu alt opcode) — și nu scrie niciodată. Cu --get --json
+  eșecul iese ca {"error": {"kind": "echo" | "opcode_mismatch", ...}, "sent":
+  false}; pasul următor este repetarea citirii într-o sesiune nouă, fără reconectare
+  automată. În acest firmware canalul de culoare per tastă nu a răspuns, așa că nu există
+  plan și nici scriere de oferit.
+"cli.help.profile": |
+  epomaker profile — citește profilul activ și schimbă profilul cu un frame
+
+  UTILIZARE:
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+
+  Fără --set: citește profilul activ cu GET_PROFILE (0x84 în gen2, 0x85 în yc500) și
+  tipărește numărul. Un frame, nimic mai mult.
+
+  Cu --set N: schimbă profilul cu SET_PROFILE (0x04 în gen2, 0x05 în yc500). Un singur
+  frame: doarme 10 ms, trimite, doarme 100 ms, recitește 0x84 și compară. Fără --yes
+  comanda tipărește planul în hex și nu deschide dispozitivul; --plan câștigă în fața --yes.
+  Niciun keymap nu este citit înaintea scrierii.
+
+  --family F (yc500|gen2) rezolvă o pereche USB ambiguă — 3151:5030 este mapată la
+  ambele familii în catalog, așa că HE65 V2 cere --family gen2.
+
+  Scriere marcată NEVERIFICAT PE HARDWARE: frame-ul vine din codec
+  (base_1ce4de03.pretty.js:167-171), nu dintr-o captură pe această placă.
+"cli.help.profile_copy": |
+  epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+
+  Copiază keymap-ul de bază (128 sloturi) din profilul N în profilul M, în gen2:
+
+    1. opt citiri 0x8A ale profilului sursă, 30 ms între pagini (512 B);
+    2. 300 ms de aterizare — rafala de citire se termină înaintea scrierii;
+    3. zece scrieri 0x0A de 56 B în profilul destinație, commit la ultima;
+    4. opt citiri 0x8A ale destinației, comparate byte cu byte cu sursa.
+
+  Nimic din profilul destinație nu este citit înaintea scrierii. Fără --yes comanda tipărește
+  planul în hex (antetul primului și ultimului frame de scriere),
+  numărul de frame-uri și eticheta NEVERIFICAT PE HARDWARE; --plan câștigă în fața --yes
+  și nu deschide dispozitivul.
+
+  --from/--to: 0..=3 în gen2 (4 profiluri). Yc500 este refuzat: transmite 504
+  din cei 512 bytes ai stratului, așa că sloturile 126 și 127 ale destinației ar rămâne
+  nedefinite.
+
+  --family F (yc500|gen2) rezolvă o pereche USB ambiguă înaintea oricărui frame.
+"cli.help.screen": |
+  epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                          [--plan|--yes]
+  epomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]
+                          [--page-ms N] [--plan|--yes]
+  epomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N
+                          |--effect N [--plan|--yes]
+
+  Canalul de imagine/OLED al aplicației (0x25 RGB565, 0x29 RGB888, 0x27 limbă,
+  0x28 ceas, 0x2B efect, 0x2E luminozitate, 0xAC golire), peste raportul feature
+  de 64 bytes. Altă cale decât `screen-sync`, care trimite culoarea medie în frame-ul
+  14 01 al tastaturii.
+
+  IMAGINE  --image PATH
+    Panoul iese din dimensiunile fișierului; numai presetările codec-ului sunt acceptate:
+    320x172, 240x240 și 394x142. Orice altă dimensiune este refuzată cu eroare
+    tipată înaintea deschiderii HID-ului. Imaginea este convertită la RGB565 (2 B/pixel,
+    big-endian) sau RGB888 (3 B/pixel, ordinea canalelor nestabilită de
+    artefactul vendorului). Încărcarea ocupă stratul 1.
+
+    --format rgb565|rgb888  formatul payload-ului (implicit: rgb565)
+    --page-ms N             pauză între pagini (implicit: 5 ms)
+
+  ANIMAȚIE  --animation DIR --delay-ms N
+    Fișierele imagine din director, în ordinea numelor, devin cadrele 0, 1,
+    2… ale antetului (frameCount = total, delay = N în fiecare). Toate trebuie
+    să aibă aceeași geometrie, iar totalul nu depășește limita panoului (50 pentru
+    320x172). --delay-ms este obligatoriu și valorează 1..=255: 0 este marca imaginii
+    statice.
+
+  COMENZI SIMPLE
+    --clock           ceasul sistemului în frame-ul 0x28 (ora locală)
+    --clear           golește ecranul cu 0xAC și verifică ack-ul AC AA AA 55 55
+    --language L      zh | en | ja (0x27)
+    --brightness N    0..=100 (0x2E)
+    --effect N        0..=255, byte brut — vendorul nu publică vocabular (0x2B)
+
+  --plan tipărește planul în hex și nu deschide dispozitivul; --plan câștigă în fața --yes.
+  Fără --yes nimic nu este trimis. NEVERIFICAT PE HARDWARE: frame-urile vin din codec,
+  nu dintr-o captură pe acest banc. Calea de imagine nu citește nimic înainte de
+  a scrie (nicio rafală de citire).
+"cli.help.screen_sync": |
+  epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                               [--plan|--yes]
+
+  Capturează ecranul (portal ScreenCast când sesiunea este Wayland, altfel X11
+  MIT-SHM), reduce culoarea medie și trimite frame-ul de culoare de ecran de 64 bytes
+  (14 01 RR GG BB ...), o dată per iterație, până la --duration sau Ctrl-C.
+  Raportează ce backend a capturat și rata efectivă.
+
+    --monitor N    indicele monitorului; 0 = primar (implicit)
+    --fps N        plafonul de frame-uri pe secundă (implicit: 10)
+    --duration S   timpul total în secunde (implicit: până la Ctrl-C)
+    --plan         arată culoarea, frame-ul și backend-ul, fără a deschide HID-ul
+    --yes          deschide HID-ul și scrie frame-urile
+
+  Fără --yes nimic nu este scris. NEVERIFICAT PE HARDWARE: cuvântul 0x0114
+  (bytes 14 01) și checksum-ul vin de pe calea iot_manager și nu au fost niciodată
+  confirmate pe un HE65 V2 3151:5030.
+"cli.help.settings": |
+  epomaker settings — citește și scrie fiecare ajustare de configurare separat
+
+  UTILIZARE:
+      epomaker settings VID PID [--get] [--set CHEIE=VALOARE ...] [--plan|--yes]
+                                [--family F]
+
+  Citiri (--get, sau nimic): un GET per ajustare, un frame fiecare, și valoarea citită:
+      debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)
+      sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)
+      autoos    GET_AUTOOS    0x97
+      kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)
+
+  Scrieri (--set, câte una per flag, fiecare un frame):
+      --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)
+      --set sleeptime=N         SET_SLEEPTIME 0x11, N în cele patru temporizatoare
+      --set sleeptime=a,b,c,d   la fel, BT/2.4G/repaus BT/repaus 2.4G în minute
+      --set autoos=0|1          SET_AUTOOS    0x17
+      --set kboption=HEX        SET_KBOPTION  0x09, cinci bytes: os, fn, anti,
+                                rt/25, wasd (numai gen2: yc500 nu are setter)
+  Formele --debounce=N, --sleeptime=N, --autoos=N și --kboption=HEX valorează la fel.
+
+  Fiecare scriere: tipărește „înainte”, frame-ul în hex, doarme 10 ms, trimite, doarme 100 ms,
+  recitește același bloc și compară. Fără --yes nimic nu este trimis; --plan câștigă în fața --yes.
+  Niciun keymap nu este citit înaintea scrierii.
+
+  Un opcode care revine ca ecou este raportat drept „nesuportat pe această placă” cu
+  motivul măsurat (HE65 V2: 0x89 și 0x8C) și nu este retrimit; scrierea care ar depinde
+  de el nu se întâmplă. Ieșire 3 când o citire nu este suportată.
+
+  --family F (yc500|gen2) rezolvă o pereche USB ambiguă precum 3151:5030.
+  Scrieri marcate NEVERIFICAT PE HARDWARE: frame-urile vin din codec
+  (base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), nu dintr-o captură.
+"cli.help.sled": |
+  epomaker sled — lumină laterală (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)
+
+  UTILIZARE:
+      epomaker sled VID PID [--get] \
+          [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \
+                [,color=RRGGBB]] [--plan|--yes] [--family F]
+
+  effect acceptă cheia furnizorului (LightBreath), eticheta EN (Dynamic
+  Breathing) sau ZH (呼吸), și de asemenea id-ul de fir al familiei. gen2 folosește
+  {0,1,2,3,4,5,6,14,15}; yc500 folosește {0,1,2,3,4,5,20,21,22} — un efect care există numai
+  în cealaltă familie este refuzat cu motivul, nu remapat.
+
+  Viteza luminii laterale pleacă literal (1..4 în practică, fără inversare).
+  Fără --yes nimic nu este trimis; --plan câștigă în fața --yes. Scriere = un frame + citire
+  înapoi comparată, marcată NEVERIFICAT PE HARDWARE.
+"cli.help.via_export": |
+  epomaker via-export VID PID --out FILE.json [--family via]
+
+  Citește keymap-ul dinamic al uneia dintre cele zece plăci QMK/VIA din catalog și scrie un JSON
+  pe care VIA îl deschide:
+
+    * definiția oficială încorporată (aceeași ca a via-registry, byte cu byte cea a
+      vendorului): name, vendorId, productId, matrix, layouts.keymap, keycodes…;
+    * `version: 1`, `layout_options: 0` și `layers: N` (N vine din 0x11 al plăcii);
+    * `keymap`: N straturi, câte o intrare per slot fizic al layout-ului oficial, în
+      ordinea în care KLE le publică.
+
+  Citiri: 0x01 (versiunea protocolului, verificată față de minimul 9), 0x11 (numărul
+  de straturi) și blocurile 0x12 ale keymap-ului (28 B per raport). Nicio scriere pe
+  dispozitiv — fișierul de ieșire nu cere --yes.
+
+  --family via este acceptat drept confirmare; fără el placa este rezolvată după perechea
+  USB în via-registry. O pereche care nu este printre cele zece plăci este refuzată cu
+  lista de modele.
+"cli.help.wireless": |
+  epomaker wireless — conexiune 2.4G/Bluetooth prin funcție de keymap (tag 0x0E)
+
+  UTILIZARE:
+      epomaker wireless channels [--json]
+                                    cele cinci canale Bluetooth și destinațiile fixe,
+                                    cu cei patru bytes care pleacă în slot
+      epomaker wireless status VID PID [--json]
+                                    citește 0x8F și arată byte-ul brut de conexiune
+      epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|android|ios] [--family gen2|yc500] [--json]
+      epomaker wireless plan --pair 24g|bt [...]        (la fel)
+      epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (la fel)
+
+  Nu există frame de comutare a canalului în gen2/yc500: planul scrie o funcție
+  0x0E în keymap. `plan` nu trimite niciodată nimic; tipărește slotul și frame-ul de scriere de slot
+  (0x0A în gen2, 0x13 în yc500) pentru ca writeflow să-l aplice.
+
+  `status` face numai GET. 0xF7 al dongle-ului 2.4G este altă comandă (`epomaker status`).
+"cli.advanced.combo": "combo  : %{a0}"
+"cli.advanced.counts": "counts : %{a0}"
+"cli.advanced.dks_make_break_mm": "dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm"
+"cli.advanced.dpi": "dpi    : %{a0}"
+"cli.advanced.dpi_expects_an_integer_value": "dpi așteaptă o valoare întreagă"
+"cli.advanced.entry_bytes": "entry  : %{a0} (%{a1} bytes)"
+"cli.advanced.expected_a_byte_got": "așteaptă un byte, a venit `%{a0}`"
+"cli.advanced.expected_an_integer_got": "așteaptă un întreg, a venit `%{a0}`"
+"cli.advanced.expected_millimetres_got": "așteaptă milimetri, a venit `%{a0}`"
+"cli.advanced.expects_four_bytes_a_b_c": "%{a0} așteaptă patru bytes a,b,c,d"
+"cli.advanced.levels": "niveluri : %{a0}"
+"cli.advanced.os_unknown": "--os necunoscut: `%{a0}`"
+"cli.advanced.range": "interval  : %{a0}..=%{a1}"
+"cli.advanced.range_expects_min_max_got": "--range așteaptă MIN-MAX, a venit `%{a0}`"
+"cli.advanced.range_expects_min_max_step": "--range așteaptă MIN-MAX:STEP"
+"cli.advanced.range_expects_min_max_step_got": "--range așteaptă MIN-MAX:STEP, a venit `%{a0}`"
+"cli.advanced.range_mm_step": "interval  : %{a0}..=%{a1} mm, pas %{a2}"
+"cli.advanced.slot": "slot   : %{a0}"
+"cli.advanced.step_override": "pas  : %{a0} (%{a1} override)"
+"cli.advanced.travel_expects_an_mm_value": "travel așteaptă o valoare în mm"
+"cli.advanced.travel_mm": "travel : %{a0} mm"
+"cli.advanced.unknown_advanced_subcommand": "subcomandă advanced necunoscută: `%{a0}`"
+"cli.advanced.unknown_sensor": "senzor necunoscut: `%{a0}`"
+"cli.board.is_not_in_the_catalogue_nothing": "%{a0}:%{a1} nu este în catalog; nimic nu a fost deschis"
+"cli.board.no_reversible_family_in_the_catalogue": "nicio familie reversibilă în catalog"
+"cli.board.uses_the_per_region_path_not": "%{a0} folosește calea per regiune, nu profilul ROYUAN"
+"cli.cli.family_unknown_use_gen2_or_yc500": "--family necunoscută: `%{a0}`; folosește gen2 sau yc500"
+"cli.cli.family_unknown_use_yc500_gen2_via": "--family necunoscută: `%{a0}`; folosește yc500, gen2, via sau ruilianwei"
+"cli.cli.os_unknown_use_win_mac_android": "--os necunoscut: `%{a0}`; folosește win, mac, android sau ios"
+"cli.cli.os_unknown_use_win_mac_ios": "--os necunoscut: %{a0}; folosește win, mac, ios sau android"
+"cli.cli.unknown_argument": |-
+  argument necunoscut: %{a0}
+  %{a1}
+"cli.cli.unknown_flag": "flag necunoscut: %{a0}"
+"cli.cli.unknown_subcommand": |-
+  subcomandă necunoscută: %{a0}
+  %{a1}
+"cli.cli.unknown_subcommand_2": |-
+  subcomandă necunoscută: `%{a0}`
+
+  %{a1}
+"cli.common.dry_run_nothing_was_sent": "dry-run: nimic nu a fost trimis"
+"cli.common.dry_run_nothing_was_sent_use": "dry-run: nimic nu a fost trimis; folosește --yes pentru a scrie"
+"cli.common.frame": "frame  : %{a0}"
+"cli.common.frame_2": "  frame     : %{a0}"
+"cli.common.frame_3": "frame: %{a0}"
+"cli.common.frame_4": "     frame: %{a0}"
+"cli.common.no_keymap_is_read_before_the": "  niciun keymap nu este citit înaintea scrierii"
+"cli.common.off": "dezactivat"
+"cli.common.on": "activat"
+"cli.common.page": "  pagina %{a0}: %{a1}"
+"cli.common.path_region": "cale: regiune (%{a0})"
+"cli.common.read_back": "citire înapoi: %{a0}"
+"cli.common.target": "țintă: %{a0}"
+"cli.common.text": "%{a0}: %{a1}"
+"cli.common.unverified": "NEVERIFICAT PE HARDWARE"
+"cli.effects.color_is_not_hex": "color: %{a0} nu este hex"
+"cli.effects.color_is_not_rrggbb": "color: %{a0} nu este RRGGBB"
+"cli.effects.effect_does_not_exist_in_side": "efectul %{a0} nu există în lumina laterală a %{a1} (ids %{a2})"
+"cli.effects.effects_ids": |2
+
+  %{a0} — %{a1} efecte, ids %{a2}
+"cli.effects.error_get_reads_and_set_writes": "eroare: --get citește și --set scrie: alege unul per apel"
+"cli.effects.fixed_colour": "culoare fixă"
+"cli.effects.get_sledparam_outside_the_layout": "GET_SLEDPARAM în afara layout-ului: %{a0}"
+"cli.effects.id_vendor_key_en_zh": |2
+    id  cheia furnizorului    EN                    ZH
+"cli.effects.led_effects_of_the_mode_field": |
+  efecte LED ale câmpului de mod (SET_LEDPARAM 0x07)
+"cli.effects.plan_side_light_change_1_write": "plan: schimbarea luminii laterale (%{a0}), 1 frame de scriere"
+"cli.effects.read_1_get_sledparam_0x88_the": "  citirea 1 : GET_SLEDPARAM 0x88 — starea înainte (1 frame)"
+"cli.effects.read_2_get_sledparam_0x88_the": "  citirea 2 : GET_SLEDPARAM 0x88 — verificarea (1 frame)"
+"cli.effects.set_does_not_know_use_effect": "--set nu cunoaște %{a0}; folosește effect, speed, brightness, option, dazzle, color"
+"cli.effects.set_expects_key_value_got": "--set așteaptă CHEIE=VALOARE, a venit %{a0}"
+"cli.effects.set_needs_color_rrggbb_or_r": "--set are nevoie de color=RRGGBB (sau r=, g= și b=)"
+"cli.effects.set_needs_effect_speed_and_brightness": "--set are nevoie de effect, speed și brightness"
+"cli.effects.side_light": "lumină laterală: %{a0}"
+"cli.effects.side_light_before": "lumina laterală înainte: %{a0}"
+"cli.effects.side_light_set_sledparam_0x08_effects": |2
+
+    lumina laterală (SET_SLEDPARAM 0x08) — %{a0} efecte, ids %{a1}
+"cli.effects.side_light_speed_brightness_option_colour": "lumină laterală %{a0} (%{a1} / %{a2}), viteză %{a3}, luminozitate %{a4}, opțiune %{a5}, %{a6}, culoare %{a7} %{a8} %{a9}"
+"cli.effects.speed_brightness_option_colour": "%{a0} (%{a1}), viteză %{a2}, luminozitate %{a3}, opțiune %{a4}, %{a5}, culoare %{a6} %{a7} %{a8}"
+"cli.effects.unknown_family_use_gen2_yc500_all": "familie necunoscută: %{a0} (folosește gen2|yc500|all)"
+"cli.effects.verdict_the_side_light_changed_in": "verdict: lumina laterală s-a schimbat în firmware"
+"cli.effects.write_set_sledparam_0x08": "  scriere   : SET_SLEDPARAM 0x08 — %{a0}"
+"cli.error.above_the_maximum": "%{a0}: %{a1} peste maximul %{a2}"
+"cli.error.error": "eroare: %{a0}"
+"cli.error.family_does_not_match_the_one": "familia %{a0} nu corespunde cu cea declarată de catalog pentru placă (%{a1})"
+"cli.error.gap_ms_is_not_a_number": "--gap-ms: %{a0} nu este un număr"
+"cli.error.hardware": "hardware: %{a0}"
+"cli.error.invalid_backup": "backup invalid: %{a0}"
+"cli.error.io_at": "io la %{a0}: %{a1}"
+"cli.error.is_not_a_hex_byte": "%{a0}: %{a1} nu este un byte hex"
+"cli.error.is_not_a_number": "%{a0}: %{a1} nu este un număr"
+"cli.error.operation_refused": "operațiune refuzată: %{a0}"
+"cli.error.outside_0": "%{a0}: %{a1} în afara 0..=%{a2}"
+"cli.error.requires_a_value": "%{a0} cere o valoare"
+"cli.error.speaks_neither_royuan_yc500_nor_gen2": "%{a0} nu vorbește ROYUAN yc500/gen2; această cale de scriere nu o conduce"
+"cli.error.the_board_resolves_to_more_than": "placa se rezolvă la mai mult de o familie (%{a0}); treci --family yc500|gen2|via|ruilianwei înainte de a scrie"
+"cli.error.there_is_no_on_disk_backup": "nu există backup pe disc pentru această placă în %{a0}; rulează `epomaker backup` înainte de a scrie"
+"cli.error.this_backup_is_from_but_the": "acest backup este de la %{a0}, dar placa conectată este %{a1} (diferență la %{a2}); restaurare refuzată, nimic nu a fost scris"
+"cli.error.unknown_command": "comandă necunoscută: %{a0}"
+"cli.extras.0x_is_on_the_blocklist": "0x%{a0} %{a1} este pe blocklist: %{a2}"
+"cli.extras.ack_outside_the_layout": "ack în afara layout-ului: %{a0}"
+"cli.extras.bitfield_is_not_hex": "bitfield %{a0} nu este hex"
+"cli.extras.bytes_20_64_are_padding_yes": "  (bytes 20..64 sunt padding; --yes trimite)"
+"cli.extras.colours": "--colours %{a0}: %{a1}"
+"cli.extras.expected_on_off_or_1_0": "%{a0}: aștepta on/off (sau 1/0), a venit %{a1}"
+"cli.extras.forecast_expected_temp_status": "--forecast %{a0}: aștepta TEMP,STATUS"
+"cli.extras.forecast_expects_temp_status_e_g": "--forecast așteaptă TEMP,STATUS (ex.: 22,1)"
+"cli.extras.forecast_status": "--forecast status"
+"cli.extras.forecast_temp": "--forecast temp"
+"cli.extras.frame_s_nothing_was_sent": "%{a0}: %{a1} frame(uri), nimic nu a fost trimis"
+"cli.extras.frame_s_sent_not_verified_on": "%{a0}: %{a1} frame(uri) trimise (NEVERIFICAT PE HARDWARE)"
+"cli.extras.get_kboption_outside_the_layout": "GET_KBOPTION în afara layout-ului: %{a0}"
+"cli.extras.get_report_outside_the_layout": "GET_REPORT în afara layout-ului: %{a0}"
+"cli.extras.hex_with_odd_number_of_digits": "%{a0}: hex cu număr impar de cifre"
+"cli.extras.invalid_pid": "PID invalid"
+"cli.extras.invalid_vid": "VID invalid"
+"cli.extras.is_not_hexadecimal": "%{a0} nu este hexazecimal"
+"cli.extras.kbopt": "kbopt: %{a0}"
+"cli.extras.kbopt_bitfield": "kbopt: bitfield %{a0}"
+"cli.extras.kbopt_reply_outside_the_layout": "kbopt: răspuns în afara layout-ului: %{a0}"
+"cli.extras.kboption_0x06_0x86_is_the_yc500": "kboption 0x06/0x86 este bitfield-ul yc500; în gen2 opțiunile sunt în `settings`"
+"cli.extras.kboption_channel_bitfield_mac_win_lock": "kboption : canal %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}"
+"cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave": "kboption --set așteaptă BITFIELD,FNMATRIX,POWERSAVE (ex.: C4,1,1)"
+"cli.extras.kind_is_not_16_or_24": "--kind: %{a0} nu este 16 și nici 24"
+"cli.extras.macro_legacy_empty_blob": "macro-legacy: --blob gol"
+"cli.extras.macro_legacy_is_yc500_base_class": "macro-legacy este 0x0B al clasei de bază yc500; în gen2 SET_MACRO este deja 0x0B prin `epomaker macro`"
+"cli.extras.macro_legacy_slot_n_blob_hex": "macro-legacy --slot N --blob HEX"
+"cli.extras.magnetism_pick_at_least_one_of": "magnetism: alege cel puțin una dintre --stream, --cal-min, --cal-max, --mode"
+"cli.extras.mled": "mled : %{a0}"
+"cli.extras.mled_reply_outside_the_layout": "mled : răspuns în afara layout-ului: %{a0}"
+"cli.extras.mode": "mode : %{a0}"
+"cli.extras.mode_is_not_comfort_sensitive_gaming": "--mode: %{a0} nu este comfort, sensitive, gaming sau custom"
+"cli.extras.mode_reply_outside_the_layout": "mode : răspuns în afara layout-ului: %{a0}"
+"cli.extras.not_reported": "neraportat"
+"cli.extras.oled": "oled : %{a0}"
+"cli.extras.oled_flash": "oled : %{a0} (flash %{a1})"
+"cli.extras.oled_reply_outside_the_layout": "oled : răspuns în afara layout-ului: %{a0}"
+"cli.extras.rate": "rate : %{a0}"
+"cli.extras.rate_reply_outside_the_layout": "rate : răspuns în afara layout-ului: %{a0}"
+"cli.extras.rate_unknown_index": "rate : indice necunoscut"
+"cli.extras.reply_first_20_bytes": "  răspuns (primii 20 de bytes): %{a0}"
+"cli.extras.report_rate_index": "report-rate: %{a0} (indice %{a1})"
+"cli.extras.report_rate_is_not_a_known": "report-rate: %{a0} nu este o rată cunoscută (8000/4000/2000/1000/500/250/125)"
+"cli.extras.report_rate_unknown_index_for_this": "report-rate: indice necunoscut pentru această familie (vendorul întoarce gol)"
+"cli.extras.screen_read_0x_ack_reply_payload": "screen-read 0x%{a0}: ack %{a1} — payload-ul răspunsului nedecodificat (layout absent din bundle)"
+"cli.extras.screen_read_width_and_height_are": "screen-read: --width și --height sunt obligatorii"
+"cli.extras.set_key_magnetism_mode_0x1d": "SET_KEY_MAGNETISM_MODE 0x1D = %{a0}"
+"cli.extras.set_magnetism_cal_0x1c": "SET_MAGNETISM_CAL 0x1C = %{a0}"
+"cli.extras.set_magnetism_maximum_calibration_0x1e": "SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}"
+"cli.extras.set_magnetism_repor_0x1b": "SET_MAGNETISM_REPOR 0x1B = %{a0}"
+"cli.extras.set_oledweather_0x2a_belongs_to_yc500": "SET_OLEDWEATHER 0x2A este al yc500; gen2 nu are comanda"
+"cli.extras.sku_set_n_company_titanhub": "sku --set N --company TITANHUB"
+"cli.extras.sync_color_colours_path_is_required": "sync-color: --colours PATH este obligatoriu (triplete RGB, până la 384 bytes)"
+"cli.extras.the_vendor_only_sends_set_sku": "%{a0} (vendorul trimite SET_SKU numai când company == „%{a1}”; treci --company %{a2})"
+"cli.extras.warning_0x1c_0x1e_start_the_calibration": "avertisment: 0x1C/0x1E încep baleierea de calibrare (2 s la vendor); tasta rămâne fără cursă utilizabilă în timpul baleierii"
+"cli.extras.weather_give_at_least_one_forecast": "weather: indică cel puțin un --forecast TEMP,STATUS"
+"cli.fields.band_profiles": "banda %{a0}, profiluri %{a1}"
+"cli.fields.brightness_speed": "luminozitate %{a0}, viteză %{a1}"
+"cli.fields.does_not_land_on_step": "%{a0}=%{a1} nu cade pe pasul %{a2} (%{a3})"
+"cli.fields.duplicate_range_in_the_record_two": "interval duplicat în înregistrare (două blocuri pentru același câmp)"
+"cli.fields.epomaker_lighting_set_mode_0_brightness": "epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}"
+"cli.fields.epomaker_magnetic_plan_key": "epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}"
+"cli.fields.epomaker_magnetic_plan_key_dead_zone": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}"
+"cli.fields.epomaker_magnetic_plan_key_lift": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}"
+"cli.fields.epomaker_magnetic_plan_key_travel": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}"
+"cli.fields.epomaker_mouse_set_dpi": "epomaker mouse %{a0} %{a1} --set dpi=%{a2}"
+"cli.fields.epomaker_settings_set_debounce": "epomaker settings %{a0} %{a1} --set debounce=%{a2}"
+"cli.fields.epomaker_settings_set_sleeptime": "epomaker settings %{a0} %{a1} --set sleeptime=%{a2}"
+"cli.fields.field_with_no_cli_write_see": "câmp fără scriere prin CLI: `%{a0}`; vezi coloana `scriere` din tabel"
+"cli.fields.fnlayer_does_not_fit_in_layers": "fnLayer %{a0} nu încape în %{a1} straturi"
+"cli.fields.inherited_step": "pas moștenit"
+"cli.fields.invalid_vid_pid": "VID/PID invalizi: %{a0} %{a1}"
+"cli.fields.ios": "ios %{a0}"
+"cli.fields.key_expects_a_key_index": "--key așteaptă un indice de tastă"
+"cli.fields.key_n_is_required_for_a": "--key N este obligatoriu pentru un câmp per tastă"
+"cli.fields.key_n_is_required_for_deadzone": "--key N este obligatoriu pentru deadzone"
+"cli.fields.key_n_is_required_for_lift": "--key N este obligatoriu pentru lift"
+"cli.fields.key_n_is_required_for_travel": "--key N este obligatoriu pentru travel"
+"cli.fields.mac": "mac %{a0}"
+"cli.fields.min_max": "min %{a0} > max %{a1} (%{a2})"
+"cli.fields.min_max_step_default": "min %{a0}, max %{a1}, pas %{a2}, implicit %{a3}"
+"cli.fields.mode_layers": "mod %{a0}, straturi [%{a1}]"
+"cli.fields.model_max_dpi": "model %{a0}, DPI max %{a1}"
+"cli.fields.models_match_pick_a_more_specific": |-
+  %{a0} modele corespund cu %{a1}; alege un nume mai specific:
+    %{a2}
+"cli.fields.no": "nu"
+"cli.fields.no_model_matched": "niciun model nu a corespuns cu %{a0}"
+"cli.fields.no_range_of_its_own": "fără interval propriu"
+"cli.fields.null_absent_from_the_vendor": "null (absent la furnizor)"
+"cli.fields.null_the_vendor_record_for_productnum": |2
+
+  null = înregistrarea furnizorului pentru %{a0} (productNum %{a1}) publică câmpul drept null.
+  Nu este zero: este un dat pe care furnizorul nu îl publică.
+"cli.fields.out": "AFARĂ %{a0} %{a1}"
+"cli.fields.outside": "%{a0}=%{a1} în afara %{a2} (%{a3})"
+"cli.fields.plan_dry_run_nothing_written_epomaker": |-
+  plan (dry-run, nimic nu este scris): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}
+               interval: %{a3} Hz — valoarea modelului (capabilities.json)
+"cli.fields.plan_dry_run_nothing_written_range": |-
+  plan (dry-run, nimic nu este scris): %{a0}
+  interval: %{a1} — %{a2} înăuntru, pas ok (%{a3})
+"cli.fields.press_range_mm_ends_at_mm": "press_range_mm se termină la %{a0} mm, peste plicul UI al furnizorului %{a1}"
+"cli.fields.productnum_fields_with_value_null_from": |+
+  %{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} câmpuri (%{a5} cu valoare, %{a6} null la furnizor)
+
+"cli.fields.range_not_declared": "interval nedeclarat"
+"cli.fields.range_problem_s": "%{a0} problemă(e) de interval"
+"cli.fields.ranges_ok_declared_vendor_envelope_respected": "%{a0}: intervale ok (%{a1} declarate, plicul furnizorului respectat)"
+"cli.fields.reportrate_is_not_among_the_model": "reportRate=%{a0} nu este printre valorile modelului (%{a1} Hz)"
+"cli.fields.screen_size_has_a_zero_side": "screen.size are latura zero"
+"cli.fields.screen_size_publishes_only_one_side": "screen.size publică numai una dintre laturi (width/height)"
+"cli.fields.set_expects_field_value": "--set așteaptă CÂMP=VALOARE"
+"cli.fields.set_expects_field_value_got": "--set așteaptă CÂMP=VALOARE, a venit `%{a0}`"
+"cli.fields.stages_step": "%{a0} stadii, %{a1}..%{a2}, pas %{a3}"
+"cli.fields.step": "%{a0}..=%{a1} (pas %{a2})"
+"cli.fields.step_is_not_positive": "pasul %{a0} nu este pozitiv (%{a1})"
+"cli.fields.step_mm": "pas %{a0} mm"
+"cli.fields.supported_press_lift": "suportat=%{a0} press %{a1}, lift %{a2}, %{a3}"
+"cli.fields.this_model_s_record_declares_no": "înregistrarea acestui model nu declară interval pentru `%{a0}`; nu se poate valida valoarea"
+"cli.fields.this_model_s_record_does_not": "înregistrarea acestui model nu publică reportRate; nu există interval de validat"
+"cli.fields.too_many_selectors": "prea multe selectoare: %{a0}"
+"cli.fields.unknown_flag": |-
+  flag necunoscut: %{a0}
+
+  %{a1}
+"cli.fields.unnamed": "<fără nume>"
+"cli.fields.value_of_is_not_a_number": "valoarea lui %{a0} nu este număr: `%{a1}`"
+"cli.fields.win": "win %{a0}"
+"cli.fnread.0x90_get_fn_page_the_board": "0x90 GET_FN pagina %{a0}: placa a întors însăși cererea (ecou) — pe această pagină nu există strat Fn de citit"
+"cli.fnread.0x90_get_fn_the_pages_came": "0x90 GET_FN: cele %{a0} pagini au revenit ca însăși cererea; nimic nu a fost scris și nu există strat Fn de tipărit"
+"cli.fnread.all_pages_came_back_as_echo": "toate cele %{a0} pagini au revenit ca ecou — această placă nu are strat Fn în spatele 0x90 (sau frame-ul nu este sigilat)"
+"cli.fnread.bound_slot_s_in_pages_of": "%{a0} slot(uri) legate în %{a1} pagini de 64 bytes (%{a2} sloturi)"
+"cli.fnread.combo": "combo %{a0} + %{a1}"
+"cli.fnread.consumer_0x": "consumer 0x%{a0}"
+"cli.fnread.dry_run_plan_does_not_open": "dry-run: --plan nu deschide dispozitivul"
+"cli.fnread.fn_layer_family_profile_os": "stratul Fn — familia %{a0}, profilul %{a1}, os %{a2} (%{a3}), %{a4}"
+"cli.fnread.hid": "HID %{a0}"
+"cli.fnread.macro_mode": "macro %{a0} (modul %{a1})"
+"cli.fnread.mds_group_key": "mds grup %{a0} tasta %{a1}"
+"cli.fnread.mouse_button": "butoane mouse %{a0}"
+"cli.fnread.no_function": "fără funcție"
+"cli.fnread.page": "pagina %{a0}"
+"cli.fnread.page_echo_of_the_request_itself": "pagina %{a0}: ecoul însăși cererii — placa nu a răspuns 0x90 pe această pagină, așa că nu există slot de decodificat"
+"cli.fnread.pages": "%{a0} pagini"
+"cli.fnread.plan_read_the_fn_layer_0x90": "plan: citește stratul Fn (0x90) — %{a0} pagină(i), câte un frame de citire fiecare, nimic nu este scris"
+"cli.fnread.raw": "brut %{a0}"
+"cli.fnread.slot": "  slot %{a0}  [%{a1}]  %{a2}"
+"cli.fnread.snapkey_group_key": "snapkey grup %{a0} tasta %{a1}"
+"cli.fnread.special": "special %{a0}"
+"cli.fnread.the_frame_is_what_the_codec": "  %{a0}: frame-ul este cel construit de codec (base_1ce4de03.pretty.js:1336-1345); byte-ul 7 sigilat este cel care face HE65 V2 să răspundă în loc să facă ecou"
+"cli.fnread.there_are_echoed_page_s_in": "  (există pagină(i) în ecou în această citire)"
+"cli.fnread.transparent_falls_to_base": "transparent (cade pe bază)"
+"cli.fnread.warning_of_page_s_came_back": "avertisment: %{a0} din %{a1} pagină(i) au revenit ca ecou"
+"cli.identify.device_id_0x": "device id       : %{a0} (0x%{a1})"
+"cli.identify.device_id_unknown": "device id       : necunoscut"
+"cli.identify.identify_opcode_does_not_echo_the": "identify opcode : %{a0} (nu face ecou cererii — layout alternativ acceptat)"
+"cli.identify.identify_opcode_echoes_the_request": "identify opcode : %{a0} (face ecou cererii)"
+"cli.identify.internal_id_0x_u16_le_in": "internal id     : %{a0} (0x%{a1}) — u16 LE în bytes-ii 0-1"
+"cli.identify.remaining_fields_no_non_zero_byte": "câmpuri rămase: niciun byte non-zero în afara celui decodificat"
+"cli.identify.remaining_fields_unknown": "câmpuri rămase: necunoscute (%{a0})"
+"cli.keycode.advanced_variant_s": |2-
+
+  %{a0} variantă(e) avansată(e)
+"cli.keycode.aliases": "aliases:  %{a0}"
+"cli.keycode.binding_mouse_button_epomaker_mouse_remap": "binding:  buton de mouse — `epomaker mouse remap VID PID --set N=%{a0}`"
+"cli.keycode.button_function_s_they_are_not": |2-
+
+  %{a0} funcție(i) de buton: nu sunt keycode-uri și nu intră în tabelul lui %{a1}
+"cli.keycode.category": "category: %{a0} (%{a1})"
+"cli.keycode.detail": "detail:   %{a0}"
+"cli.keycode.dry_run_frame": "dry-run:  frame %{a0}"
+"cli.keycode.dry_run_no_keymap_frame_built": "dry-run:  niciun frame de keymap construit; întregul slot pleacă în remap (SET_BUTTON 0x00), nu în 0x0A/0x13"
+"cli.keycode.expects_one_byte_0_255_got": "%{a0} așteaptă un byte (0-255), a venit `%{a1}`"
+"cli.keycode.family": "family:   %{a0}"
+"cli.keycode.invalid_sample": "eșantionul lui `%{a0}` invalid: %{a1}"
+"cli.keycode.keycode_s": |2-
+
+  %{a0} keycode(uri)
+"cli.keycode.kind": "kind:     %{a0}"
+"cli.keycode.kind_not_a_keycode": "kind:     %{a0} — NU este keycode"
+"cli.keycode.name": "name:     %{a0}"
+"cli.keycode.show_requires_a_name_or_a": "show cere un NAME sau o SPEC"
+"cli.keycode.slot_method": "slot:     [%{a0}]  metoda %{a1}"
+"cli.keycode.slot_value": "slot:     [%{a0}]  valoarea %{a1}"
+"cli.keycode.slot_vendor_page": "slot:     [%{a0}]  pagina vendorului %{a1}"
+"cli.keycode.source": "source:   %{a0}"
+"cli.keycode.unknown_category_use_hid_system_consumer": "categorie necunoscută: `%{a0}`; folosește hid, system, consumer, mouse sau firmware"
+"cli.keycode.wire": "wire:     %{a0}"
+"cli.kmread.page_came_back_as_echo_the": "pagina %{a0} a revenit ca ecou: placa nu a răspuns (este posibil să fie nevoie de reconectare)"
+"cli.kmread.profile_son_pages_bytes": "profil %{a0} son %{a1}: %{a2} pagini, %{a3} bytes"
+"cli.kmread.slot": "  slot %{a0} = %{a1}  %{a2}"
+"cli.kmread.slot_led": "  slot %{a0} = %{a1}  %{a2}  led %{a3}"
+"cli.lighting.get_ledparam_outside_the_layout": "GET_LEDPARAM în afara layout-ului: %{a0}"
+"cli.lighting.get_reads_and_set_writes_pick": "--get citește și --set scrie: alege unul per apel"
+"cli.lighting.lighting": "iluminare: %{a0}"
+"cli.lighting.lighting_before": "iluminarea înainte: %{a0}"
+"cli.lighting.mode_speed_4_brightness_colour_flags": "modul %{a0} (%{a1}), viteză %{a2}/4, luminozitate %{a3}, culoare %{a4}%{a5}, flags %{a6}"
+"cli.lighting.plan_lighting_change_1_write_frame": "plan: schimbarea iluminării (%{a0}), 1 frame de scriere"
+"cli.lighting.read_1_get_ledparam_0x_the": "  citirea 1 : GET_LEDPARAM 0x%{a0} — starea înainte (1 frame)"
+"cli.lighting.read_2_get_ledparam_0x_the": "  citirea 2 : GET_LEDPARAM 0x%{a0} — verificarea (1 frame)"
+"cli.lighting.set_does_not_know_use_mode": "--set nu cunoaște %{a0}; folosește mode, speed, brightness, r, g, b (și opțional flags, option)"
+"cli.lighting.set_expects_comma_separated_key_value": "--set așteaptă CHEIE=VALOARE separate prin virgulă, a venit %{a0}"
+"cli.lighting.set_needs_all_three_colour_components": "--set are nevoie de cele trei componente de culoare: r=H, g=H, b=H"
+"cli.lighting.set_needs_mode_speed_and_brightness": "--set are nevoie de mode, speed și brightness (plus r, g și b)"
+"cli.lighting.speed": "speed: %{a0}"
+"cli.lighting.the_frame_comes_from_the_codec": "  %{a0}: frame-ul vine din codec (led.rs, SET_LEDPARAM), nu dintr-o captură pe această placă"
+"cli.lighting.verdict_the_lighting_changed_in_the": "verdict: iluminarea s-a schimbat în firmware"
+"cli.lighting.white_travels_as_fa_fa_fa": " (alb, călătorește ca fa fa fa)"
+"cli.lighting.write_set_ledparam_0x": "  scriere   : SET_LEDPARAM 0x%{a0} — %{a1}"
+"cli.macro.0x8b_get_macro_the_board_returned": "0x8b GET_MACRO: placa a întors însăși cererea (ecou) — nu a răspuns; nimic nu a fost citit și nici scris. Reconectează cablul înainte de a încerca din nou"
+"cli.macro.all_bytes_zero": "toți bytes-ii zero"
+"cli.macro.bytes": "  bytes: %{a0}"
+"cli.macro.cadence_ms_before_the_first_1": "  cadență: %{a0} ms înaintea primeia, 1 frame per pagină, %{a1} ms după fiecare, fără a aștepta răspuns"
+"cli.macro.delete_slot_the_vendor_only_deletes": "delete slot %{a0}: vendorul șterge numai local — NU există frame de ștergere"
+"cli.macro.dry_run_plan_only_confirms_there": "dry-run: --plan confirmă numai că nu este nimic de trimis"
+"cli.macro.erased_flash_bytes_0x00_0xff": "flash ștearsă, bytes 0x00/0xff"
+"cli.macro.example_frame": "  frame exemplu: %{a0}"
+"cli.macro.frame": "frame %{a0}: %{a1}"
+"cli.macro.freed": "a eliberat"
+"cli.macro.is_not_a_slot_number": "%{a0}: %{a1} nu este un număr de slot"
+"cli.macro.keys": "  taste: %{a0}"
+"cli.macro.last": ", ultima"
+"cli.macro.list_show_set_and_delete_are": "--list, --show, --set și --delete sunt exclusive; alege unul"
+"cli.macro.macro": "Macro %{a0}"
+"cli.macro.macro_pick_list_show_n_set": "macro: alege --list, --show N, --set N --text '…' sau --delete N"
+"cli.macro.no_occupied_slot_among_the_block": "niciun slot ocupat printre cele %{a0} sloturi ale blocului"
+"cli.macro.occupied_slot_s_of": "%{a0} slot(uri) ocupate din %{a1}"
+"cli.macro.page_opcode_0x_slot_bytes": "  pagina %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bytes%{a4}"
+"cli.macro.plan_list_reads_page_0_of": "plan: --list citește pagina 0 din %{a0} sloturi (un frame fiecare) și celelalte pagini numai ale sloturilor cu conținut; nimic nu este scris"
+"cli.macro.plan_macro_in_slot_page_s": "plan: macro în slotul %{a0} (%{a1}), %{a2} pagină(i) din câte un frame"
+"cli.macro.plan_show_reads_the_pages_of": "plan: --show %{a0} citește cele %{a1} pagini ale slotului %{a0} (frame-uri 0x8B), nimic nu este scris"
+"cli.macro.profile_is_not_a_number": "--profile %{a0} nu este un număr"
+"cli.macro.profile_outside_0_7": "profilul %{a0} în afara 0..=7"
+"cli.macro.repeat_event_s_wire_byte_s": "  repeat %{a0} — %{a1} eveniment(e), %{a2} byte(s) de fir (scriere: până la %{a3} pagini de %{a4} bytes)"
+"cli.macro.set_requires_text_macro_n_with": "--set cere --text 'macro(N) …' cu macro-ul întreg"
+"cli.macro.size_slot_bytes_event_s_repeat": "  dimensiune: %{a0}/%{a1} bytes ai slotului — %{a2} eveniment(e), repeat %{a3}"
+"cli.macro.slot": "slot %{a0}: %{a1}"
+"cli.macro.slot_before": "slotul %{a0} înainte: %{a1}"
+"cli.macro.slot_before_empty": "slotul %{a0} înainte: gol"
+"cli.macro.slot_before_unreadable_the_write_does": "slotul %{a0} înainte: ilizibil — scrierea nu are loc"
+"cli.macro.slot_empty": "slotul %{a0}: gol (%{a1})"
+"cli.macro.slot_event_s_byte_s_repeat": "slot %{a0}: %{a1} eveniment(e), %{a2} byte(s), repeat %{a3} — %{a4}"
+"cli.macro.slot_outside_0_the_block_has": "%{a0}: slotul %{a1} în afara 0..=%{a2}: blocul are %{a3} sloturi de %{a4} bytes"
+"cli.macro.slot_stays_on_the_board_until": "  slotul %{a0} rămâne pe placă până când o scriere ulterioară îi suprascrie paginile"
+"cli.macro.slot_with_byte_s": "slot %{a0} cu %{a1} byte(s) — %{a2}"
+"cli.macro.slot_with_wire_byte_s": "slot %{a0} cu %{a1} byte(s) de fir"
+"cli.macro.text": "--text: %{a0}"
+"cli.macro.text_2": "  text: %{a0}"
+"cli.macro.text_names_slot_but_set_asks": "--text numește slotul %{a0}, dar --set cere %{a1}; cele două trebuie să fie de acord"
+"cli.macro.text_only_works_together_with_set": "--text se aplică numai împreună cu --set N"
+"cli.macro.the_frames_come_from_the_codec": "  %{a0}: frame-urile vin din codec (base_1ce4de03.pretty.js:718-731), nu dintr-o captură pe această placă"
+"cli.macro.the_local_model_the_slot_to": "  modelul local %{a0} slotul; pentru a șterge cu adevărat, scrie un macro nou în locul lui"
+"cli.macro.verdict_slot_confirmed_by_read_back": "verdict: slotul %{a0} verificat prin citire (%{a1} byte(s), %{a2} pagină(i))"
+"cli.macro.was_none": "nu avea"
+"cli.macro.write_frames_nothing_was_sent_to": "  frame-uri de scriere: %{a0} — nimic nu a fost trimis pe placă"
+"cli.magnetic.0x65_frames_page_s_to_send": "frame-uri 0x65: %{a0} pagină(i) de trimis din %{a1} pe care câmpul le folosește%{a2}"
+"cli.magnetic.0xe5_came_back_echo_the_board": "0xE5 a revenit ECOU (placa a întors însăși cererea); nu are blocul magnetic sau este surdă, nimic nu a fost scris"
+"cli.magnetic.backup": "backup: %{a0}"
+"cli.magnetic.backup_bytes_magnetic_region": "backup: %{a0} (%{a1} bytes, regiunea magnetic)"
+"cli.magnetic.backup_has_no_captured_magnetic_region": "backup-ul %{a0} nu are regiunea magnetic capturată (schema %{a1}); capturează cu `epomaker magnetic set` sau `epomaker backup` înainte de restaurare"
+"cli.magnetic.base": "bază  : %{a0}"
+"cli.magnetic.board": "placă: %{a0} %{a1}"
+"cli.magnetic.board_read": "citire de pe placă"
+"cli.magnetic.cannot_open_the_hid_of_run": "nu pot deschide HID-ul lui %{a0}: %{a1}; rulează cu EPOMAKER_SIM=1 pentru a exercita calea pe backend-ul simulat"
+"cli.magnetic.dry_run_nothing_was_sent_use": "dry-run: nimic nu a fost trimis; folosește `epomaker magnetic set ... --yes` pentru a scrie"
+"cli.magnetic.dry_run_nothing_written_use_yes": "dry-run: nimic nu a fost scris; folosește --yes pentru a restaura regiunea magnetic în %{a0}"
+"cli.magnetic.dry_run_read_done_nothing_written": "dry-run: citire făcută, nimic scris; repetă cu --yes pentru a scrie (backup-ul pleacă în %{a0})"
+"cli.magnetic.error_the_write_was_not_completed": "eroare: %{a0}; scrierea nu a fost terminată în %{a1}"
+"cli.magnetic.field_came_back_empty_in_the": "câmpul %{a0} a venit gol la citire (0x0000/0xFFFF la toate cele %{a1} taste); nu există bază peste care să scrii"
+"cli.magnetic.file": "fișierul %{a0}"
+"cli.magnetic.get_0xe5_sub_page": "GET 0xE5 sub %{a0} pagina %{a1}: %{a2}"
+"cli.magnetic.is_not_a_finite_millimetre_number": "`%{a0}` nu este un număr finit de milimetri"
+"cli.magnetic.is_not_a_millimetre_value_use": "`%{a0}` nu este o valoare în milimetri (folosește 1.20 sau 1.20mm)"
+"cli.magnetic.key": "tasta %{a0} (%{a1})"
+"cli.magnetic.key_expects_a_key_index_got": "--key așteaptă un indice de tastă, a venit `%{a0}`"
+"cli.magnetic.key_is_not_in_this_block": "tasta %{a0} nu este în acest bloc (0..%{a1})"
+"cli.magnetic.key_is_outside_the_model_s": "tasta %{a0} este în afara celor %{a1} taste ale modelului"
+"cli.magnetic.key_n_is_required_the_block": "--key N este obligatoriu: blocul este per tastă"
+"cli.magnetic.key_s": "+%{a0} tastă(e)"
+"cli.magnetic.key_was_not_read_on_this": "tasta %{a0} nu a fost citită pe această placă (santinelă 0xFFFF/0x0000), iar planul nu are valoarea brută de retrimit; refuzat în loc de a scrie 0 — treci valoarea explicit"
+"cli.magnetic.magnetic_block_keys_2_bytes_per": "bloc magnetic: %{a0} taste, 2 bytes per tastă, precizie %{a1} (1 count = %{a2} mm, ×%{a3})"
+"cli.magnetic.magnetic_plan_key_model_keys_precision": "plan magnetic — tasta %{a0} (model: %{a1} taste, precizie %{a2} ×%{a3})"
+"cli.magnetic.magnetic_region_write_s_verified": "regiunea magnetic: %{a0} scriere(i), %{a1} verificată(e)"
+"cli.magnetic.no_change_pass_travel_lift_rt": "nicio schimbare: treci --travel, --lift, --rt-press, --rt-lift sau --dynamic"
+"cli.magnetic.nothing_the_key_came_back_with": "nimic (tasta a revenit fără valoare)"
+"cli.magnetic.nothing_to_change_key_already_has": "nimic de schimbat: tasta %{a0} este deja cu aceste valori; niciun frame trimis"
+"cli.magnetic.opcode_is_not_set_multi_magnetism": "opcode-ul %{a0} nu este SET_MULTI_MAGNETISM"
+"cli.magnetic.pass_at_least_one_field_travel": "treci cel puțin un câmp: --travel, --lift, --rt-press, --rt-lift sau --dynamic"
+"cli.magnetic.precision_unknown_use_0_01_0": "--precision necunoscută: `%{a0}`; folosește 0.01, 0.005 sau 0.001"
+"cli.magnetic.read_across_pages_of_64_bytes": "citit în %{a0} pagini de 64 bytes: %{a1}"
+"cli.magnetic.refused_no_plan_was_built_and": "refuzat: %{a0}; niciun plan nu a fost construit și niciun frame nu ar fi trimis"
+"cli.magnetic.refused_the_baseline_0xe5_read_failed": "refuzat: citirea 0xE5 a bazei a eșuat (%{a0}); niciun plan nu a fost construit și niciun frame nu ar fi trimis"
+"cli.magnetic.refused_the_baseline_file_does_not": "refuzat: fișierul de bază %{a0} nu există; fără bază niciun plan nu este construit"
+"cli.magnetic.restored_fillernormalized_unverifiable_skipped": "Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}"
+"cli.magnetic.sent_frame_s_0x65_across_page": "trimise %{a0} frame(uri) 0x65 în %{a1} pagină(i)"
+"cli.magnetic.set_0x65_sub_page": "SET 0x65 sub %{a0} pagina %{a1}: %{a2}"
+"cli.magnetic.state_before_epomaker_magnetic_set": "starea înainte de `epomaker magnetic set`"
+"cli.magnetic.sub": " (sub %{a0}: %{a1})"
+"cli.magnetic.sub_does_not_exist_in_this": "sub %{a0} nu există în acest model"
+"cli.magnetic.summary_of_keys_with_value_without": "rezumat: %{a0} din %{a1} taste cu valoare; %{a2} fără valoare; %{a3} cu santinelă de tastă nepopulată (—)"
+"cli.magnetic.the_0xe5_read_decoded_all_128": "citirea 0xE5 a decodificat toate cele 128 de taste fără valoare (bloc gol); scrierea peste aceasta ar șterge punctul de acționare al tastelor"
+"cli.magnetic.the_0xe5_read_returned_no_page": "citirea 0xE5 nu a întors nicio pagină de pe această placă"
+"cli.magnetic.the_field_frame_would_differ_from": "frame-ul câmpului %{a0} ar diferi de citire în afara tastei %{a1}; refuzat în loc de a scrie peste blocul citit"
+"cli.magnetic.the_measured_magnetic_block_is_gen2": "blocul magnetic măsurat este cel al gen2 (0xE5/0x65); %{a0} (%{a1}) nu vorbește această comandă — niciun frame nu a fost trimis"
+"cli.magnetic.the_read_baseline_does_not_have": "baza citită nu are câmpul %{a0} (blob-ul nu acoperă acest sub)"
+"cli.magnetic.the_read_baseline_does_not_have_2": "baza citită nu are câmpul %{a0} la comparare"
+"cli.magnetic.this_board_declares_no_magnetic_axis": "această placă (%{a0} %{a1}) nu declară axă magnetică (capability rapid_trigger/magnetic_axis absentă din catalog); niciun frame nu a fost trimis"
+"cli.magnetic.this_board_s_0xe5_block_does": "blocul 0xE5 al acestei plăci nu poartă %{a0} (furnizorul scrie acest sub, dar nu îl citește); fără recitire nu se poate verifica, așa că nimic nu a fost scris"
+"cli.magnetic.timeout_the_board_did_not_answer": "timeout: placa nu a răspuns la 0xE5"
+"cli.magnetic.unknown_magnetic_subcommand": |-
+  subcomandă magnetic necunoscută: `%{a0}`
+
+  %{a1}
+"cli.magnetic.unread": "— necitită"
+"cli.magnetic.verdict_applied_key_confirmed_on_re": "verdict: aplicat — tasta %{a0} verificată la recitire (%{a1} pagină(i) scrise)"
+"cli.magnetic.verdict_divergent_key_expected_mm_read": "verdict: divergent — tasta %{a0} %{a1} așteptat %{a2} mm, citit %{a3}; tastatura poate fi în altă stare"
+"cli.magnetic.verdict_failure_the_re_read_showed": "verdict: EȘEC — recitirea a arătat %{a0} tastă(e) în afara planului modificate: %{a1}; planul era să se schimbe numai tasta %{a2} (%{a3} pagină(i) trimise)"
+"cli.magnetic.verdict_timeout_the_block_re_read": "verdict: timeout — recitirea blocului a eșuat (%{a0}); %{a1} pagină(i) au fost trimise, iar starea nu a putut fi verificată"
+"cli.main.accept": "accept  : %{a0}"
+"cli.main.allowed_read": "citire permisă: %{a0}"
+"cli.main.apply_applied_write_s_page_s": "apply aplicat: %{a0} scriere(i), %{a1} pagină(i) verificate, %{a2} slot(uri)"
+"cli.main.apply_requires_keymap_layer_index_value": "apply cere --keymap STRAT:INDICE:VALOARE (ex.: base:12:hid:04)"
+"cli.main.backup_requires_out_path": "backup cere --out PATH"
+"cli.main.backup_written_to": "backup scris în %{a0}"
+"cli.main.battery": "battery : %{a0}%"
+"cli.main.board_backup": "backup-ul plăcii: %{a0} (%{a1})"
+"cli.main.candidate": "  candidat         : %{a0} [%{a1}]"
+"cli.main.candidate_2": "candidat: %{a0}"
+"cli.main.candidate_does_not_exist_the_codec": "candidatul %{a0} nu există: planul codec-ului are %{a1} frame(uri); vezi --list-candidates"
+"cli.main.candidate_frame_s_probe_one_with": "%{a0} frame(uri) candidat(e); sondează unul cu --candidate N"
+"cli.main.candidate_is_not_a_number_numbering": "candidate: %{a0} nu este un număr (numerotarea începe de la 1)"
+"cli.main.cannot_enumerate_hid": "nu se poate enumera HID-ul: %{a0}"
+"cli.main.cannot_enumerate_hid_2": "nu pot enumera HID: %{a0}"
+"cli.main.cannot_open_device": "nu se poate deschide dispozitivul: %{a0}"
+"cli.main.capabilities": "  capabilities      : %{a0}%{a1}%{a2}"
+"cli.main.command_name_s_with_more_than": "%{a0} nume de comandă cu mai mult de un opcode"
+"cli.main.commands": "  %{a0} %{a1} comenzi  %{a2}"
+"cli.main.config_collection_iface_usage": "  config collection : iface %{a0} usage %{a1}/%{a2}"
+"cli.main.config_collection_not_advertised_by_this": "  config collection : neanunțată de acest dispozitiv"
+"cli.main.copy_for_apply_at": "copia pentru apply în %{a0}"
+"cli.main.could_not_write": "nu am putut scrie %{a0}: %{a1}"
+"cli.main.deaf": "SURDĂ: %{a0}"
+"cli.main.direct_identify_failed_trying_relay_flow": "identify direct a eșuat (%{a0}), se încearcă fluxul relay"
+"cli.main.dry_run_nothing_read_or_written": "dry-run: nimic nu a fost citit și nici scris; fără --plan backup-ul acestei plăci pleacă în %{a0}"
+"cli.main.dry_run_nothing_written_use_yes": "dry-run: nimic nu a fost scris; folosește --yes pentru a aplica în %{a0}"
+"cli.main.entries": |2-
+
+  %{a0} (%{a1} intrări, %{a2}:%{a3})
+"cli.main.epomaker_sim_family_does_not_match": "EPOMAKER_SIM_FAMILY=%{a0} nu corespunde cu familia plăcii (%{a1})"
+"cli.main.hid_interface_s_matched_the_registry": |2-
+
+  %{a0} interfață(e) HID au corespuns registrului
+"cli.main.hidapi_init_failed": "eșec la inițializarea hidapi: %{a0}"
+"cli.main.identify_echo_of_the_request_itself": "identify: ecoul însăși cererii — placa nu a răspuns 0x8F"
+"cli.main.identify_the_reply_is_the_echo": "identify: răspunsul este ecoul cererii — nu este identitate"
+"cli.main.identity": "identitate: %{a0} %{a1} [%{a2}]"
+"cli.main.in": "%{a0} în %{a1} = %{a2} (%{a3})"
+"cli.main.included": "inclusă"
+"cli.main.interrupted": "ÎNTRERUPT: %{a0}"
+"cli.main.is_it_speaks_neither_yc500_nor": "%{a0} este %{a1}: nu vorbește nici yc500 și nici gen2"
+"cli.main.json_written_to": "json scris în %{a0}"
+"cli.main.known_device_s_attached": |2-
+
+  %{a0} dispozitiv(e) cunoscut(e) conectate
+"cli.main.lighting_included": ", iluminare inclusă"
+"cli.main.loose_frame_0x": "frame liber: 0x%{a0} %{a1}"
+"cli.main.more_than_one_board_connected_pass": "mai mult de o placă conectată (%{a0}); treci VID PID explicit"
+"cli.main.named_command_table_s_entries": "%{a0} tabel(e) de comenzi numite, %{a1} intrări"
+"cli.main.need_vid_and_pid_e_g": "este nevoie de VID și PID, ex.: `epomaker identify 3151 5038`"
+"cli.main.no_get_commands_in_the_embedded": "nicio comandă GET în tabelele de comenzi încorporate"
+"cli.main.no_known_board_connected_pass_vid": "nicio placă cunoscută conectată; treci VID PID explicit"
+"cli.main.no_opcode_really_answered": "niciun opcode nu a răspuns cu adevărat"
+"cli.main.no_vendor_collection_trying_relay_flow": "fără colecție de vendor, se încearcă fluxul relay"
+"cli.main.not_supported": "nesuportată"
+"cli.main.note_undocumented_layout_only_the_fields": "notă            : layout nedocumentat; numai câmpurile marcate mai sus sunt justificate, restul rămâne necunoscut"
+"cli.main.of_records": |2-
+
+  %{a0} din %{a1} înregistrări
+"cli.main.opcodes": "opcodes: %{a0}"
+"cli.main.opcodes_frame_and_candidate_are_exclusive": "--opcodes, --frame și --candidate sunt exclusive; alege unul singur"
+"cli.main.open": "open: %{a0}"
+"cli.main.path_region_per_key_lighting_in": "cale: regiune (%{a0} — per_key_lighting %{a1} în fișier)"
+"cli.main.path_royuan_page_legacy_no_per": "cale: pagină ROYUAN (vechi — fără per_key_lighting)"
+"cli.main.payload": "payload : %{a0}"
+"cli.main.payload_2": "payload         : %{a0}"
+"cli.main.per_region_apply_applied_write_s": "apply per regiune aplicat: %{a0} scriere(i), %{a1} regiune(i) verificată(e)"
+"cli.main.per_region_backup_written_to_regions": "backup per regiune scris în %{a0} (%{a1}: %{a2} regiuni, %{a3} suportate)"
+"cli.main.per_region_restore_write_s_region": "restore per regiune (%{a0}): %{a1} scriere(i), %{a2} regiune(i) cu probă%{a3}"
+"cli.main.probe_sweep_waiting_up_to_ms": "probe-sweep: se așteaptă 0x8F până la %{a0} ms înainte de a sonda %{a1} frame(uri)"
+"cli.main.profile_invalid": "--profile invalid: %{a0}"
+"cli.main.profiles": ", %{a0} profiluri"
+"cli.main.protocol_variants": "%{a0} variante de protocol"
+"cli.main.records_in_the_vendor_registry": "%{a0} înregistrări în registrul furnizorului"
+"cli.main.refused": "refuzat: %{a0}"
+"cli.main.refused_outside_the_read_allowlist_nothing": "refuzate: %{a0} — în afara allowlist-ului de citire; nimic nu a fost trimis pe placă"
+"cli.main.registered_unsupported": ", nesuportate înregistrate: %{a0}"
+"cli.main.relay_identify_failed": "identify relay a eșuat: %{a0}"
+"cli.main.reply": "răspuns: %{a0}"
+"cli.main.request": "cererea  : %{a0}"
+"cli.main.restore_applied_write_s_page_s": "restore aplicat: %{a0} scriere(i), %{a1} pagină(i) verificate%{a2}"
+"cli.main.session_end_0x02": "session end (0x02) -> %{a0}"
+"cli.main.session_end_0x02_no_reply": "session end (0x02) fără răspuns: %{a0}"
+"cli.main.session_start_0x01": "session start (0x01) -> %{a0}"
+"cli.main.session_start_0x01_no_reply": "session start (0x01) fără răspuns: %{a0}"
+"cli.main.status": "status  : %{a0}"
+"cli.main.status_failed": "starea a eșuat: %{a0}"
+"cli.main.stop_on_deaf_and_resume_after": "--stop-on-deaf și --resume-after-timeout se contrazic: unul se oprește la surzenie, celălalt așteaptă revenirea plăcii; alege unul"
+"cli.main.stopped_at_0x_save_the_json": "  oprit la 0x%{a0}; scrie JSON-ul, reconectează cablul și sondează din nou (sau folosește --resume-after-timeout)"
+"cli.main.summary_pages_slots_profiles_lighting": "rezumat: %{a0} pagini, %{a1} sloturi, %{a2} profiluri, iluminare %{a3}%{a4}%{a5}"
+"cli.main.summary_probe_s_answer_s_echo": "rezumat: %{a0} sondă(e), %{a1} răspuns(uri), %{a2} ecou(ri), %{a3} timeout(uri), %{a4} refuzate, %{a5} reluate"
+"cli.main.target": "target  : %{a0}"
+"cli.main.the_hid_transport_of_family_is": "transportul HID al familiei %{a0} nu este încă implementat în această crate; rulează cu EPOMAKER_SIM=1 pentru a exercita calea pe backend-ul simulat"
+"cli.main.unknown_subcommand_use_variants_variants_collisions": |-
+  subcomandă necunoscută: %{a0}
+
+  folosește: variants | variants collisions | variants resolve <variant> <NAME>
+"cli.main.unsupported_in_this_family": "  nesuportată în această familie: %{a0}"
+"cli.main.use_epomaker_variants_collisions_for_the": |2-
+
+  folosește `epomaker variants collisions` pentru coliziunile de nume
+"cli.main.value_hex_is_required_e_g": "--value HEX este obligatoriu (ex.: 00000a00)"
+"cli.main.verdict_device_reply": "verdict: răspunsul dispozitivului"
+"cli.main.verdict_echo_of_the_request_itself": "verdict: ECOUL însăși cererii — dispozitivul nu a răspuns"
+"cli.main.warning_frame_byte_7_is_0x": "avertisment: byte-ul 7 al frame-ului este 0x%{a0}, dar checksum-ul bytes-ilor 0..=6 este 0x%{a1}: placa întoarce propriul ecou, iar rezultatul pare „nesuportat”"
+"cli.main.watch": "watch: %{a0}"
+"cli.main.watch_cannot_connect_to": "watch: nu mă pot conecta la %{a0}: %{a1}"
+"cli.main.watch_could_not_send_watch_subscribe": "watch: nu am putut trimite watch.subscribe: %{a0}"
+"cli.main.watch_event_s_stopping_due_to": "watch: %{a0} eveniment(e); se încheie prin --count"
+"cli.main.watch_stream_interrupted": "watch: flux întrerupt: %{a0}"
+"cli.main.watch_xdg_runtime_dir_is_not": "watch: XDG_RUNTIME_DIR nu este definit; treci --socket PATH"
+"cli.mouse.0x_1_frame": "  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 frame"
+"cli.mouse.0x_the_board_returned_the_request": "0x%{a0} %{a1}: placa a întors însăși cererea (ecou) — în această familie aceasta este „comandă neînțeleasă”, iar o valoare 0 produce bytes identici cu cererea, ceea ce hidraw nu distinge; nimic nu a fost retrimit"
+"cli.mouse.always_fire_s": "always-fire := %{a0} s"
+"cli.mouse.angle_tune": "angle-tune := %{a0}°"
+"cli.mouse.angle_tune_before": "angle-tune înainte: %{a0}°"
+"cli.mouse.angle_tune_before_undetermined": "angle-tune înainte: nedeterminat — %{a0}"
+"cli.mouse.angle_tune_is_not_a_number": "angle-tune: %{a0} nu este un număr"
+"cli.mouse.angle_tune_outside_90_90_degrees": "angle-tune: %{a0} în afara -90..=90 grade"
+"cli.mouse.before": "%{a0} înainte: %{a1}"
+"cli.mouse.before_after_1_frame_each_the": "     înainte/după: %{a0} (1 frame fiecare, blocul ajustării)"
+"cli.mouse.before_undetermined": "%{a0} înainte: nedeterminat — %{a1}"
+"cli.mouse.button": "butonul %{a0}: %{a1} → %{a2}"
+"cli.mouse.button_appears_more_than_once_use": "butonul %{a0} apare de mai multe ori; folosește o atribuire per buton"
+"cli.mouse.button_is_not_a_number": "butonul %{a0} nu este un număr"
+"cli.mouse.button_map_of_profile_16_buttons": "harta butoanelor profilului %{a0} (16 butoane, SET_BUTTON 0x00):"
+"cli.mouse.button_outside_0_15_the_mouse": "butonul %{a0} în afara 0..=15: blocul mouse-ului are 16 taste"
+"cli.mouse.button_remapping": "remaparea butonului: %{a0}"
+"cli.mouse.button_set_button_0x00_frame": "  butonul %{a0}: %{a1} — SET_BUTTON 0x00, frame %{a2}"
+"cli.mouse.cadence_ms_before_1_frame_ms": "  cadență : %{a0} ms înainte, 1 frame, %{a1} ms după, recitește și compară"
+"cli.mouse.cadence_ms_before_1_frame_ms_2": "  cadență : %{a0} ms înainte, 1 frame, %{a1} ms după, recitește blocul și compară"
+"cli.mouse.codec_ch585": "codec CH585: %{a0}"
+"cli.mouse.debounce_ms": "debounce := %{a0} ms"
+"cli.mouse.does_not_fit_in_the_wire": "%{a0}: %{a1} nu încape în cei 16 biți ai firului (maximum %{a2})"
+"cli.mouse.dpi": "dpi := %{a0}"
+"cli.mouse.dpi_above_dpi_max": "dpi %{a0} peste --dpi-max %{a1}"
+"cli.mouse.dpi_before": "dpi înainte: %{a0}"
+"cli.mouse.dpi_below_dpi_min": "dpi %{a0} sub --dpi-min %{a1}"
+"cli.mouse.dpi_expects_1_comma_separated_values": "dpi așteaptă 1..=%{a0} valori separate prin virgulă; a venit %{a1}"
+"cli.mouse.dpi_is_not_a_multiple_of": "dpi %{a0} nu este multiplu de --dpi-step %{a1}"
+"cli.mouse.dpi_is_not_a_number": "dpi: %{a0} nu este un număr"
+"cli.mouse.dpi_min_0_the_sensor_minimum": "--dpi-min 0: minimul senzorului este cel puțin 1 DPI"
+"cli.mouse.dpi_min_greater_than_dpi_max": "--dpi-min %{a0} mai mare decât --dpi-max %{a1}: intervalul ar rămâne gol"
+"cli.mouse.dpi_step_0_divides_nothing": "--dpi-step 0 nu împarte nimic"
+"cli.mouse.dry_run_plan_sends_nothing_without": "dry-run: nimic nu este trimis prin --plan; fără --set comanda citește și tipărește"
+"cli.mouse.dry_run_plan_sends_nothing_without_2": "dry-run: nimic nu este trimis prin --plan; fără --set comanda citește și tipărește harta"
+"cli.mouse.error_family_unknown_use_ch585_gen2": "eroare: --family necunoscută: `%{a0}`; folosește ch585, gen2 sau yc500"
+"cli.mouse.expected_key_value_got_use_debounce": "aștepta CHEIE=VALOARE, a venit %{a0}; folosește debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid"
+"cli.mouse.expected_n_function_got_e_g": "aștepta N=FUNCȚIE, a venit %{a0}; ex.: 3=forward, 5=dpi+, 7=disabled"
+"cli.mouse.get_all_buttons": "  GET_ALL_BUTTONS              %{a0}"
+"cli.mouse.get_reads_and_set_writes_pick": "--get citește și --set scrie: alege unul per apel, pentru ca raportul să nu le amestece"
+"cli.mouse.hz": "%{a0} Hz"
+"cli.mouse.index_mm": "indice %{a0} (%{a1} mm)"
+"cli.mouse.index_outside_the_table": "indice %{a0} (în afara tabelului lui %{a1})"
+"cli.mouse.is_neither_on_nor_off": "%{a0}: %{a1} nu este on și nici off"
+"cli.mouse.key_response": "key-response := %{a0}"
+"cli.mouse.key_response_is_neither_stable_nor": "key-response: %{a0} nu este stable și nici extreme"
+"cli.mouse.led_before": "led înainte: %{a0}"
+"cli.mouse.led_before_undetermined": "led înainte: nedeterminat — %{a0}"
+"cli.mouse.led_before_undetermined_without_the_current": "led înainte: nedeterminat — %{a0}; fără câmpurile curente, o ajustare parțială nu poate păstra restul (indică MOD,VITEZĂ,LUMINOZITATE,RGB)"
+"cli.mouse.lift_off_before": "lift-off înainte: %{a0}"
+"cli.mouse.lift_off_before_undetermined": "lift-off înainte: nedeterminat — %{a0}"
+"cli.mouse.lift_off_index": "lift-off := indicele %{a0}"
+"cli.mouse.lift_off_index_outside_0_2": "lift-off: indicele %{a0} în afara 0..=2 (vendorul acceptă [0,1,2])"
+"cli.mouse.lift_off_is_not_a_number": "lift-off: %{a0} nu este un număr"
+"cli.mouse.lift_off_is_not_an_index": "lift-off: %{a0} nu este un indice"
+"cli.mouse.lift_off_mm_exists_in_no": "lift-off: %{a0} mm nu există în niciun tabel (1, 2, 3 și 0.7 mm)"
+"cli.mouse.map_after": "harta după:"
+"cli.mouse.map_before": "harta înainte:"
+"cli.mouse.mode_speed_brightness_colour_option": "%{a0} modul %{a1} viteza %{a2} luminozitatea %{a3} culoarea #%{a4} opțiunea %{a5}"
+"cli.mouse.ms": "%{a0} ms"
+"cli.mouse.outside_255": "%{a0}: %{a1} în afara %{a2}..=255"
+"cli.mouse.plan_1_get_all_buttons_0x81": "plan: 1 GET_ALL_BUTTONS 0x81 (bloc de 16 butoane, 1 frame, așteptare %{a0} ms)"
+"cli.mouse.plan_mouse_button_s_1_frame": "plan: %{a0} buton(oane) ale mouse-ului, câte 1 frame SET_BUTTON 0x00 fiecare"
+"cli.mouse.plan_mouse_configuration_write_s_one": "plan: %{a0} scrieri de configurare a mouse-ului, câte un frame fiecare"
+"cli.mouse.plan_read_only_gets_one_frame": "plan: numai citire (%{a0} GET, un frame fiecare, %{a1} ms între ele)"
+"cli.mouse.polling_hz": "polling := %{a0} Hz"
+"cli.mouse.polling_hz_is_not_in_the": "polling: %{a0} Hz nu este în tabelul vendorului (125, 250, 500, 1000, 2000, 4000, 8000)"
+"cli.mouse.polling_is_not_a_hz_number": "polling: %{a0} nu este un număr de Hz"
+"cli.mouse.profile": "profile := %{a0}"
+"cli.mouse.profile_2": "profile %{a0}"
+"cli.mouse.profile_is_not_a_number": "profilul %{a0} nu este un număr"
+"cli.mouse.profile_outside_0_frame_byte_1": "profilul %{a0} în afara 0..=%{a1}: byte-ul 1 al frame-ului nu mai adresează"
+"cli.mouse.profile_requires_a_number_0_7": "--profile cere un număr (0..=7)"
+"cli.mouse.read_back": "citire înapoi: %{a0} %{a1}"
+"cli.mouse.read_back_angle_tune": "citire înapoi: angle-tune %{a0}°"
+"cli.mouse.read_back_angle_tune_undetermined_the": "citire înapoi: angle-tune nedeterminat — %{a0}; ținta este 0, care are aceiași bytes ca cererea, așa că verificarea rămâne slabă"
+"cli.mouse.read_back_lift_off": "citire înapoi: lift-off %{a0}"
+"cli.mouse.read_back_motion_sync": "citire înapoi: motion-sync %{a0}"
+"cli.mouse.read_back_polling_hz": "citire înapoi: polling %{a0} Hz"
+"cli.mouse.read_back_profile": "citire înapoi: profile %{a0}"
+"cli.mouse.read_back_undetermined_the_target_is": "citire înapoi: nedeterminată — %{a0}; ținta este 0, care are aceiași bytes ca cererea, așa că verificarea rămâne slabă"
+"cli.mouse.read_back_undetermined_the_target_is_2": "citire înapoi: %{a0} nedeterminată — %{a1}; ținta este 0, care are aceiași bytes ca cererea, așa că verificarea rămâne slabă"
+"cli.mouse.receiver_led_brightness": "receiver-led luminozitate"
+"cli.mouse.receiver_led_colour_is_not_hexadecimal": "receiver-led: culoarea %{a0} nu este hexazecimală"
+"cli.mouse.receiver_led_colour_is_not_rrggbb": "receiver-led: culoarea %{a0} nu este RRGGBB"
+"cli.mouse.receiver_led_expects_mode_speed_brightness": "receiver-led așteaptă MOD,VITEZĂ,LUMINOZITATE,RGB (ex.: 3,2,4,ff8000), on sau off"
+"cli.mouse.receiver_led_mode": "receiver-led modul"
+"cli.mouse.receiver_led_speed": "receiver-led viteza"
+"cli.mouse.refused": "%{a0}: refuzat — %{a1}"
+"cli.mouse.requires_a_number": "%{a0} cere un număr"
+"cli.mouse.requires_a_number_0_65535": "%{a0} cere un număr (0..=65535)"
+"cli.mouse.s": "%{a0} s"
+"cli.mouse.sensor_read_with_no_byte_decoder": "citire de senzor fără decodificator de byte"
+"cli.mouse.sensor_requires_a_name": "--sensor cere un nume"
+"cli.mouse.set_requires_key_value_e_g": "--set cere CHEIE=VALOARE (ex.: --set debounce=4)"
+"cli.mouse.set_requires_n_function_e_g": "--set cere N=FUNCȚIE (ex.: --set 4=forward)"
+"cli.mouse.stage_s_current": "%{a0} stadiu(i), curentul %{a1} — %{a2}"
+"cli.mouse.text": "%{a0} := %{a1}"
+"cli.mouse.the_bytes_come_from_the_vendor": "  %{a0}: bytes-ii vin din keymapper-ul vendorului (re/vendor/bundle.pretty.js:80451), nu dintr-o captură pe această placă"
+"cli.mouse.the_frames_come_from_the_codec": "  %{a0}: frame-urile vin din codec (re/vendor/bundle.pretty.js), nu dintr-o captură pe această placă"
+"cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950": "senzor necunoscut: %{a0}; folosește paw3395, paw3399, paw3950, paw3311 sau s205"
+"cli.mouse.unknown_setting_see_the_mouse_help": "ajustare necunoscută: %{a0}; vezi --help al mouse-ului"
+"cli.mouse.verdict_button_s_confirmed_by_read": "verdict: %{a0} buton(oane) confirmate prin citire"
+"cli.mouse.verdict_confirmed_by_read_back": "verdict: %{a0} confirmat prin citire"
+"cli.mouse.wheel_release_ms": "wheel-release := %{a0} ms"
+"cli.pan1080.catalogue_lines_in_this_pair_use": "  %{a0} rânduri de catalog în această pereche; folosește --device-id pentru unul singur"
+"cli.pan1080.codec_pan1080_codec_commands_with_a": "codec: pan1080-codec, %{a0} comenzi cu builder de trimitere, %{a1} refuzate (%{a2})"
+"cli.pan1080.model": "  model: %{a0} %{a1} %{a2}"
+"cli.pan1080.pan1080_has_more_than_one_family": "pan1080: %{a0}:%{a1} are mai mult de o familie în catalog (%{a2}); treci --device-id cu productNum-ul rândului Pan1080"
+"cli.pan1080.pan1080_is_in_the_catalogue_but": "pan1080: %{a0}:%{a1} este în catalog, dar nu este Pan1080 (familii: %{a2})"
+"cli.pan1080.pan1080_is_not_in_the_catalogue": "pan1080: %{a0}:%{a1} nu este în catalog; nimic nu a fost deschis"
+"cli.pan1080.pan1080_needs_a_catalogue_productnum": |-
+  pan1080: %{a0} are nevoie de un productNum din catalog
+  %{a1}
+"cli.pan1080.pan1080_pan1080_family": "pan1080 %{a0}:%{a1}  familia Pan1080 (%{a2})"
+"cli.pan1080.pan1080_with_productnum_is_not_in": "pan1080: %{a0}:%{a1} cu productNum %{a2} nu este în catalog; nimic nu a fost deschis"
+"cli.pan1080.plan_only_no_device_was_opened": "numai plan: niciun dispozitiv nu a fost deschis și niciun frame nu a ieșit; Pan1080 nu are cale reversibilă de scriere în acest workspace"
+"cli.pan1080.productnum": "productNum %{a0}"
+"cli.pan1080.productnum_2": "productNum -"
+"cli.pan1080.read_plan_gets_no_frame_was": "plan de citire: %{a0} GET-uri, niciun frame nu a fost trimis"
+"cli.perkey.bench_probe_slot": "sondă de banc: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+"cli.perkey.check_re_reading_the_pages_bytes": "  verificare: se recitesc cele %{a0} pagini (%{a1} bytes)"
+"cli.perkey.colour_out_of_range_expected_rrggbb": "culoarea %{a0} în afara intervalului: așteptat RRGGBB cu șase cifre hex (ex.: ff0000), a venit %{a1}"
+"cli.perkey.did_not_open": "nu a deschis %{a0}:%{a1}: %{a2}"
+"cli.perkey.diff_another_changed_keys": "  diff      : … încă %{a0} taste modificate"
+"cli.perkey.diff_no_byte_changes": "  diff      : niciun byte nu se schimbă"
+"cli.perkey.diff_slot_bytes": "  diff slot %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}"
+"cli.perkey.echo_label": "ecou"
+"cli.perkey.empty_slot_use_a_number_or": "slot gol: folosește un număr sau numele unei taste"
+"cli.perkey.expected_slot_key_rrggbb_e_g": "așteptat SLOT|KEY=RRGGBB (ex.: 6=ff0000 sau Q=ff0000), a venit %{a0}"
+"cli.perkey.file": "fișierul %{a0}: %{a1}"
+"cli.perkey.file_bytes": "fișier: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})"
+"cli.perkey.file_bytes_2": "fișier: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})"
+"cli.perkey.file_layer_bytes_expected_the_file": "fișierul %{a0}: %{a1} bytes de strat, așteptat %{a2} — fișierul nu este un --out al acestui strat sau este trunchiat"
+"cli.perkey.first_line_is_not": "prima linie nu este %{a0}"
+"cli.perkey.get_set_restore_and_one_key": "--get, --set, --restore și --one-key-probe sunt exclusive: alege unul per apel"
+"cli.perkey.header_declares_bytes_expected": "antetul declară bytes=%{a0}, așteptat %{a1}"
+"cli.perkey.header_is_not_utf_8_text": "antetul nu este text UTF-8"
+"cli.perkey.invalid": ", INVALID"
+"cli.perkey.json_only_works_with_get": "--json se aplică numai cu --get"
+"cli.perkey.key_is_not_in_the_he65": "tasta %{a0} nu este în tabelul măsurat al HE65 V2; numele acceptate sunt etichetele led_map (A, Q, ShiftLeft, Space, ArrowUp …)"
+"cli.perkey.key_slot": "tasta: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+"cli.perkey.no_header_separator_absent": "fără antetul %{a0} (separator --- absent)"
+"cli.perkey.no_verify_the_layer_was_not": "fără --verify: stratul nu a fost recitit (scrierea este fără probă în această execuție)"
+"cli.perkey.one_key_probe_writes_to_the": "--one-key-probe scrie în strat (citește, modifică o tripletă, scrie, recitește și restaurează): cere --yes"
+"cli.perkey.opcode_divergence": "divergență de opcode"
+"cli.perkey.opcode_save_custom_layer_0x_layer": "  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (stratul 0), %{a1} pagini de %{a2} (ultima cu %{a3})"
+"cli.perkey.out_only_works_with_get_it": "--out se aplică numai cu --get: este fișierul care păstrează stratul citit"
+"cli.perkey.page_payload_bytes_checksum_0x": "  pagina %{a0}  : %{a1}  (payload %{a2} bytes, checksum 0x%{a3}%{a4})"
+"cli.perkey.per_key_layer_keys_bytes": "strat per tastă — %{a0}:%{a1}, %{a2}, %{a3} taste × %{a4} bytes (%{a5})"
+"cli.perkey.per_key_layer_read_failed_the": "citirea stratului per tastă a eșuat (%{a0}): placa a întors %{a1} bytes, așteptat %{a2}; nimic nu a fost inventat. %{a3}"
+"cli.perkey.per_key_layer_read_failed_the_2": "citirea stratului per tastă a eșuat (%{a0}): %{a1}. Stratul nu a fost inventat; %{a2}"
+"cli.perkey.per_key_layer_write_failed": "scrierea stratului per tastă a eșuat: %{a0}"
+"cli.perkey.plan_one_write_and_the_restore": "plan: o scriere și restaurarea în aceeași execuție"
+"cli.perkey.plan_rewrite_the_layer_from_the": "plan: rescrie stratul cu fișierul"
+"cli.perkey.plan_save_custom_layer_one_triple": "plan: SAVE_CUSTOM_LAYER, o tripletă modificată"
+"cli.perkey.probe_failed": "sondă: A EȘUAT — %{a0}"
+"cli.perkey.read_back_diverged_at_byte_wanted": "citirea înapoi a divergat la byte-ul %{a0}: cerut %{a1}, citit %{a2}"
+"cli.perkey.read_back_diverges_at_byte_wanted": "  citirea înapoi diverge la byte-ul %{a0}: cerut %{a1}, citit %{a2}"
+"cli.perkey.read_back_failed": "  citirea înapoi a eșuat: %{a0}"
+"cli.perkey.read_back_failed_2": "citirea înapoi a eșuat: %{a0}"
+"cli.perkey.read_back_has_a_different_size": "  citirea înapoi are altă dimensiune decât ținta"
+"cli.perkey.read_back_identical_to_the_target": "  citire înapoi: identică cu ținta, byte cu byte"
+"cli.perkey.read_back_the_new_triple_is": "  citire înapoi: tripleta nouă este în strat, byte cu byte"
+"cli.perkey.read_back_with_a_different_size": "citire înapoi cu dimensiune diferită de țintă"
+"cli.perkey.restore_failed_the_re_read_is": "  restaurare: A EȘUAT — recitirea nu este snapshot-ul"
+"cli.perkey.restore_failed_to_write": "  restaurare: A EȘUAT la scriere — %{a0}"
+"cli.perkey.restore_ok_the_snapshot_came_back": "  restaurare: ok — snapshot-ul a revenit și a fost recitit byte cu byte"
+"cli.perkey.restore_undetermined_the_re_read_failed": "  restaurare: nedeterminată — recitirea a eșuat: %{a0}"
+"cli.perkey.restoring_rewriting_the_byte_snapshot": "  se restaurează: se rescrie snapshot-ul de %{a0} bytes"
+"cli.perkey.slot_does_not_exist_in_the": "slotul %{a0} nu există în tabelul măsurat al HE65 V2; sloturile fără tastă (găurile matricei) nu sunt adresabile după nume"
+"cli.perkey.slot_key_r_g_b_hex": |
+  slot  tasta         r  g  b   hex
+"cli.perkey.slot_the_layer_has_triples_0": "slot %{a0}: stratul are %{a1} triplete (0..%{a2})"
+"cli.perkey.the_board_answered_another_opcode_nothing": "placa a răspuns alt opcode; nimic nu a fost trimis și niciun plan nu există. Verifică familia și varianta de protocol (v1/v2) într-o sesiune nouă — fără reconectare automată"
+"cli.perkey.the_file_is_from_family_and": "fișierul este din familia %{a0}, iar placa vorbește %{a1}; nimic nu a fost scris"
+"cli.perkey.the_per_key_colour_channel_did": "canalul de culoare per tastă nu a răspuns în această sesiune; nimic nu a fost trimis și această comandă nu reconectează și nu retrimită — repetă citirea într-o sesiune nouă dacă vrei să confirmi"
+"cli.perkey.the_read_did_not_arrive_nothing": "citirea nu a ajuns; nimic nu a fost trimis. Verifică dacă altă aplicație ține HID-ul și încearcă într-o sesiune nouă — fără reconectare automată"
+"cli.perkey.transport_label": "transport"
+"cli.perkey.unknown_date": "dată necunoscută"
+"cli.perkey.unknown_family": "familie necunoscută"
+"cli.perkey.unknown_origin": "origine necunoscută"
+"cli.perkey.usage_epomaker_light_perkey_vid_pid": "utilizare: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]"
+"cli.perkey.valid": ", valid"
+"cli.perkey.verdict_failed_no_read_back_and": "verdict: a eșuat — fără citire înapoi și fără restaurare confirmată"
+"cli.perkey.verdict_failed_the_layer_does_not": "verdict: a eșuat — stratul nu corespunde, iar restaurarea nu a fost confirmată"
+"cli.perkey.verdict_failed_the_probe_did_not": "verdict: a eșuat — sonda nu a corespuns, iar restaurarea nu a fost confirmată"
+"cli.perkey.verdict_ok_the_key_changed_was": "verdict: ok — tasta s-a schimbat, a fost recitită, iar stratul a revenit la cei %{a0} bytes originali"
+"cli.perkey.verdict_ok_the_written_layer_is": "verdict: ok — stratul scris este cel cerut"
+"cli.perkey.verdict_probe_failed_but_the_layer": "verdict: a eșuat la sondă, dar stratul a fost restaurat și verificat"
+"cli.perkey.verdict_restored_the_original_bytes_came": "verdict: restaurat — bytes-ii originali au revenit și au fost recitiți"
+"cli.perkey.verify_checks_a_write_use_it": "--verify verifică o scriere: folosește-l împreună cu --set sau --restore"
+"cli.perkey.write": "scriere: %{a0}"
+"cli.perkey.write_frames_sent": "scriere: %{a0} frame-uri trimise"
+"cli.probe.0x_came_back_as_echo_deafness": "0x%{a0} a revenit ca ecou: semnătură de surzenie; %{a1}"
+"cli.probe.0x_did_not_answer": "0x%{a0} nu a răspuns: %{a1}"
+"cli.probe.0x_did_not_answer_and_0x8f": "0x%{a0} nu a răspuns, iar 0x8F nu a revenit în %{a1} ms: %{a2}"
+"cli.probe.deaf_message": "placă surdă (board is deaf): niciun răspuns — scoate și reconectează cablul înainte de a continua (replug before continuing)"
+"cli.probe.echo_of_the_request_itself": "ecoul însăși cererii"
+"cli.probe.empty_frame": "frame gol"
+"cli.probe.empty_opcode_list": "listă de opcodes goală"
+"cli.probe.frame_has_bytes_the_maximum_is": "frame-ul are %{a0} bytes; maximul este %{a1}"
+"cli.probe.initial_liveness_check_reply_attempt_s": "răspunsul verificării inițiale (%{a0} încercare(i))"
+"cli.probe.invalid_byte": "byte invalid: %{a0}"
+"cli.probe.invalid_byte_two_digit_hex_e": "byte invalid: %{a0} (hex de două cifre, ex.: e5 07 00)"
+"cli.probe.invalid_opcode_hex_from_0_to": "opcode invalid: %{a0} (hex de la 0 la ff)"
+"cli.probe.liveness_check_after_the_0x_timeout": "verificare de viață după timeout-ul 0x%{a0} (%{a1} încercare(i)): %{a2}"
+"cli.probe.not_on_the_read_allowlist_nothing": "nu este pe allowlist-ul de citire; nimic nu a fost trimis"
+"cli.probe.still_silent": "încă tăcută"
+"cli.probe.the_board_came_back": "placa a revenit"
+"cli.probe.the_board_did_not_answer_0x8f": "placa nu a răspuns 0x8F la timp; niciun alt opcode nu a fost trimis"
+"cli.profile.0x_not_supported_on_this_board": "0x%{a0} %{a1}: nesuportat pe această placă (sau valoarea este 0) — placa a întors însăși cererea (ecou), iar un răspuns cu valoarea 0 are exact aceiași bytes ca cererea, ceea ce hidraw nu distinge; HE65 V2 măsoară acest ecou pentru 0x89 (KBOPTION) și 0x8C (culoare per tastă) și a măsurat 0x84 (GET_PROFILE) la fel. Nimic nu a fost retrimit"
+"cli.profile.active_profile": "profil activ: %{a0}"
+"cli.profile.cadence_ms_before_1_frame_ms": "cadență : %{a0} ms înainte, 1 frame, %{a1} ms după, recitește și compară"
+"cli.profile.cannot_open_the_hid_of": "nu pot deschide HID-ul lui %{a0}:%{a1}: %{a2}"
+"cli.profile.get_autoos_outside_the_layout": "GET_AUTOOS în afara layout-ului: %{a0}"
+"cli.profile.get_debounce_outside_the_layout": "GET_DEBOUNCE în afara layout-ului: %{a0}"
+"cli.profile.get_profile_outside_the_layout": "GET_PROFILE în afara layout-ului: %{a0}"
+"cli.profile.get_sleeptime_outside_the_layout": "GET_SLEEPTIME în afara layout-ului: %{a0}"
+"cli.profile.plan_path_tried_to_read_0x": "calea de plan a încercat să citească 0x%{a0} fără dispozitiv deschis"
+"cli.profile.plan_path_tried_to_write_0x": "calea de plan a încercat să scrie 0x%{a0} fără dispozitiv deschis"
+"cli.profile.plan_profile_change_1_write_frame": "plan: schimbarea profilului (%{a0}), 1 frame de scriere"
+"cli.profile.plan_with_no_set_there_is": "plan: fără --set nu există scriere; numai GET_PROFILE 0x%{a0} (1 frame, așteptare %{a1} ms)"
+"cli.profile.profile": "profil %{a0}"
+"cli.profile.profile_before": "profilul înainte: %{a0}"
+"cli.profile.profile_before_undetermined": "profilul înainte: nedeterminat — %{a0}"
+"cli.profile.read_1_get_profile_0x_the": "  citirea 1 : GET_PROFILE 0x%{a0} — valoarea înainte (1 frame)"
+"cli.profile.read_2_get_profile_0x_the": "  citirea 2 : GET_PROFILE 0x%{a0} — verificarea (1 frame)"
+"cli.profile.read_back_does_not_match_on": "citirea înapoi nu corespunde la %{a0}: așteptat %{a1}, citit %{a2}; placa a răspuns, dar firmware-ul nu s-a schimbat (nimic nu a fost retrimit)"
+"cli.profile.read_back_profile": "citire înapoi: profil %{a0}"
+"cli.profile.set_is_not_a_profile_number": "--set %{a0} nu este un număr de profil (0..=%{a1})"
+"cli.profile.the_frame_comes_from_the_codec": "  %{a0}: frame-ul vine din codec (base_1ce4de03.pretty.js:167-171), nu dintr-o captură pe această placă"
+"cli.profile.verdict_the_profile_changed_in_the": "verdict: profilul s-a schimbat în firmware"
+"cli.profile.write_set_profile_0x_with_profile": "  scriere   : SET_PROFILE 0x%{a0} cu profil %{a1} — 1 frame"
+"cli.profile_ops.byte": "byte %{a0} = %{a1}"
+"cli.profile_ops.cadence_10_ms_before_each_frame": "  cadență   : 10 ms înaintea fiecărui frame, %{a0} ms după ultimul"
+"cli.profile_ops.check_0x8a_reads_of_profile_compared": "  verificare: %{a0} citiri 0x8A ale profilului %{a1} comparate byte cu byte"
+"cli.profile_ops.check_the_file_reopens_through_the": "verificare: fișierul se redeschide prin parserul via-registry cu același USB, aceeași matrice și aceleași sloturi ale layout-ului oficial"
+"cli.profile_ops.embedded_json": "JSON încorporat: %{a0}"
+"cli.profile_ops.exported": "exportat  : %{a0} %{a1}:%{a2} -> %{a3}"
+"cli.profile_ops.family_does_not_apply_to_via": "--family %{a0} nu se aplică la via-export: folosește via (cele zece plăci QMK)"
+"cli.profile_ops.format_layers_x_matrix_keys_per": "format    : %{a0} straturi, matrice %{a1}x%{a2}, %{a3} taste per strat, %{a4} reports"
+"cli.profile_ops.from_and_to_are_the_same": "--from %{a0} și --to %{a1} sunt același profil: nu există copiere"
+"cli.profile_ops.from_n_is_not_a_profile": "--from N nu este un număr de profil"
+"cli.profile_ops.from_n_is_required": |-
+  --from N este obligatoriu
+
+  %{a0}
+"cli.profile_ops.gen2_bulk_did_not_encode_the": "bulk gen2 nu a codificat stratul: %{a0}"
+"cli.profile_ops.geometry_layers_x_28_b_reports": "geometrie  : %{a0} straturi, %{a1}x%{a2}, %{a3} reports de 28 B"
+"cli.profile_ops.hid": "HID %{a0}:%{a1}: %{a2}"
+"cli.profile_ops.invalid_official_definition": "definiție oficială invalidă: %{a0}"
+"cli.profile_ops.is_not_among_via_registry_s": "%{a0}:%{a1} nu este printre cele zece plăci QMK/VIA ale via-registry: %{a2}"
+"cli.profile_ops.landing_ms_between_the_last_read": "  aterizare      : %{a0} ms între ultima citire și prima scriere; nimic din profilul destinație nu este citit înainte"
+"cli.profile_ops.no_interface_on_usage_page": "nicio interfață pe usage page %{a0}/%{a1}"
+"cli.profile_ops.note_was_not_opened_in_the": "notă       : nu a fost deschis în aplicația VIA pe acest banc; keymap-ul vine de pe placă, definiția este cea oficială a vendorului"
+"cli.profile_ops.out_file_json_is_required": |-
+  --out FILE.json este obligatoriu
+
+  %{a0}
+"cli.profile_ops.plan_profile_copy_gen2_nothing_was": "plan: profile-copy (gen2), nimic nu a fost trimis"
+"cli.profile_ops.profile_copy_only_covers_gen2_transmits": "profile-copy acoperă numai gen2: %{a0} transmite 504 din cei 512 bytes ai stratului, așa că sloturile 126 și 127 ale destinației ar rămâne nedefinite — nimic nu a fost citit și nici scris"
+"cli.profile_ops.profile_outside_0_gen2_addresses_profiles": "profilul %{a0}/%{a1} în afara 0..=%{a2}: gen2 adresează %{a3} profiluri"
+"cli.profile_ops.protocol": "protocol  : %{a0}"
+"cli.profile_ops.read_1_8": "  citirea 1/8: %{a0}"
+"cli.profile_ops.serialisation": "serializare: %{a0}"
+"cli.profile_ops.short_via_reply_bytes_minimum_32": "răspuns scurt al VIA: %{a0} bytes (minim 32)"
+"cli.profile_ops.source_profile_0x8a_reads_b_ms": "  origine     : profilul %{a0} — %{a1} citiri 0x8A (%{a2} B, %{a3} ms între pagini)"
+"cli.profile_ops.source_profile_read_b_pages_ms": "origine     : profilul %{a0} citit (%{a1} B, %{a2} pagini, %{a3} ms între ele)"
+"cli.profile_ops.target_profile_0x0a_writes_56_b": "  destinație    : profilul %{a0} — %{a1} scrieri 0x0A (56 B per pagină, commit la ultima)"
+"cli.profile_ops.target_profile_written_pages_in_s": "destinație    : profilul %{a0} scris (%{a1} pagini în %{a2} s)"
+"cli.profile_ops.the_board_does_not_know_0xff": "placa nu cunoaște %{a0} (0xFF în răspuns)"
+"cli.profile_ops.the_definition_is_not_an_object": "definiția nu este un obiect"
+"cli.profile_ops.the_export_did_not_preserve_the": "exportul nu a păstrat USB/matricea definiției"
+"cli.profile_ops.the_export_did_not_preserve_the_2": "exportul nu a păstrat sloturile layout-ului oficial"
+"cli.profile_ops.the_export_does_not_reopen": "exportul nu se redeschide: %{a0}"
+"cli.profile_ops.the_frames_come_from_the_codec": "  %{a0}: frame-urile vin din codec (0x8a/0x0a, base_1ce4de03.pretty.js), nu dintr-o captură pe acest banc"
+"cli.profile_ops.to_m_is_not_a_profile": "--to M nu este un număr de profil"
+"cli.profile_ops.to_m_is_required": |-
+  --to M este obligatoriu
+
+  %{a0}
+"cli.profile_ops.unexpected_reply_to": "răspuns neașteptat la %{a0}: %{a1}"
+"cli.profile_ops.verdict_profile_is_byte_for_byte": "verdict   : profilul %{a0} este byte cu byte profilul %{a1} (%{a2} comparați)"
+"cli.profile_ops.write": "  scrierea %{a0}/%{a1} : %{a2}"
+"cli.profile_ops.write_1": "  scrierea 1/%{a0} : %{a1}"
+"cli.profile_ops.zero_layer_keymap_nothing_to_export": "keymap de zero straturi: nimic de exportat"
+"cli.read_plan.outside_the_read_allowlist_will_not": "  în afara allowlist-ului de citire (nu vor fi trimise): %{a0}"
+"cli.read_plan.page": "page %{a0}"
+"cli.read_plan.read_plan_codec_read_plan_regions": "plan de citire: %{a0} (read_plan al codec-ului + regiuni, %{a1}, %{a2} opcode(uri))"
+"cli.read_plan.read_plan_fixed_list_opcode_s": "plan de citire: %{a0} (listă fixă, %{a1} opcode(uri))"
+"cli.read_plan.read_plan_regions_of_opcode_s": "plan de citire: %{a0} (regiuni de %{a1}, %{a2} opcode(uri))"
+"cli.region.a_per_region_backup_cannot_be": "nu se compară un backup per regiune cu un backup sigilat"
+"cli.region.apply_with_no_check_on_the": "apply fără verificare la %{a0}: %{a1}; frame-urile de scriere au ieșit, dar placa nu a lăsat recitirea — rulează din nou când răspunde"
+"cli.region.backup_without_the_keymap_layers_region": "backup fără regiunea keymap_layers"
+"cli.region.before_the_apply": "înainte de apply"
+"cli.region.change_s_in_compared_region_s": "%{a0} schimbare(i) în %{a1} regiune(i) comparată(e)"
+"cli.region.does_not_use_per_region_keymap": "%{a0} nu folosește --keymap per regiune"
+"cli.region.dry_run_with_no_backup": "dry-run fără backup"
+"cli.region.edit_at_runs_past_the_byte": "editarea în %{a0}..%{a1} depășește keymap-ul de %{a2} bytes"
+"cli.region.expects_bytes_per_key_got": "%{a0} așteaptă %{a1} bytes per tastă, a primit %{a2}"
+"cli.region.family_field": "familie"
+"cli.region.index_outside_layer_0": "indicele %{a0} în afara stratului %{a1} (0..%{a2})"
+"cli.region.invalid_hex_value": "valoare hex invalidă `%{a0}`"
+"cli.region.invalid_index": "indice invalid `%{a0}`"
+"cli.region.keymap_expects_layer_index_value_e": "--keymap așteaptă STRAT:INDICE:VALOARE (ex.: base:12:hid:04), a venit `%{a0}`"
+"cli.region.layer_outside_the_matrix_0": "stratul %{a0} în afara matricei %{a1} (0..%{a2})"
+"cli.region.layer_outside_the_matrix_0_1": "stratul %{a0} în afara matricei %{a1} (0..1)"
+"cli.region.no_semantic_change": "nicio schimbare semantică"
+"cli.region.per_region_diff": "diff per regiune (%{a0}):"
+"cli.region.read_failure": "EȘEC DE CITIRE"
+"cli.region.ruilianwei_raw_expects_4_bytes_8": "raw 睿联威 așteaptă 4 bytes (8 cifre hex)"
+"cli.region.slot_of_the_base_layer_is": "slotul %{a0} al stratului de bază este tasta Fn ([0x0A,0x01,0x00,0x00]); furnizorul nu permite remaparea Fn (Fn按键无法修改)"
+"cli.region.state_before_the_restore": "starea înainte de restore"
+"cli.region.text": "%{a0}: %{a1} — %{a2}"
+"cli.region.the_backend_speaks_another_family_than": "backend-ul vorbește altă familie decât placa"
+"cli.region.unknown_layer_use_base_or_fn": "strat necunoscut `%{a0}`; folosește base sau fn"
+"cli.royuan_region.0x8c_came_back_echo_frame_byte": "0x8c a revenit ECOU: frame identic cu cererea byte cu byte; placa nu a răspuns"
+"cli.royuan_region.0x_came_back_echo_frame_identical": "0x%{a0} a revenit ECOU: frame identic cu cererea în cele două sonde (nonce 0x%{a1} și 0x%{a2}); placa nu răspunde acestui opcode"
+"cli.royuan_region.0x_came_back_echo_the_frame": "0x%{a0} a revenit ECOU: frame-ul este identic cu cererea byte cu byte; placa nu a răspuns"
+"cli.royuan_region.0x_slot_page_came_back_as": "0x%{a0} slot %{a1} pagina %{a2} a revenit ca ecou al cererii (%{a3}, de la %{a4} ms); placa nu a răspuns"
+"cli.royuan_region.1_new_attempt": "1 încercare nouă"
+"cli.royuan_region.7_bytes_expected_received": "7 bytes așteptați, %{a0} primiți"
+"cli.royuan_region.addresses_profiles": "%{a0} adresează %{a1} profiluri"
+"cli.royuan_region.bytes_expected_received": "%{a0} bytes așteptați, %{a1} primiți"
+"cli.royuan_region.get_fn_0x90_echoes_on_the": "GET_FN (0x90) revine ecou pe HE65 V2: stratul Fn nu este citit, capturat și nici scris în gen2"
+"cli.royuan_region.magnetic_block_of_bytes_is_not": "blocul magnetic de %{a0} bytes nu este o secvență de pagini de %{a1} (plafon %{a2} bytes); fișierul nu este ce citește această placă"
+"cli.royuan_region.new_attempts": "%{a0} încercări noi"
+"cli.royuan_region.profile_page": "%{a0} (profilul %{a1}, pagina %{a2})"
+"cli.royuan_region.slot": "slot %{a0}"
+"cli.royuan_region.slot_of_the_fn_layer": "slotul %{a0} al stratului Fn"
+"cli.royuan_region.sub_page": "%{a0} (sub %{a1}, pagina %{a2})"
+"cli.royuan_region.the_layer_has_bytes_this_slot": "stratul %{a0} are %{a1} bytes; acest slot cade în afara"
+"cli.royuan_region.the_layer_has_slots": "stratul are %{a0} sloturi"
+"cli.royuan_region.the_measured_magnetic_block_is_gen2": "blocul magnetic măsurat este cel al gen2 (0xE5/0x65)"
+"cli.screen.320x172_240x240_or_394x142": "320x172, 240x240 sau 394x142"
+"cli.screen.ack_ac_aa_aa_55_55": "ack     : AC AA AA 55 55 — golire confirmată de panou"
+"cli.screen.ack_no_reply_the_clear_was": "ack     : fără răspuns (%{a0}); golirea nu a fost confirmată"
+"cli.screen.action_image": "imagine"
+"cli.screen.animation": "animație"
+"cli.screen.animation_requires_delay_ms_n_1": "--animation cere --delay-ms N (1..=255): 0 este marca imaginii statice"
+"cli.screen.brightness": "luminozitate"
+"cli.screen.brightness_is_not_a_number_0": "--brightness %{a0} nu este un număr (0..=100)"
+"cli.screen.brightness_outside_0": "--brightness %{a0} în afara 0..=%{a1}"
+"cli.screen.cadence_ms_between_pages_no_read": "  cadență        : %{a0} ms între pagini, fără citire înaintea scrierii"
+"cli.screen.clear": "golește"
+"cli.screen.clock": "  ceas         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}"
+"cli.screen.clock_2": "ceas"
+"cli.screen.could_not_convert_the_system_clock": "nu am putut converti ceasul sistemului la ora locală"
+"cli.screen.delay_0_still_image": "  întârziere          : 0 (imagine statică)"
+"cli.screen.delay_ms_is_not_a_millisecond": "--delay-ms %{a0} nu este un număr de milisecunde"
+"cli.screen.delay_ms_outside_1_255_byte": "delay %{a0} ms în afara 1..=255: byte-ul 3 este un u8, iar 0 marchează imaginea statică; nimic nu a fost trimis"
+"cli.screen.delay_ms_per_frame": "  întârziere          : %{a0} ms per cadru"
+"cli.screen.directory": "  director       : %{a0}"
+"cli.screen.effect": "efect"
+"cli.screen.effect_is_not_a_byte_0": "--effect %{a0} nu este un byte (0..=255)"
+"cli.screen.effect_raw_byte_the_vendor_publishes": "  efect          : %{a0} (byte brut: vendorul nu publică vocabular)"
+"cli.screen.expected_ack_ac_aa_aa_55": "  ack așteptat    : AC AA AA 55 55 după frame"
+"cli.screen.file": "  fișier         : %{a0}"
+"cli.screen.format": "  format         : %{a0}"
+"cli.screen.format_and_page_ms_only_work": "--format și --page-ms se aplică numai la --image/--animation"
+"cli.screen.format_unknown_use_rgb565_or_rgb888": "--format %{a0} necunoscut; folosește rgb565 sau rgb888"
+"cli.screen.frame": "    cadrul %{a0}   : %{a1}"
+"cli.screen.frame_2": "  frame   : %{a0}"
+"cli.screen.frame_b_pages": "  cadrul          : %{a0} B, %{a1} pagini"
+"cli.screen.frame_page": "cadrul %{a0} · pagina %{a1}"
+"cli.screen.frames_b_each_delay_ms": "  cadre         : %{a0} (%{a1} B fiecare, delay %{a2} ms)"
+"cli.screen.image": "imaginea %{a0}: %{a1}"
+"cli.screen.inconsistent_plan_pages_computed_encoded": "plan inconsistent: %{a0} pagini calculate, %{a1} codificate"
+"cli.screen.is_x_and_the_first_frame": "%{a0} este %{a1}x%{a2}, iar primul cadru este %{a3}x%{a4}: toate cadrele au nevoie de aceeași geometrie"
+"cli.screen.language": "limbă"
+"cli.screen.language_code": "  limbă          : %{a0} (codul %{a1})"
+"cli.screen.language_unknown_use_zh_en_or": "--language %{a0} necunoscută; folosește zh, en sau ja"
+"cli.screen.no_image_file_in_the_directory": "niciun fișier imagine în director"
+"cli.screen.page_ms_is_not_a_millisecond": "--page-ms %{a0} nu este un număr de milisecunde"
+"cli.screen.page_ms_is_too_large_maximum": "--page-ms %{a0} este prea mare (maximum 1000)"
+"cli.screen.panel_x": "  panou          : %{a0}x%{a1}"
+"cli.screen.pick_one_action_per_call_image": "alege o acțiune per apel: --image, --animation, --clock, --clear, --language, --brightness sau --effect"
+"cli.screen.plan_frames_pages_of_b": "plan: %{a0} cadre, %{a1} pagini de %{a2} B"
+"cli.screen.plan_one_write_frame": "plan: %{a0} — un frame de scriere"
+"cli.screen.read_none_before_the_write": "  citire : niciuna înaintea scrierii"
+"cli.screen.rgb565_0x25_2_b_pixel_big": "rgb565 (0x25, 2 B/pixel, big-endian)"
+"cli.screen.rgb888_0x29_3_b_pixel_channel": "rgb888 (0x29, 3 B/pixel, ordinea canalelor nestabilită)"
+"cli.screen.screen_animation_plan_nothing_sent": "screen — plan de animație (nimic nu a fost trimis)"
+"cli.screen.screen_image_plan_nothing_sent": "screen — plan de imagine (nimic nu a fost trimis)"
+"cli.screen.sending_animation_of_frames_pages_per": "se trimite: animație de %{a0} cadre, %{a1} pagini per cadru, delay %{a2} ms"
+"cli.screen.sending_image_x_pages_ms_between": "se trimite: imaginea %{a0}x%{a1}, %{a2} pagini, %{a3} ms între pagini"
+"cli.screen.sent_0x27_language": "trimis: 0x27 limba %{a0}"
+"cli.screen.sent_0x28_with": "trimis: 0x28 cu %{a0}:%{a1}:%{a2}"
+"cli.screen.sent_0x2b_effect": "trimis: 0x2B efectul %{a0}"
+"cli.screen.sent_0x2e_brightness": "trimis: 0x2E luminozitatea %{a0}"
+"cli.screen.sent_0xac_clear": "trimis: 0xAC (golește)"
+"cli.screen.sent_pages_frames_in_s": "trimis : %{a0} pagini (%{a1} frame-uri) în %{a2} s"
+"cli.screen.sent_pages_in_s": "trimis : %{a0} pagini în %{a1} s"
+"cli.screen.system_clock_before_1970": "ceasul sistemului înainte de 1970: %{a0}"
+"cli.screen.target_hid_64_b_feature_report": "  destinație : HID %{a0}:%{a1}, raport feature de 64 B, report id 0"
+"cli.screen.text": "  %{a0}: %{a1}"
+"cli.screen.the_frame_comes_from_the_codec": "  %{a0}: frame-ul vine din codec (sonix-codec/src/screen.rs), nu dintr-o captură pe acest banc"
+"cli.screen.the_header_and_checksum_come_from": "  %{a0}: antetul și checksum-ul vin din codec, nu dintr-o captură"
+"cli.screen.the_header_says_x_but_decoding": "antetul spune %{a0}x%{a1}, dar decodificarea a dat %{a2}x%{a3}"
+"cli.screen.the_image_is_x_the_codec": "imaginea este %{a0}x%{a1}; contractul codec-ului acceptă numai %{a2} — nimic nu a fost trimis"
+"cli.screen.the_panel_replied_instead_of_ac": "panoul a răspuns %{a0} în loc de AC AA AA 55 55; golirea nu a fost confirmată"
+"cli.screen.too_many_frames_the_x_panel": "prea multe cadre: %{a0} (panoul %{a1}x%{a2} acceptă cel mult %{a3}); nimic nu a fost trimis"
+"cli.settings.autoos": "autoos := %{a0}"
+"cli.settings.autoos_2": "autoos   : %{a0}"
+"cli.settings.autoos_3": "autoos %{a0}"
+"cli.settings.autoos_before": "autoos înainte: %{a0}"
+"cli.settings.autoos_before_undetermined": "autoos înainte: nedeterminat — %{a0}"
+"cli.settings.before_after_1_frame_each_never": "     înainte/după: %{a0} (1 frame fiecare, niciodată keymap-ul)"
+"cli.settings.debounce": "debounce := %{a0}"
+"cli.settings.debounce_2": "debounce : %{a0}"
+"cli.settings.debounce_3": "debounce %{a0}"
+"cli.settings.debounce_before": "debounce înainte: %{a0}"
+"cli.settings.debounce_before_undetermined": "debounce înainte: nedeterminat — %{a0}"
+"cli.settings.expected_key_value_got_use_debounce": "aștepta CHEIE=VALOARE, a venit %{a0}; folosește debounce=5, sleeptime=120, autoos=1, kboption=00000000"
+"cli.settings.kboption": "kboption := %{a0}"
+"cli.settings.kboption_anti_mistouch_and_wasd_are": "kboption: anti-mistouch și wasd sunt 0 sau 1"
+"cli.settings.kboption_before": "kboption înainte: %{a0}"
+"cli.settings.kboption_expects_10_hex_digits_5": "kboption așteaptă 10 cifre hex (5 bytes: os, fn, anti, rt/25, wasd), a venit %{a0}"
+"cli.settings.kboption_fn_anti_rt_ms_wasd": "kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}"
+"cli.settings.kboption_is_not_hexadecimal": "kboption: %{a0} nu este hexazecimal"
+"cli.settings.kboption_rt_25_above_5_125": "kboption: rt/25 = %{a0} peste 5 (125 ms); vendorul citește acest byte ca 0 peste aceasta"
+"cli.settings.kboption_system_byte_outside_0_3": "kboption: byte-ul de sistem %{a0} în afara 0..=3 (0 win, 1 mac, 2 ios, 3 android)"
+"cli.settings.plan_configuration_write_s_one_frame": "plan: %{a0} scrieri de configurare (%{a1}), câte un frame fiecare"
+"cli.settings.read_back_autoos": "citire înapoi: autoos %{a0}"
+"cli.settings.read_back_debounce": "citire înapoi: debounce %{a0}"
+"cli.settings.read_back_kboption": "citire înapoi: kboption %{a0}"
+"cli.settings.read_back_sleeptime_min": "citire înapoi: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.set_requires_key_value_e_g": "--set cere CHEIE=VALOARE (ex.: --set debounce=5)"
+"cli.settings.sleeptime_before_min": "sleeptime înainte: %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.sleeptime_before_undetermined": "sleeptime înainte: nedeterminat — %{a0}"
+"cli.settings.sleeptime_expected_1_or_4_numbers": "sleeptime: aștepta 1 sau 4 numere (ex.: 120 sau 120,120,1680,1680), a venit %{a0}"
+"cli.settings.sleeptime_is_not_a_number": "sleeptime: %{a0} nu este un număr"
+"cli.settings.sleeptime_min": "sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.sleeptime_min_2": "sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.the_frames_come_from_the_codec": "  %{a0}: frame-urile vin din codec (base_1ce4de03.pretty.js), nu dintr-o captură pe această placă"
+"cli.settings.unknown_setting_use_debounce_sleeptime_autoos": "ajustare necunoscută: %{a0}; folosește debounce, sleeptime, autoos sau kboption"
+"cli.settings.verdict_auto_os_confirmed_by_read": "verdict: auto-OS confirmat prin citire"
+"cli.settings.verdict_debounce_confirmed_by_read_back": "verdict: debounce %{a0} confirmat prin citire"
+"cli.settings.verdict_kboption_confirmed_by_read_back": "verdict: kboption confirmat prin citire"
+"cli.settings.verdict_sleeptime_confirmed_by_read_back": "verdict: sleeptime confirmat prin citire"
+"cli.slotwrite.dry_run_nothing_was_sent_use": "dry-run: nimic nu a fost trimis; folosește --yes pentru a scrie în %{a0}:%{a1}"
+"cli.slotwrite.identity": "identitate: %{a0}"
+"cli.slotwrite.read_back_slot": "citire înapoi: slot %{a0} = %{a1} (%{a2})"
+"cli.slotwrite.restore_confirmed_by_read_back": "restore confirmat prin citire"
+"cli.slotwrite.restore_did_not_confirm_the_original": "restore nu a confirmat originalul: așteptat %{a0}, citit %{a1}"
+"cli.slotwrite.restore_slot": "restore: slot %{a0} = %{a1}"
+"cli.slotwrite.slot_profile_writes_with_frame": "slot %{a0} profil %{a1}: scrie %{a2} cu frame %{a3}"
+"cli.slotwrite.the_write_did_not_reach_the": "scrierea nu a ajuns la firmware; slotul rămâne la fel"
+"cli.slotwrite.verdict_the_board_answered_but_the": "verdict: placa a răspuns, dar slotul nu s-a schimbat"
+"cli.slotwrite.verdict_the_value_reached_the_firmware": "verdict: valoarea a ajuns la firmware"
+"cli.slotwrite.write_frame_sent": "frame de scriere trimis"
+"cli.stream.audio_device_is_not_in_the": "dispozitivul audio `%{a0}` nu este în lista serverului de sunet (%{a1}); folosește --list-devices"
+"cli.stream.audio_enumeration_absent_pactl_is_not": "enumerare audio absentă: `pactl` nu este în PATH; stiva Pulse/PipeWire expune socketul, dar CLI-ul nu are unealtă de listare, iar `epomaker-music` nu reexportă introspecția"
+"cli.stream.audio_sources": "surse audio (%{a0}):"
+"cli.stream.average_colour": "culoare medie : %{a0}"
+"cli.stream.backend": "backend   : %{a0}"
+"cli.stream.cannot_open_hid_vendor_collection_0xffff": "nu pot deschide HID %{a0}:%{a1} (colecție de vendor 0xffff/2): %{a2}"
+"cli.stream.cannot_run_pactl": "nu pot executa `pactl`: %{a0}"
+"cli.stream.cannot_start_audio_capture": "nu pot începe captura audio: %{a0}"
+"cli.stream.cannot_validate": "nu pot valida `%{a0}`: %{a1}"
+"cli.stream.capture": "captură: %{a0}"
+"cli.stream.cpu_at_c": "CPU       : %{a0} % la %{a1} °C"
+"cli.stream.default_sink_monitor": "monitorul sink-ului implicit [%{a0}]"
+"cli.stream.detected": "%{a0} (detectat)"
+"cli.stream.device_with_no_value_use_a": "--device fără valoare; folosește un nume de sursă sau @DEFAULT_MONITOR@"
+"cli.stream.disk_gib_free_of_gib": "disc     : %{a0} GiB libere din %{a1} GiB"
+"cli.stream.duration": "durată   : %{a0}"
+"cli.stream.duration_invalid_use_seconds_greater_than": "--duration invalid: `%{a0}` (folosește secunde, mai mare ca zero)"
+"cli.stream.family": "familie   : %{a0}"
+"cli.stream.first_frame": "primul frame: %{a0}"
+"cli.stream.fps": "%{a0} fps"
+"cli.stream.fps_invalid_use_a_number_greater": "--fps invalid: `%{a0}` (folosește un număr mai mare ca zero)"
+"cli.stream.fps_nominal_capture_fps": "%{a0} fps (captură nominală %{a1} fps)"
+"cli.stream.frame": "frame     : %{a0}"
+"cli.stream.frame_s_in_s_effective_rate": "%{a0} frame(uri) în %{a1} s — rată efectivă %{a2} fps"
+"cli.stream.frame_s_in_s_rate_not": "%{a0} frame(uri) în %{a1} s — rată nemăsurată (frame unic)"
+"cli.stream.gain_tilt_contrast_release_min_db": "gain %{a0}, tilt %{a1}, contrast %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} cadre"
+"cli.stream.hid": "HID %{a0}: %{a1}"
+"cli.stream.hid_64_byte_feature_report_report": "HID %{a0}, raport feature de 64 bytes, report id 0"
+"cli.stream.hz_hop": "%{a0} (%{a1} Hz, hop %{a2})"
+"cli.stream.interval_invalid_use_seconds_greater_than": "--interval invalid: `%{a0}` (folosește secunde, mai mare ca zero)"
+"cli.stream.invalid_0x22_frame": "frame 0x22 invalid: %{a0}"
+"cli.stream.invalid_expected_a_number": "%{a0} invalid: `%{a1}` (număr așteptat)"
+"cli.stream.invalid_expected_an_integer": "%{a0} invalid: `%{a1}` (întreg așteptat)"
+"cli.stream.invalid_use_an_integer_0": "%{a0} invalid: `%{a1}` (folosește un întreg ≥ 0)"
+"cli.stream.json": "json: %{a0}"
+"cli.stream.kernel_proc_hwmon_statvfs": "kernel: /proc, hwmon, statvfs(%{a0})"
+"cli.stream.label_the_frames_do_not_change": "%{a0} (etichetă; frame-urile nu se schimbă)"
+"cli.stream.last_colour": "ultima culoare: %{a0}"
+"cli.stream.levels": "niveluri    : %{a0}"
+"cli.stream.monitor": "monitor   : %{a0}"
+"cli.stream.monitor_2": "  (monitor)"
+"cli.stream.mount": "montare  : %{a0}"
+"cli.stream.music": "music: %{a0}"
+"cli.stream.music_2": "music %{a0}:%{a1} — %{a2}"
+"cli.stream.network_gib_sent_gib_received_since": "rețea      : %{a0} GiB trimiși, %{a1} GiB primiți (de la boot)"
+"cli.stream.no_audio_on": "fără audio la %{a0}: %{a1}"
+"cli.stream.no_ceiling": "fără plafon"
+"cli.stream.no_ceiling_nominal_capture_fps": "fără plafon (captură nominală %{a0} fps)"
+"cli.stream.no_listed_source": "nicio sursă listată"
+"cli.stream.no_screen": "fără ecran: %{a0}"
+"cli.stream.no_sensor_no_panel_metric_could": "fără senzor: nicio metrică a panoului nu a putut fi citită (%{a0}); refuză trimiterea unui frame 0x22 de zerouri"
+"cli.stream.note_parameters_validated_in_the_vendor": "notă      : parametri validați în Configure al furnizorului; curba frame-ului rămâne măsurătoarea din epomaker-music"
+"cli.stream.nothing_was_sent": "%{a0}: %{a1}; nimic nu a fost trimis"
+"cli.stream.oled_panel": "oled-panel %{a0}:%{a1} — %{a2}"
+"cli.stream.once_and_interval_contradict_each_other": "--once și --interval se contrazic: unul măsoară o dată, celălalt repetă; alege unul"
+"cli.stream.outside_the_vendor_range_nothing_was": "%{a0} = %{a1} în afara intervalului furnizorului %{a2}..=%{a3}; nimic nu a fost capturat"
+"cli.stream.pactl_list_short_sources_failed": "`pactl list short sources` a eșuat (%{a0}): %{a1}"
+"cli.stream.plan_one_0x22_frame_per_measurement": "plan     : un frame 0x22 per măsurare; nimic nu a fost trimis (folosește --yes pentru a scrie)"
+"cli.stream.plan_one_frame_per_capture_nothing": "plan     : un frame per captură; nimic nu a fost trimis (folosește --yes pentru a scrie)"
+"cli.stream.plan_one_frame_per_iteration_nothing": "plan     : un frame per iterație; nimic nu a fost trimis (folosește --yes pentru a scrie)"
+"cli.stream.ram_gib_used_of_gib": "RAM       : %{a0} GiB folosiți din %{a1} GiB"
+"cli.stream.rhythm": "ritm     : %{a0}"
+"cli.stream.screen_frame_with_bytes_expected": "frame de ecran cu %{a0} bytes, aștepta %{a1}"
+"cli.stream.screen_sync": "screen-sync %{a0}:%{a1} — %{a2}"
+"cli.stream.sent_sink_confirmed": "trimis   : %{a0} (sink-ul a confirmat %{a1})"
+"cli.stream.sink": "sink      : %{a0}"
+"cli.stream.target": "destinație   : %{a0}"
+"cli.stream.target_fps": "fps țintă  : %{a0}"
+"cli.stream.target_hid_64_b_feature_report": "destinație   : HID %{a0}:%{a1}, raport feature de 64 B, report id 0"
+"cli.stream.text": "%{a0} [%{a1}]"
+"cli.stream.the_capture_ended_before_the_first": "captura s-a terminat înaintea primului frame"
+"cli.stream.the_sources_did_not_answer": "sursele nu au răspuns"
+"cli.stream.undeclared_frames_do_not_change_with": "nedeclarată (frame-urile nu se schimbă cu familia)"
+"cli.stream.until_ctrl_c": "până la Ctrl-C"
+"cli.stream.warning_write_14_01_is_the": "avertisment     : scrierea %{a0} — 14 01 este frame-ul iot_manager, neconfirmat pe această placă"
+"cli.stream.warning_write_52_59_0d_is": "avertisment     : scrierea %{a0} — 52 59 0D este frame-ul iot_manager, neconfirmat pe această placă"
+"cli.stream.warning_write_the_0x22_frame_was": "avertisment     : scrierea %{a0} — frame-ul 0x22 nu a fost niciodată confirmat pe această placă"
+"cli.usage.fn_read": "usage: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]"
+"cli.usage.lighting": "usage: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]"
+"cli.usage.macro": "usage: epomaker macro VID PID [--list] [--show N] [--set N --text 'LINIE'] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]"
+"cli.usage.mouse": "usage: epomaker mouse VID PID [--get] [--set CHEIE=VALOARE ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NUME] [--gap-ms N]"
+"cli.usage.mouse_remap": "usage: epomaker mouse remap VID PID [--get] [--set N=FUNCȚIE ...] [--profile N] [--plan|--yes]"
+"cli.usage.pan1080": "usage: epomaker pan1080 VID PID [--device-id N]"
+"cli.usage.profile": "usage: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]"
+"cli.usage.profile_copy": "usage: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]"
+"cli.usage.screen": "usage: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]"
+"cli.usage.settings": "usage: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]"
+"cli.usage.usage_epomaker_backup_vid_pid_out": "usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]"
+"cli.usage.usage_epomaker_diff_path_a_path": "usage: epomaker diff PATH_A PATH_B"
+"cli.usage.usage_epomaker_extras_vid_pid_info": "usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]"
+"cli.usage.usage_epomaker_keymap_read_vid_pid": "usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]"
+"cli.usage.usage_epomaker_light_perkey_vid_pid": |-
+  usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+  %{a0}
+"cli.usage.usage_epomaker_magnetic_restore_backup_path": "usage: epomaker magnetic restore --backup PATH [VID PID] [--yes]"
+"cli.usage.usage_epomaker_music_vid_pid_family": |-
+  usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+  sau: epomaker music --list-devices [--json]
+"cli.usage.usage_epomaker_oled_panel_vid_pid": "usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]"
+"cli.usage.usage_epomaker_probe_sweep_vid_pid": "usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
+"cli.usage.usage_epomaker_raw_vid_pid_opcode": "usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+"cli.usage.usage_epomaker_restore_path_plan_yes": "usage: epomaker restore PATH [--plan|--yes] [VID PID]"
+"cli.usage.usage_epomaker_screen_sync_vid_pid": "usage: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]"
+"cli.usage.usage_epomaker_sled_vid_pid_get": "usage: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]"
+"cli.usage.usage_epomaker_slot_write_vid_pid": "usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]"
+"cli.usage.usage_epomaker_variants_resolve_variant_command": "usage: epomaker variants resolve <variant> <COMMAND_NAME>"
+"cli.usage.usage_epomaker_vid_pid": "usage: epomaker %{a0} VID PID [...]"
+"cli.usage.usage_epomaker_wireless_status_vid_pid": "usage: epomaker wireless status VID PID [--json]"
+"cli.usage.via_export": "usage: epomaker via-export VID PID --out FILE.json [--family via]"
+"cli.usage.wireless_plan": "usage: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]"
+"cli.watch.subscribed_event_s_board_s": "abonat: %{a0} eveniment(e) [%{a1}], %{a2} placă(i)%{a3}"
+"cli.watch.subscription_refused": "abonare refuzată: %{a0}"
+"cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00": "canale Bluetooth: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)"
+"cli.wireless.command_set_connection_channel_does_not": "comandă : SET_CONNECTION_CHANNEL nu există în %{a0} (canalul %{a1} validat, dar fără frame)"
+"cli.wireless.command_set_connection_channel_does_not_2": "comandă : SET_CONNECTION_CHANNEL nu există în %{a0} (asocierea/2.4G este de asemenea funcție 0x0E)"
+"cli.wireless.connection_as_a_key_function_tag": "conexiune ca funcție de tastă (tag 0x0E) — nimic nu a fost trimis"
+"cli.wireless.connection_raw_byte_the_vendor_reads": "conexiune       : %{a0} (byte brut; furnizorul îl citește și nu îl interpretează)"
+"cli.wireless.device_id_0x": "device id     : %{a0} (0x%{a1})"
+"cli.wireless.dry_run_nothing_was_sent": "dry-run : nimic nu a fost trimis"
+"cli.wireless.family_expects_gen2_yc500_got": "--family așteaptă gen2|yc500, a venit %{a0}"
+"cli.wireless.firmware_major_minor": "firmware      : %{a0} (major %{a1} / minor %{a2})"
+"cli.wireless.frame_slot_write_profile_slot_commit": "frame   : %{a0} (%{a1} slot write, profile %{a2}, slot %{a3}, %{a4}, commit)"
+"cli.wireless.function": "funcție  : %{a0}"
+"cli.wireless.layer_expects_base_fn_got": "--layer așteaptă base|fn, a venit %{a0}"
+"cli.wireless.note_2_4g_dongle_status_is": "notă          : starea dongle-ului 2.4G este 0xF7 — `epomaker status VID PID`"
+"cli.wireless.os_expects_win_mac_android_ios": "--os așteaptă win|mac|android|ios, a venit %{a0}"
+"cli.wireless.pair_expects_24g_bt_got": "--pair așteaptă 24g|bt, a venit %{a0}"
+"cli.wireless.plan_write_the_connection_function_into": "plan   : scrie funcția de conexiune în keymap — așa comută furnizorul legătura"
+"cli.wireless.raw_reply": "răspuns brut : %{a0}"
+"cli.wireless.reply_0x8f": "răspuns 0x8F : %{a0}"
+"cli.wireless.slot": "slot    : %{a0}"
+"cli.wireless.slot_mode_target": "  %{a0} slot %{a1} mode=%{a2} target=%{a3}"
+"cli.wireless.target_expects_24g_wired_cycle_bt1": "--target așteaptă 24g|wired|cycle|bt1..bt5, a venit %{a0}"
+"cli.wireless.unknown_wireless_subcommand": |-
+  subcomandă wireless necunoscută: %{a0}
+
+  %{a1}
+"cli.wireless.wireless_plan": "wireless plan: %{a0}"
+"cli.wireless.wireless_plan_requires_channel_n_pair": |-
+  wireless plan cere --channel N, --pair 24g|bt sau --target ...
+  %{a0}
+"cli.wireless.wireless_status_0x8f_no_reply": "wireless status: 0x8F fără răspuns: %{a0}"
+"cli.wireless.wireless_status_0x8f_reply_outside_the": "wireless status: răspuns în afara layout-ului 0x8F: %{a0}"
+"cli.wireless.wireless_status_did_not_open": "wireless status: nu a deschis %{a0}:%{a1}: %{a2}"
+"cli.wireless.wireless_status_the_board_returned_the": "wireless status: placa a întors însăși cererea 0x8F (ecou) — fără stare. În 2.4G via dongle, folosește `epomaker status` pentru frame-ul 0xF7."
+"cli.write_path.applied": "aplicat"
+"cli.write_path.change_s_slot_s_macro_s": "%{a0} schimbare(i): %{a1} slot(uri), %{a2} macro(uri), %{a3} iluminare, identitatea %{a4}"
+"cli.write_path.different": "diferit"
+"cli.write_path.index_outside_the_layer_0_127": "indicele %{a0} în afara stratului (0..127)"
+"cli.write_path.invalid_lighting_speed": "viteză de iluminare invalidă: %{a0}"
+"cli.write_path.invalid_value": "valoare invalidă `%{a0}`"
+"cli.write_path.lighting_writes_opcode_mode_brightness_colour": "  iluminare: scrie opcode %{a0} (modul %{a1}, luminozitatea %{a2}, culoarea %{a3}%{a4}%{a5})"
+"cli.write_path.macro_expects_macro_mode_index": "macro așteaptă macro:MOD,INDICE"
+"cli.write_path.no_byte_was_sent_without_yes": "niciun byte nu a fost trimis (fără --yes)"
+"cli.write_path.nothing_to_write": "nimic de scris"
+"cli.write_path.profile_layer_slot_writes_opcode_bytes": "  profil %{a0} stratul %{a1} slotul %{a2} → %{a3}: scrie opcode %{a4} (bytes %{a5})"
+"cli.write_path.profile_outside_the_protocol_0_7": "profilul %{a0} în afara protocolului (0..7)"
+"cli.write_path.raw_expects_exactly_4_bytes": "raw așteaptă exact 4 bytes"
+"cli.write_path.re_reads_with_opcode_to_check": "    recitește %{a0} cu opcode %{a1} pentru verificare"
+"cli.write_path.same": "egal"
+"cli.write_path.slot_of_profile_is_the_fn": "slotul %{a0} al profilului %{a1} este tasta Fn ([0x0A,0x01,0x00,0x00]); furnizorul nu permite remaparea Fn (Fn按键无法修改)"
+"cli.write_path.the_re_read_file_is_not": "fișierul recitit nu este backup-ul scris"
+"cli.write_path.write_opcodes_verify": "opcodes de scriere: %{a0} | verificare: %{a1}"
+"cli.write_path.write_plan_write_s": "Plan de scriere (%{a0}): %{a1} scriere(i)"
+"cli.data.unknown": "necunoscut"
+"cli.table.field": "câmp"
+"cli.table.value": "valoare"
+"cli.table.origin": "origine"
+"cli.table.write": "scriere"
+"cli.table.key": "tastă"
+"cli.table.before": "înainte"
+"cli.table.after": "după"

@@ -3955,22 +3955,23 @@ mod pages_i18n_parity_tests {
 
     #[test]
     fn every_pages_batch_key_resolves_in_all_three_locales() {
+        crate::i18n::prime_backend();
         use rust_i18n::Backend as _;
         let mut missing: Vec<String> = Vec::new();
-        for locale in ["en", "pt-BR", "es-ES"] {
+        for locale in crate::i18n::Locale::ALL {
             for key in PAGES_KEYS {
-                let value = t!(key.to_string(), locale = locale);
+                let value = t!(key.to_string(), locale = locale.as_str());
                 // The compile-time fallback (pt-BR) would mask a key missing
-                // from en/es-ES, so parity also asks the backend directly.
-                let direct = crate::_RUST_I18N_BACKEND.translate(locale, key);
+                // from any locale, so parity also asks the backend directly.
+                let direct = crate::_RUST_I18N_BACKEND.translate(locale.as_str(), key);
                 if value.is_empty() || value.as_ref() == *key || direct.map_or(true, str::is_empty) {
-                    missing.push(format!("{locale}:{key}"));
+                    missing.push(format!("{}:{key}", locale.as_str()));
                 }
             }
         }
         assert!(
             missing.is_empty(),
-            "chaves do lote pages sem tradução nos 3 locales: {missing:?}"
+            "chaves do lote pages sem tradução em todos os locales: {missing:?}"
         );
     }
 }

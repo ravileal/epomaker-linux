@@ -1,0 +1,1154 @@
+_version: 1
+cli.help.advanced: "epomaker advanced — 组合键、DKS、行程和 DPI 的 dry-run（不使用 HID）\n\n用法：\n epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]\n [--slot N] [--os win|mac|android|ios] [--json]\n epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]\n [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]\n [--states1 a,b,c,d] ... [--entry N] [--json]\n epomaker advanced travel MM [--model-min MM] [--model-max MM]\n [--model-step MM] [--json]\n epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]\n [--range MIN-MAX:STEP]... [--json]\n\ncombo 2–3 个 HID usage（0x04-0xE7）。1 个按键、3 个相同按键或非 HID 成员都会被拒绝。\n 打印槽位 `[00 k1 k2 k3]` 以及单槽位写入帧。\ndks 每个行程 4 个层级：make1/make2/break1/break2（mm）+ 4 个动作和 4 个掩码。\n 重叠范围或未覆盖行程的范围会被拒绝。打印 `SET_MAGNETIC_AXIS_DKS_DATA` 的 16 字节。\ntravel 毫米值；范围 0.10..=3.30，步进 0.005，全局上限 3.3；型号可通过 --model-step 提供自己的步进。\ndpi 寄存器范围（最高 52000）和按传感器步进（PAW3955/PAW3311/...），\n 可用 --range 覆盖 dpiStepRanges。\n\n数字支持 0x。不会向任何设备发送任何内容。"
+cli.help.effects: "epomaker effects — 按系列列出厂商效果表\n\n用法：\n epomaker effects [gen2|yc500|all]\n\n不带参数时列出两个系列。每个效果会显示线缆 id、厂商键名、英文标签和中文标签。\n侧灯单独列出，因为它有自己的表。随机颜色不会作为命令出现：它是 SET_LEDPARAM 本身的 dazzle/rainbow nibble，而不是一个 opcode。"
+cli.help.extras: "epomaker extras — Wave B ROYUAN 命令（gen2 和 yc500）\n\n用法：\n epomaker extras VID PID [--family F] <subcommand> [flags]\n\n读取（发送 GET，无需 --yes）：\n info\n GETOLED_VERSION 0xAD、GETMLED_VERSION 0xAE；在 yc500 上还有\n GET_KEY_MAGNETISM_MODE 0x9D（gen2 没有 0x1D/0x9D）。\n report-rate [--获取]\n GET_REPORT 0x83（gen2）/ 0x84（yc500），索引在第 2 字节。\n kboption [--获取]\n yc500 的 GET_KBOPTION 0x86（bitfield，3 字节）。gen2 请使用 `settings`。\n screen-读取 --kind 16|24 --frame N --total N --delay N --width W --height H\n [--channel N] [--yes]\n 构建并发送 GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9，并显示 ack 和原始缓冲区。\n 响应 payload 的布局不在 bundle 中：只解码 ack（第 1 字节 == 1）。\n\n写入（以十六进制显示计划；加 --yes 才发送；--plan 优先于 --yes）：\n magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]\n [--mode comfort|sensitive|gaming|custom]\n SET_MAGNETISM_REPOR 0x1B、SET_MAGNETISM_CAL 0x1C、\n SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E（两个系列都有）以及\n SET_KEY_MAGNETISM_MODE 0x1D（yc500）。0x1C/0x1E 会真正校准：\n 固件会扫描行程 2 秒。\n kboption --设置 BITFIELD,FN,PS [--channel N]\n yc500 的 SET_KBOPTION 0x06，8 个标志位的十六进制 bitfield。\n report-rate --设置 HZ [--channel N]\n SET_REPORT 0x03（gen2）/ 0x04（yc500）。yc500 不存在 250 Hz。\n gif --frame N --frames N --delay MS [--colours PATH]\n SET_USERGIF 0x12 + start（gen2）或 0x18 + 0x19（yc500）。--colours 是 RGB 三元组二进制文件；\n 上限为 384 字节（128 个按键）。\n weather --forecast T,STATUS [--forecast ...] [--night]\n SET_OLEDWEATHER 0x2A，yc500，最多三条预报。\n sku --设置 N --company NOME\n SET_SKU 0x50，gen2，且仅在 --company TITANHUB 时可用（厂商门控）。\n sync-color --colours PATH\n sendSyncColor 0x0F，gen2，56 字节页面。\n macro-legacy --slot N --blob HEX\n yc500 基类的 SET_MACRO 0x0B（具体实现使用 0x16）。\n\n任何新命令都不会发送 reset、erase、bootloader 或 flash：这些 opcode 在阻止列表中，命令会打印原因而不是构建帧。"
+cli.help.fields: "epomaker fields — 按型号查看厂商注册表的 34 个字段\n\n用法：\n  epomaker fields [MODEL] [--json] [--check]\n  epomaker fields [MODEL] --set FIELD=VALUE [--key N]\n\nMODEL  名称的一部分（`HE65`）、productNum（`3417`）或 `VID PID`。\n     不带参数时默认值为 `HE65 V2`。\n--json  每个字段输出一行 JSON，包含值、来源和状态。\n--check 验证声明的范围（min<=max、step>0、值在范围内）以及厂商封装范围；\n     若有错误则以退出码 1 结束。\n--set  根据字段范围验证值，并打印写入该字段的子命令的 dry-run 计划（不会发送任何内容）。\n     对逐键字段（travel、lift、dead-zone、rt-*）需要 --key N。\n\n厂商注册表发布为 `null` 的字段会显示为 `null (厂商未提供)`。这表示厂商未为该型号发布该数据：\n它不会变成零，也不会由我们的代码补齐。"
+cli.help.fn_read: "epomaker fn-read — 读取 Fn 层（0x90）并打印解码后的槽位\n\n用法：\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan] [--gap-ms N]\n\ngen2 请求是封装的：[0x90, os, profile, 0xFF, page, 0, 0, checksum]——\n在 HE65 V2 默认值下为 `90 00 00 ff 00 00 00 70`。仅解码页面 0..7（12 个键码）；页面 8..15 为保留。\n\n--plan 仅显示页面请求，不读取 HID。\n\n注意：在 HE65 V2 上，0x90 与请求本身回显；在此设备上未证明有有效的 Fn 读取。"
+cli.help.keycode: "epomaker keycode — 固件键码 + 厂商高级按键（dry-run，无 HID）\n\n用法：\n    epomaker keycode list [--category C] [--advanced] [--json]\n    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]\n                          [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker keycode advanced [--json]\n\n`list` 来自运行中的 epomaker daemon：键名与 remap/Macro 的字符标记\n相同，值为固件键码。`--advanced` 同时列出厂商高级按键（HOLD/TOGGLE/COMBO…）。\n\n`show` 为该按键构建帧，但不发送。输入可以是按键名（A, F13, AudioMute,\nLeftShift），也可以是高级规格（Fn, macro:5, trigger:7, DKS:a:0:1.00:2.00,\nHOLD:KC_NO:LCTRL:500, toggle:KC_A:LCTRL, combo:KC_B:LCTRL+LALT）。"
+cli.help.lighting: "epomaker lighting — 读取和写入 SET_LEDPARAM（模式、速度、亮度、颜色）\n\n用法：\n    epomaker lighting VID PID [--get] \\\n        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\\n        [--plan|--yes] [--family F]\n\n不带 --set：执行 GET_LEDPARAM（0x87），读取一帧，并打印模式、速度、\n亮度和颜色——在 HE65 V2 上实测可行。\n\n带 --set：默认仅显示方案（不发送帧）。加 --yes 才会发送帧。\n--plan 优先于 --yes。字段可省略：会读取当前帧并仅覆盖你传入的字段。"
+cli.help.macro: "epomaker macro — 通过 codec 的文本模型操作键盘宏\n\n用法：\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINE'] [--delete N]\n                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]\n                           [--gap-ms N] [--family F]\n\n读取：\n  --list     列出 50 个槽位中每个槽位的第 0 页；有内容的槽位会继续读取后续页面\n             并解码，直到终止符。空宏会显示为 (空)。\n  --show N   显示槽位 N 的内容并解码为文本。\n\n写入（默认仅显示方案；加 --yes 才发送）：\n  --set N --text 'LINE ...'\n             将文本编译为帧并写入。每个非空行是一个事件：\n               DOWN KC_A / UP KC_A / WAIT 10\n             也接受按键按下简写（KC_A、A、space）；每个按键按下会生成按下+10ms+释放。\n             `sleep_ms`（默认 20）会插入到显式 DOWN/UP 事件之间。\n  --delete N 用空帧覆盖槽位 N。\n\ncodec 计算校验和和终止符；CLI 不会手写十六进制。"
+cli.help.magnetic: "epomaker magnetic — 逐键磁轴块（0xE5/0x65）\n\n用法：\n    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]\n                           [--family gen2]\n        读取块（0xE5）并逐键显示触发点（mm）及模型携带的其他字段。报告所用精度和各键实际精度。\n\n    epomaker magnetic set KEY=MM [...] [--gap-ms N] [--plan|--yes] [--precision P] [VID PID]\n        更改单个按键的触发点并重建其 5 页。默认仅显示方案；加 --yes 才会写入。未带 --precision 时使用设备精度。\n\n    epomaker magnetic set --all MM [--gap-ms N] [--plan|--yes] [--precision P] [VID PID]\n        一次性更改所有按键的触发点。\n\n    epomaker magnetic reset [--all | KEY ...] [--gap-ms N] [--plan|--yes] [--precision P] [VID PID]\n        将某个按键或所有按键恢复为出厂默认值。\n\n    epomaker magnetic simulate [VID PID] [--base FILE] [--set KEY=MM ...]\n                                [--all MM] [--reset KEY|--reset-all]\n                                [--precision P] [--out FILE] [--family gen2]\n        在不使用 HID 的情况下应用更改并显示前后 diff（基础来自 --base 或内置捕获）。\n\n    epomaker magnetic set --from FILE [--gap-ms N] [--plan|--yes] [--precision P] [VID PID]\n        发送之前从设备读取的原始 .bin 块（逐字节校验）。\n\n说明：干净状态下 GEN2_24G 可能不会回答 0xE5；CLI 会重试、重新插拔并回退到有线 HID。"
+cli.help.main: "epomaker — EPOMAKER / ROYUAN 键盘工具\n\n用法：\n    epomaker catalog [family]     列出内置设备注册表\n    epomaker families             按 OEM 协议栈统计设备数量\n    epomaker fields [MODEL] [--json] [--check]\n                                 显示某个型号的 34 个厂商记录字段：\n                                 值、来源以及写入该值的 dry-run 命令；null 表示未记录\n    epomaker report [MODEL] [--json] [--features ...] [--render]\n                                 生成单个型号的就绪报告（json|md）\n    epomaker matrix  [MODEL] [--json] [--out FILE] [--features ...]\n                                 生成整个型号矩阵（json|md|csv）\n    epomaker daemon start [--device \"name\"]\n                                 启动托管 epomaker-daemon\n    epomaker daemon stop|restart|status|log\n                                 管理已启动的 daemon\n    epomaker status               显示 daemon / USB / 模块状态\n    epomaker caps                 解析设备并显示支持情况\n    epomaker info --vid V --pid P [--family F]\n                                 通过 GET_DEVICE_INFO (0x8F) 读取信息\n    epomaker apply --file report.json [--verify]\n                                 应用已保存的报告\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n                                 读取活动配置或切换配置\n    epomaker settings VID PID [--get] [--set k=v ...] [--plan|--yes]\n                                 逐项读取/写入设置\n    epomaker lighting VID PID [--get] [--set ...] [--plan|--yes]\n                                 读取/写入主灯光\n    epomaker sled VID PID [--get] [--set ...] [--plan|--yes]\n                                 读取/写入侧灯\n    epomaker macro VID PID [--list|--show N|--set N --text ...]\n                                 通过文本模型列出/读取/写入/删除宏\n    epomaker fn-read VID PID [--profile N] [--page N] [--plan]\n                                 读取 Fn 层（0x90）\n    epomaker mouse VID PID [--get] [--set ...] [--plan|--yes]\n                                 逐项读取/写入鼠标设置\n    epomaker magnetic read|set|simulate\n                                 读取/写入/模拟磁轴块\n    epomaker screen VID PID --image|--animation|--clock|...\n                                 发送屏幕帧\n    epomaker keycode list|show|advanced\n                                 列出/检查键码\n    epomaker music VID PID [--duration S] [--device SINK] [--plan|--yes]\n                                 音乐可视化\n    epomaker doctor               检查 HID/udev/daemon 环境\n    epomaker version\n\n环境变量：\n    EPOMAKER_CLI_FAMILY   未传 --family 时的默认协议族"
+cli.help.mouse: "epomaker mouse — 逐项读取和写入 CH585 鼠标设置\n\n用法：\n    epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAME] [--gap-ms N]\n\n读取（--get 或不带参数）：每个设置一次 GET，每次一帧，并打印读取到的值：\n  poll_rate      GET_POLLING_RATE 0x81\n  dpi            GET_DPI          0x83（十六进制列表 + 活动阶段 + X dpi）\n  debounce       GET_DEBOUNCE     0x84（毫秒，固件原始字节）\n  motion_sync    GET_MOUSE_MOTION_SYNC 0x87\n  angle_snap     GET_ANGLE_SNAP   0x96\n  ripple         GET_RIPPLE_CTRL  0x97\n  performance    GET_PERFORMANCE  0x8D（模式 1..=3）\n  lod            GET_LOD          0x99（档位 1..=N，取决于传感器）\n\n写入（--set KEY=VALUE ...）：默认仅显示方案（不发送帧）。加 --yes 才发送。\n--plan 优先于 --yes。每个字段一帧，字段之间等待 --gap-ms（默认 30）。\n"
+cli.help.mouse_remap: "epomaker mouse remap — 重映射鼠标的 16 个按键（改键设置界面）\n\n用法：\n    epomaker mouse remap VID PID [--get] [--set N=FUNCTION ...] [--profile N] [--plan|--yes]\n\n不带 --set：读取并打印当前映射，一次 GET_ALL_BUTTONS 0x81（1 帧）。\n带 --set：默认仅显示方案；不加 --yes 不会发送任何帧。--plan 优先于 --yes。\n\nN 为鼠标按键（1..16）。FUNCTION 可为：\n  left|right|middle|back|forward|fire|dpi-loop|dpi+|dpi-|scroll-up|scroll-down|scroll-left|scroll-right|disabled\n  也可使用厂商名称：Left Button、Forward、Fire Key、DPI+、Scroll Up ...\n  或十六进制字节：0x01\n\n注意：\n  - 同一配置的 16 个按键会在一个 SET_BUTTON 块（0x0A）中一起发送。\n  - 这里不接受键盘高级规格（macro:/combo:/Fn/...）。\n  - 鼠标不使用 0x8A/0x0A 键盘矩阵路径。"
+cli.help.music: "epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                       [--gain N] [--tilt N] [--contrast N] [--release N]\n                       [--min-db N] [--max-db N] [--attack-frames N]\n                       [--plan|--yes] [--json]\nepomaker music --list-devices [--json]\n\n捕获 sink monitor（Pulse/PipeWire 通过 parec）并将音频频谱作为逐键颜色发送。\n每帧都是一个 SAVE_CUSTOM_LAYER 块（0x0C，126×3 字节）：先写入页面 0，再写入页面 1\n（每页最后 2 字节为校验和）。\n\n--list-devices      列出 PulseAudio/PipeWire sink 及其 monitor 源。\n--device SINK       目标 sink 名称/索引（默认：@DEFAULT_SINK@）。\n--fps N             每秒帧数（默认 25）。\n--gain/--tilt       线性增益和按频段倾斜。\n--contrast          幂曲线（>1 增强峰值）。\n--release/--attack  列衰减和上升速度。\n--min-db/--max-db   dB 映射窗口。\n--plan              只打印一帧，不写入 HID。"
+cli.help.oled_panel: "epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                            [--plan|--yes] [--json]\n\n读取 CPU、RAM、磁盘、网络和内核温度，构建系统 OLED 面板帧 0x22 并发送。\n--once 仅测量一次并退出；--interval 会持续重复直到 Ctrl-C。\n\n  --family F      协议族覆盖（默认 EPOMAKER_CLI_FAMILY 或 yc500）\n  --mount PATH    用于磁盘/网络统计的挂载点（默认 /）\n  --once          发送一帧后退出（即使没有 --yes）\n  --interval S    刷新间隔秒数（默认 2；隐含持续运行）\n  --plan          只打印帧，不写入 HID\n  --yes           确认写入（没有它时非 --once 模式不会写入）\n  --json          按 JSON 输出测量值/帧\n\n温度读取自 /sys/class/hwmon。网络速率为连续两次读取之间的差值。"
+cli.help.perkey: "epomaker light perkey — 逐键颜色层（0x8C 读取，0x0C 写入，126×3）\n\n用法：\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n\n  --get                     通过 0x8C 读取两页，解码并显示（可选保存原始内容）。\n  --set SLOT|KEY=RRGGBB     基于当前层仅更改这些按键（槽位 N 或名称，如 F1）。\n  --restore FILE            从之前 --get 保存的原始 .bin 恢复逐字节层。\n  --verify                  写入后重新读取并比较（报告是否一致）。\n  --yes                     未提供时，--set/--restore 只显示方案，不写入。\n  --json                    以 JSON 形式输出读取结果。\n\n0x0C 仅覆盖固件接受的键盘索引；其他字节保持原样。"
+cli.help.profile: "epomaker profile — 读取活动配置并用一个帧切换配置\n\n用法：\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n\n不带 --set：使用 GET_PROFILE（gen2 为 0x84，yc500 为 0x85）读取活动配置并打印编号。\n仅一帧，不做其他操作。\n\n带 --set N：使用 SET_PROFILE（gen2 为 0x04，yc500 为 0x05）切换配置。\nN 为 0..=3。默认只显示方案；加 --yes 才发送。\n--plan 优先于 --yes。\n\n注意：报告中的 `profile` 字段是 0x8F 上报的缓存值，不能替代此处的读取。"
+cli.help.profile_copy: "epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n\n在 gen2 上将配置 N 的基础键映射（128 个槽位）复制到配置 M：\n\n  1. 对源配置执行 8 次 0x8A 读取，页面间隔 30 ms（512 B）；\n  2. 300 ms 缓冲——在写入前结束读取突发；\n  3. 向目标配置执行 10 次 56 B 的 0x0A 写入，页面间隔 80 ms。\n\n--from/--to        源/目标配置（0..=3，且必须不同）。\n--plan             仅显示方案；不读取 HID，也不写入。\n--yes              确认写入（默认不写入）。\n--family F         协议族覆盖（默认 EPOMAKER_CLI_FAMILY 或 gen2）。\n\n仅 gen2：GET_KEYMAP/SET_KEYMAP 仅在 gen2 中发布。Fn/宏/灯光不包含在内。"
+cli.help.screen: "epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                        [--plan|--yes]\nepomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]\n                        [--page-ms N] [--plan|--yes]\nepomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N\n                        |--effect N [--plan|--yes]\n\n应用路径：图像 0x25（RGB565）或 0x29（RGB888），头部为 [cmd, frame, count, delay, page LE16, len, ck]，每页 56 B，页间 5 ms。简单命令：0x27/0x28/0x2B/0x2E/0x22/0xAD。\n未在硬件上证明；默认仅显示方案。"
+cli.help.screen_sync: "epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                             [--plan|--yes]\n\n捕获屏幕（Wayland 会话使用 ScreenCast portal，否则使用 X11 MIT-SHM），\n将其缩减为平均颜色，并按迭代发送 64 字节屏幕颜色帧（14 01 RR GG BB ...），\n直到 --duration 结束或按下 Ctrl-C。\n\n  --monitor N  X11 下的监视器索引（portal 由合成器选择；默认 0）\n  --fps N      最大帧率（默认 10）\n  --duration S 秒数后停止（省略 = 直到 Ctrl-C）\n  --plan       仅采样一帧并打印，不写入 HID\n  --yes        确认写入\n\n非 --plan 且未提供 --yes 时拒绝写入。"
+cli.help.settings: "epomaker settings — 逐项读取和写入配置设置\n\n用法：\n    epomaker settings VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                              [--family F]\n\n读取（--get 或不带参数）：每个设置一次 GET，每次一帧，并打印读取到的值：\n  debounce       GET_DEBOUNCE 0x86（gen2）/ 0x91（yc500）\n  sleep_usb      GET_USB_SLEEP 0x88（秒）\n  sleep_24g      GET_24G_SLEEP 0xA8（秒）\n  sleep_bt       GET_BT_SLEEP 0xA7（秒）\n  leds_on        GET_LEDS_ON 0x91\n  os             GET_KBOPTION 0x95（win|mac|ios|android）\n  wasd_swap      GET_KBOPTION 0x95\n  fn_lock        GET_KBOPTION 0x95\n  language       GET_KBOPTION 0x95（zh|en|ja，见下文）\n  polling_rate   GET_POLLING_RATE 0x89（仅 yc500）\n\n写入（--set KEY=VALUE ...）：默认仅显示方案（不发送帧）。加 --yes 才发送。\n`os`、`wasd_swap`、`fn_lock` 会合并到同一个 0x15 KBOPTION 帧中。"
+cli.help.sled: "epomaker sled — 侧灯（SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88）\n\n用法：\n    epomaker sled VID PID [--get] \\\n        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\\n              [,color=RRGGBB]] [--plan|--yes] [--family F]\n\neffect 可接受厂商键名（LightBreath）、英文标签（Dynamic Breathing）\n或数字 ID。未传的字段会沿用当前读取值；--get 会在写入前显示该基线。\n\nCLI 遵循与 app v4 相同的启发式：按效果变体调整 option/flags（色盘、dazzle、cycle）。\n未在硬件上证明；默认仅显示方案。"
+cli.help.via_export: "epomaker via-导出 VID PID --out FILE.json [--family via]\n\n读取 dynamic 按键map of one of ten QMK/VIA boards in catalogue和写入 a JSONVIA 打开s:\n\n * embedded official definition (same as via-registry's, byte for byte\n vendor's): 名称, vendorId, productId, matrix, layouts.按键map,\n 按键codes…;\n * `版本: 1`, `layout_选项: 0`和`层: N` (N comes 来自board's\n 0x11);\n * `按键map`: N 层, one entry per physical 槽位 of official layout, in\n order KLE publishes them.\n\n读取: 0x01 (protocol 版本, 检查ed against minimum 9), 0x11 (层\n次数)和0x12 按键map blocks (28 B per report). 不 写入 to 设备 —\noutput 文件 needs 不 --是.\n\n--family via is accepted as a 确认ation; 无 it board is resolved by\nUSB pair in via-registry. A pairis 不 among ten boards is refusedlist of 型号s."
+cli.help.wireless: "epomaker wireless — 通过键映射功能（tag 0x0E）进行 2.4G/蓝牙连接\n\n用法：\n    epomaker wireless channels [--json]\n                                  列出五个蓝牙通道和固定目标，以及四个槽位字节\n    epomaker wireless status VID PID [--json]\n                                  读取 0x8F 并显示原始连接字节\n    epomaker wireless plan --channel N [--slot N] [--json]\n                                  构建 0x0E 功能字节，不使用 HID\n    epomaker wireless set VID PID --channel N [--slot N]\n                          [--profile N] [--os win|mac|ios|android]\n                          [--plan|--yes] [--family F] [--json]\n                                  将该功能写入键映射槽位\n\n通道：bt1..bt5、bt-pairing、24g、24g-pairing、usb。\n注意：厂商没有 SET_CONNECTION_CHANNEL；这是按键绑定。默认仅显示方案。"
+cli.advanced.combo: 'combo : %{a0}'
+cli.advanced.counts: '次数s : %{a0}'
+cli.advanced.dks_make_break_mm: 'dks  : make %{a0} / %{a1} break %{a2} / %{a3} mm'
+cli.advanced.dpi: 'dpi  : %{a0}'
+cli.advanced.dpi_expects_an_integer_value: dpi expects an integer 值
+cli.advanced.entry_bytes: '条目 : %{a0} (%{a1} bytes)'
+cli.advanced.expected_a_byte_got: expected a byte, got `%{a0}`
+cli.advanced.expected_an_integer_got: expected an integer, got `%{a0}`
+cli.advanced.expected_millimetres_got: expected millimetres, got `%{a0}`
+cli.advanced.expects_four_bytes_a_b_c: '%{a0} expects four bytes a,b,c,d'
+cli.advanced.levels: 'levels : %{a0}'
+cli.advanced.os_unknown: '--os 未知: `%{a0}`'
+cli.advanced.range: 'range : %{a0}..=%{a1}'
+cli.advanced.range_expects_min_max_got: --range expects MIN-MAX, got `%{a0}`
+cli.advanced.range_expects_min_max_step: --range expects MIN-MAX:STEP
+cli.advanced.range_expects_min_max_step_got: --range expects MIN-MAX:STEP, got `%{a0}`
+cli.advanced.range_mm_step: 'range : %{a0}..=%{a1} mm, 步骤 %{a2}'
+cli.advanced.slot: '槽位  : %{a0}'
+cli.advanced.step_override: '步骤  : %{a0} (%{a1} override)'
+cli.advanced.travel_expects_an_mm_value: travel expects an mm 值
+cli.advanced.travel_mm: 'travel : %{a0} mm'
+cli.advanced.unknown_advanced_subcommand: '未知 高级 subcommand: `%{a0}`'
+cli.advanced.unknown_sensor: '未知 sensor: `%{a0}`'
+cli.board.is_not_in_the_catalogue_nothing: '%{a0}:%{a1} is 不 in catalogue; 没有任何内容 was 打开ed'
+cli.board.no_reversible_family_in_the_catalogue: 不 reversible family in catalogue
+cli.board.uses_the_per_region_path_not: '%{a0} uses per-region 路径, 不 ROYUAN 配置'
+cli.cli.family_unknown_use_gen2_or_yc500: '--family 未知: `%{a0}`; 使用 gen2 or yc500'
+cli.cli.family_unknown_use_yc500_gen2_via: '--family 未知: `%{a0}`; 使用 yc500, gen2, via or ruilianwei'
+cli.cli.os_unknown_use_win_mac_android: '--os 未知: `%{a0}`; 使用 win, mac, android or ios'
+cli.cli.os_unknown_use_win_mac_ios: '--os 未知: %{a0}; 使用 win, mac, ios or android'
+cli.cli.unknown_argument: '未知 argument: %{a0}
+
+  %{a1}'
+cli.cli.unknown_flag: '未知 flag: %{a0}'
+cli.cli.unknown_subcommand: '未知 subcommand: %{a0}
+
+  %{a1}'
+cli.cli.unknown_subcommand_2: '未知 subcommand: `%{a0}`
+
+
+  %{a1}'
+cli.common.dry_run_nothing_was_sent: 'dry-run: 未发送任何内容'
+cli.common.dry_run_nothing_was_sent_use: 'dry-run: 未发送任何内容; 使用 --是 to 写入'
+cli.common.frame: '帧 : %{a0}'
+cli.common.frame_2: '帧   : %{a0}'
+cli.common.frame_3: '帧: %{a0}'
+cli.common.frame_4: '帧: %{a0}'
+cli.common.no_keymap_is_read_before_the: 不 按键map is 读取 之前 写入
+cli.common.off: false
+cli.common.on: true
+cli.common.page: '页面 %{a0}: %{a1}'
+cli.common.path_region: '路径: region (%{a0})'
+cli.common.read_back: '读取-返回: %{a0}'
+cli.common.target: 'target: %{a0}'
+cli.common.text: '%{a0}: %{a1}'
+cli.common.unverified: 未在硬件上验证
+cli.effects.color_is_not_hex: '颜色: %{a0} is 不 hex'
+cli.effects.color_is_not_rrggbb: '颜色: %{a0} is 不 RRGGBB'
+cli.effects.effect_does_not_exist_in_side: 效果 %{a0} does 不 exist in %{a1} side 灯光 (ids %{a2})
+cli.effects.effects_ids: '%{a0} — %{a1} 效果, ids %{a2}'
+cli.effects.error_get_reads_and_set_writes: 错误：--get 用于读取，--set 用于写入；每次调用只能选一个
+cli.effects.fixed_colour: fixed colour
+cli.effects.get_sledparam_outside_the_layout: 'GET_SLEDPARAM outside layout: %{a0}'
+cli.effects.id_vendor_key_en_zh: id vendor 按键       EN          ZH
+cli.effects.led_effects_of_the_mode_field: LED 效果 of 模式 field (SET_LEDPARAM 0x07)
+cli.effects.plan_side_light_change_1_write: 'plan: side-灯光 更改 (%{a0}), 1 写入 帧'
+cli.effects.read_1_get_sledparam_0x88_the: '读取 1 : GET_SLEDPARAM 0x88 — state 之前 (1 帧)'
+cli.effects.read_2_get_sledparam_0x88_the: '读取 2 : GET_SLEDPARAM 0x88 — 检查 (1 帧)'
+cli.effects.set_does_not_know_use_effect: --set 不认识 %{a0}；可用：effect、speed、brightness、option、dazzle、color
+cli.effects.set_expects_key_value_got: --set 需要 KEY=VALUE，收到 %{a0}
+cli.effects.set_needs_color_rrggbb_or_r: --set 需要 color=RRGGBB（或 r=、g=、b=）
+cli.effects.set_needs_effect_speed_and_brightness: --set 需要 effect、speed 和 brightness
+cli.effects.side_light: 'side 灯光: %{a0}'
+cli.effects.side_light_before: 'side 灯光 之前: %{a0}'
+cli.effects.side_light_set_sledparam_0x08_effects: side 灯光 (SET_SLEDPARAM 0x08) — %{a0} 效果, ids %{a1}
+cli.effects.side_light_speed_brightness_option_colour: side 灯光 %{a0} (%{a1} / %{a2}), 速度 %{a3}, 亮度 %{a4}, option %{a5}, %{a6}, colour %{a7} %{a8} %{a9}
+cli.effects.speed_brightness_option_colour: '%{a0} (%{a1}), 速度 %{a2}, 亮度 %{a3}, option %{a4}, %{a5}, colour %{a6} %{a7} %{a8}'
+cli.effects.unknown_family_use_gen2_yc500_all: '未知 family: %{a0} (使用 gen2|yc500|全部)'
+cli.effects.verdict_the_side_light_changed_in: 'verdict: side 灯光 changed in 固件'
+cli.effects.write_set_sledparam_0x08: '写入 : SET_SLEDPARAM 0x08 — %{a0}'
+cli.error.above_the_maximum: '%{a0}: %{a1} above maximum %{a2}'
+cli.error.error: '错误: %{a0}'
+cli.error.family_does_not_match_the_one: family %{a0} does 不 match one catalogue declares for 设备 (%{a1})
+cli.error.gap_ms_is_not_a_number: '--gap-ms: %{a0} is 不 a number'
+cli.error.hardware: '硬件: %{a0}'
+cli.error.invalid_backup: 'invalid 返回上: %{a0}'
+cli.error.io_at: 'io at %{a0}: %{a1}'
+cli.error.is_not_a_hex_byte: '%{a0}: %{a1} is 不 a hex byte'
+cli.error.is_not_a_number: '%{a0}: %{a1} is 不 a number'
+cli.error.operation_refused: 'operation refused: %{a0}'
+cli.error.outside_0: '%{a0}: %{a1} outside 0..=%{a2}'
+cli.error.requires_a_value: '%{a0} requires a 值'
+cli.error.speaks_neither_royuan_yc500_nor_gen2: '%{a0} speaks neither ROYUAN yc500 否r gen2; 此写入 路径 does 不 drive it'
+cli.error.the_board_resolves_to_more_than: 设备 resolves to more than one family (%{a0}); pass --family yc500|gen2|via|ruilianwei 之前 正在写入
+cli.error.there_is_no_on_disk_backup: there is 不 on-disk 返回上 for 此设备 at %{a0}; run `epomaker 返回上` 之前 正在写入
+cli.error.this_backup_is_from_but_the: 此返回上 is 来自%{a0}, but 已连接 设备 is %{a1} (differs in %{a2}); restore refused, 未写入任何内容
+cli.error.unknown_command: '未知 command: %{a0}'
+cli.extras.0x_is_on_the_blocklist: '0x%{a0} %{a1} is on blocklist: %{a2}'
+cli.extras.ack_outside_the_layout: 'ack outside layout: %{a0}'
+cli.extras.bitfield_is_not_hex: bitfield %{a0} is 不 hex
+cli.extras.bytes_20_64_are_padding_yes: (bytes 20..64 are p添加ing; --是 发送)
+cli.extras.colours: '--colours %{a0}: %{a1}'
+cli.extras.expected_on_off_or_1_0: '%{a0}: expected on/off (or 1/0), got %{a1}'
+cli.extras.forecast_expected_temp_status: '--forecast %{a0}: expected TEMP,STATUS'
+cli.extras.forecast_expects_temp_status_e_g: --forecast expects TEMP,STATUS (e.g. 22,1)
+cli.extras.forecast_status: --forecast 状态
+cli.extras.forecast_temp: --forecast temp
+cli.extras.frame_s_nothing_was_sent: '%{a0}: %{a1} 帧(s), 未发送任何内容'
+cli.extras.frame_s_sent_not_verified_on: '%{a0}：已发送 %{a1} 个帧（未在硬件上验证）'
+cli.extras.get_kboption_outside_the_layout: 'GET_KBOPTION outside layout: %{a0}'
+cli.extras.get_report_outside_the_layout: 'GET_REPORT outside layout: %{a0}'
+cli.extras.hex_with_odd_number_of_digits: '%{a0}: hexodd number of digits'
+cli.extras.invalid_pid: invalid PID
+cli.extras.invalid_vid: invalid VID
+cli.extras.is_not_hexadecimal: '%{a0} is 不 hexadecimal'
+cli.extras.kbopt: 'kbopt: %{a0}'
+cli.extras.kbopt_bitfield: 'kbopt: bitfield %{a0}'
+cli.extras.kbopt_reply_outside_the_layout: 'kbopt: reply outside layout: %{a0}'
+cli.extras.kboption_0x06_0x86_is_the_yc500: kboption 0x06/0x86 is yc500 bitfield; on gen2 选项 are in `设置`
+cli.extras.kboption_channel_bitfield_mac_win_lock: 'kboption : channel %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-模式 %{a7} kbd-lock %{a8} fn-matrix %{a9} power-保存 %{a10}'
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: kboption --set 需要 BITFIELD,FNMATRIX,POWERSAVE（例如 C4,1,1）
+cli.extras.kind_is_not_16_or_24: '--kind: %{a0} is 不 16 or 24'
+cli.extras.macro_legacy_empty_blob: '宏-legacy: 空 --blob'
+cli.extras.macro_legacy_is_yc500_base_class: 宏-legacy is yc500 base-class 0x0B; on gen2 SET_MACRO is al就绪 0x0B via `epomaker 宏`
+cli.extras.macro_legacy_slot_n_blob_hex: 宏-legacy --槽位 N --blob HEX
+cli.extras.magnetism_pick_at_least_one_of: 'magnetism: pick at least one of --stream, --cal-min, --cal-max, --模式'
+cli.extras.mled: 'mled : %{a0}'
+cli.extras.mled_reply_outside_the_layout: 'mled : reply outside layout: %{a0}'
+cli.extras.mode: '模式 : %{a0}'
+cli.extras.mode_is_not_comfort_sensitive_gaming: '--模式: %{a0} is 不 comfort, sensitive, gaming or 自定义'
+cli.extras.mode_reply_outside_the_layout: '模式 : reply outside layout: %{a0}'
+cli.extras.not_reported: 不 reported
+cli.extras.oled: 'oled : %{a0}'
+cli.extras.oled_flash: 'oled : %{a0} (flash %{a1})'
+cli.extras.oled_reply_outside_the_layout: 'oled : reply outside layout: %{a0}'
+cli.extras.rate: 'rate : %{a0}'
+cli.extras.rate_reply_outside_the_layout: 'rate : reply outside layout: %{a0}'
+cli.extras.rate_unknown_index: 'rate : 未知 索引'
+cli.extras.reply_first_20_bytes: 'reply (first 20 bytes): %{a0}'
+cli.extras.report_rate_index: 'report-rate: %{a0} (索引 %{a1})'
+cli.extras.report_rate_is_not_a_known: 'report-rate: %{a0} is 不 a k否wn rate (8000/4000/2000/1000/500/250/125)'
+cli.extras.report_rate_unknown_index_for_this: 'report-rate: 未知 索引 for 此family (vendor returns 空)'
+cli.extras.screen_read_0x_ack_reply_payload: '屏幕-读取 0x%{a0}: ack %{a1} — reply pay加载 不 decoded (layout ab已发送 来自bundle)'
+cli.extras.screen_read_width_and_height_are: '屏幕-读取: --宽度和--高度 are required'
+cli.extras.set_key_magnetism_mode_0x1d: SET_KEY_MAGNETISM_MODE 0x1D = %{a0}
+cli.extras.set_magnetism_cal_0x1c: SET_MAGNETISM_CAL 0x1C = %{a0}
+cli.extras.set_magnetism_maximum_calibration_0x1e: SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}
+cli.extras.set_magnetism_repor_0x1b: SET_MAGNETISM_REPOR 0x1B = %{a0}
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: SET_OLEDWEATHER 0x2A belongs to yc500; gen2 has 不 such command
+cli.extras.sku_set_n_company_titanhub: sku --set N --company TITANHUB
+cli.extras.sync_color_colours_path_is_required: 'sync-颜色: --colours PATH is required (RGB triples, 最多 384 bytes)'
+cli.extras.the_vendor_only_sends_set_sku: '%{a0} (vendor 仅 发送 SET_SKU 当 company == "%{a1}"; pass --company %{a2})'
+cli.extras.warning_0x1c_0x1e_start_the_calibration: '警告: 0x1C/0x1E 开始 calibration sweep (2 s in vendor); 按键 has 不 usable travel during sweep'
+cli.extras.weather_give_at_least_one_forecast: 'weather: give at least one --forecast TEMP,STATUS'
+cli.fields.band_profiles: band %{a0}, 配置 %{a1}
+cli.fields.brightness_speed: 亮度 %{a0}, 速度 %{a1}
+cli.fields.does_not_land_on_step: '%{a0}=%{a1} does 不 land on 步骤 %{a2} (%{a3})'
+cli.fields.duplicate_range_in_the_record_two: d上licate range in 录制 (two blocks for same field)
+cli.fields.epomaker_lighting_set_mode_0_brightness: epomaker 灯光 %{a0} %{a1} --set 模式=0,亮度=%{a2}
+cli.fields.epomaker_magnetic_plan_key: epomaker magnetic plan %{a0} %{a1} --按键 %{a2} %{a3} %{a4}
+cli.fields.epomaker_magnetic_plan_key_dead_zone: epomaker magnetic plan %{a0} %{a1} --按键 %{a2} --dead-zone %{a3}
+cli.fields.epomaker_magnetic_plan_key_lift: epomaker magnetic plan %{a0} %{a1} --按键 %{a2} --lift %{a3}
+cli.fields.epomaker_magnetic_plan_key_travel: epomaker magnetic plan %{a0} %{a1} --按键 %{a2} --travel %{a3}
+cli.fields.epomaker_mouse_set_dpi: epomaker 鼠标 %{a0} %{a1} --set dpi=%{a2}
+cli.fields.epomaker_settings_set_debounce: epomaker 设置 %{a0} %{a1} --set debounce=%{a2}
+cli.fields.epomaker_settings_set_sleeptime: epomaker 设置 %{a0} %{a1} --set sleeptime=%{a2}
+cli.fields.field_with_no_cli_write_see: 'field不 CLI 写入: `%{a0}`; see `写入` column in table'
+cli.fields.fnlayer_does_not_fit_in_layers: fn层 %{a0} does 不 fit in %{a1} 层
+cli.fields.inherited_step: inherited 步骤
+cli.fields.invalid_vid_pid: 'invalid VID/PID: %{a0} %{a1}'
+cli.fields.ios: ios %{a0}
+cli.fields.key_expects_a_key_index: --按键 expects a 按键 索引
+cli.fields.key_n_is_required_for_a: --按键 N is required for a per-按键 field
+cli.fields.key_n_is_required_for_deadzone: --按键 N is required for deadzone
+cli.fields.key_n_is_required_for_lift: --按键 N is required for lift
+cli.fields.key_n_is_required_for_travel: --按键 N is required for travel
+cli.fields.mac: mac %{a0}
+cli.fields.min_max: min %{a0} > max %{a1} (%{a2})
+cli.fields.min_max_step_default: min %{a0}, max %{a1}, 步骤 %{a2}, 默认 %{a3}
+cli.fields.mode_layers: 模式 %{a0}, 层 [%{a1}]
+cli.fields.model_max_dpi: 型号 %{a0}, max DPI %{a1}
+cli.fields.models_match_pick_a_more_specific: "%{a0} 型号s match %{a1}; pick a more specific 名称:\n %{a2}"
+cli.fields.no: 否
+cli.fields.no_model_matched: 不 型号 matched %{a0}
+cli.fields.no_range_of_its_own: 不 range of its own
+cli.fields.null_absent_from_the_vendor: null (ab已发送 来自vendor)
+cli.fields.null_the_vendor_record_for_productnum: 'null = vendor 录制 for %{a0} (productNum %{a1}) publishes field as null.
+
+  It is 不 zero: it is data vendor does 不 publish.'
+cli.fields.out: OUT %{a0} %{a1}
+cli.fields.outside: '%{a0}=%{a1} outside %{a2} (%{a3})'
+cli.fields.plan_dry_run_nothing_written_epomaker: "计划（dry-run，未写入任何内容）：epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             范围：%{a3} Hz — 来自型号值 (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: 'plan (dry-run, 没有任何内容 written): %{a0}
+
+  range: %{a1} — %{a2} inside, 步骤 确定 (%{a3})'
+cli.fields.press_range_mm_ends_at_mm: press_range_mm ends at %{a0} mm, above vendor UI envelope %{a1}
+cli.fields.productnum_fields_with_value_null_from: '%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} fields (%{a5}值, %{a6} null 来自vendor)'
+cli.fields.range_not_declared: range 不 declared
+cli.fields.range_problem_s: '%{a0} range problem(s)'
+cli.fields.ranges_ok_declared_vendor_envelope_respected: '%{a0}: ranges 确定 (%{a1} declared, vendor envelope respected)'
+cli.fields.reportrate_is_not_among_the_model: report速率=%{a0} is 不 among 型号 值 (%{a1} Hz)
+cli.fields.screen_size_has_a_zero_side: 屏幕.大小 has a zero side
+cli.fields.screen_size_publishes_only_one_side: 屏幕.大小 publishes 仅 one side (宽度/高度)
+cli.fields.set_expects_field_value: --set expects FIELD=VALUE
+cli.fields.set_expects_field_value_got: --set expects FIELD=VALUE, got `%{a0}`
+cli.fields.stages_step: '%{a0} stages, %{a1}..%{a2}, 步骤 %{a3}'
+cli.fields.step: '%{a0}..=%{a1} (步骤 %{a2})'
+cli.fields.step_is_not_positive: 步骤 %{a0} is 不 positive (%{a1})
+cli.fields.step_mm: 步骤 %{a0} mm
+cli.fields.supported_press_lift: s上ported=%{a0} press %{a1}, lift %{a2}, %{a3}
+cli.fields.this_model_s_record_declares_no: 此型号's 录制 declares 不 range for `%{a0}`; there is 不 way to validate 值
+cli.fields.this_model_s_record_does_not: 此型号's 录制 does 不 publish report速率; there is 不 range to validate against
+cli.fields.too_many_selectors: 'too many selectors: %{a0}'
+cli.fields.unknown_flag: '未知 flag: %{a0}
+
+
+  %{a1}'
+cli.fields.unnamed: <un名称d>
+cli.fields.value_of_is_not_a_number: '值 of %{a0} is 不 a number: `%{a1}`'
+cli.fields.win: win %{a0}
+cli.fnread.0x90_get_fn_page_the_board: '0x90 GET_FN 页面 %{a0}: 设备 returned request itself (echo) — there is 不 Fn 层 to 读取 on 此页面'
+cli.fnread.0x90_get_fn_the_pages_came: '0x90 GET_FN: %{a0} 页面 came 返回 as request itself; 未写入任何内容和there is 不 Fn 层 to print'
+cli.fnread.all_pages_came_back_as_echo: 全部 %{a0} 页面 came 返回 as echo — 此设备 has 不 Fn 层 behind 0x90 (or 帧 is 不 sealed)
+cli.fnread.bound_slot_s_in_pages_of: '%{a0} bound 槽位(s) in %{a1} 页面 of 64 bytes (%{a2} 槽位)'
+cli.fnread.combo: combo %{a0} + %{a1}
+cli.fnread.consumer_0x: consumer 0x%{a0}
+cli.fnread.dry_run_plan_does_not_open: 'dry-run: --plan does 不 打开 设备'
+cli.fnread.fn_layer_family_profile_os: Fn 层 — family %{a0}, 配置 %{a1}, os %{a2} (%{a3}), %{a4}
+cli.fnread.hid: HID %{a0}
+cli.fnread.macro_mode: 宏 %{a0} (模式 %{a1})
+cli.fnread.mds_group_key: mds gro上 %{a0} 按键 %{a1}
+cli.fnread.mouse_button: 鼠标 按钮 %{a0}
+cli.fnread.no_function: 不 function
+cli.fnread.page: 页面 %{a0}
+cli.fnread.page_echo_of_the_request_itself: '页面 %{a0}: echo of request itself — 设备 did 不 answer 0x90 on 此页面, so there is 不 槽位 to decode'
+cli.fnread.pages: '%{a0} 页面'
+cli.fnread.plan_read_the_fn_layer_0x90: 'plan: 读取 Fn 层 (0x90) — %{a0} 页面(s), one 读取 帧 each, 没有任何内容 written'
+cli.fnread.raw: raw %{a0}
+cli.fnread.slot: 槽位 %{a0} [%{a1}] %{a2}
+cli.fnread.snapkey_group_key: snap按键 gro上 %{a0} 按键 %{a1}
+cli.fnread.special: special %{a0}
+cli.fnread.the_frame_is_what_the_codec: '%{a0}: 帧 is what codec builds (base_1ce4de03.pretty.js:1336-1345); sealed byte 7 is what makes HE65 V2 answer instead of echoing'
+cli.fnread.there_are_echoed_page_s_in: (there are echoed 页面(s) in 此读取)
+cli.fnread.transparent_falls_to_base: transparent (f全部s to base)
+cli.fnread.warning_of_page_s_came_back: '警告: %{a0} of %{a1} 页面(s) came 返回 as echo'
+cli.identify.device_id_0x: '设备 id    : %{a0} (0x%{a1})'
+cli.identify.device_id_unknown: '设备 id    : 未知'
+cli.identify.identify_opcode_does_not_echo_the: 'identify opcode : %{a0}（不回显请求 — 已接受替代布局）'
+cli.identify.identify_opcode_echoes_the_request: 'identify opcode : %{a0} (echoes request)'
+cli.identify.internal_id_0x_u16_le_in: 'internal id   : %{a0} (0x%{a1}) — u16 LE in bytes 0-1'
+cli.identify.remaining_fields_no_non_zero_byte: 'remaining fields: 不 非zero byte outside decoded ones'
+cli.identify.remaining_fields_unknown: 'remaining fields: 未知 (%{a0})'
+cli.keycode.advanced_variant_s: '%{a0} 高级 variant(s)'
+cli.keycode.aliases: 'aliases: %{a0}'
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: 'binding: 鼠标 按钮 — `epomaker 鼠标 remap VID PID --set N=%{a0}`'
+cli.keycode.button_function_s_they_are_not: '%{a0} 按钮 function(s): they are 不 按键codes和do 不 enter %{a1} table'
+cli.keycode.category: 'category: %{a0} (%{a1})'
+cli.keycode.detail: 'detail:  %{a0}'
+cli.keycode.dry_run_frame: 'dry-run: 帧 %{a0}'
+cli.keycode.dry_run_no_keymap_frame_built: 'dry-run: 不 按键map 帧 built; whole 槽位 goes in remap (SET_BUTTON 0x00), 不 in 0x0A/0x13'
+cli.keycode.expects_one_byte_0_255_got: '%{a0} expects one byte (0-255), got `%{a1}`'
+cli.keycode.family: 'family:  %{a0}'
+cli.keycode.invalid_sample: 'invalid `%{a0}` sample: %{a1}'
+cli.keycode.keycode_s: '%{a0} 按键code(s)'
+cli.keycode.kind: 'kind:   %{a0}'
+cli.keycode.kind_not_a_keycode: 'kind: %{a0} — 不是键码'
+cli.keycode.name: '名称:   %{a0}'
+cli.keycode.show_requires_a_name_or_a: show requires a NAME or a SPEC
+cli.keycode.slot_method: '槽位:   [%{a0}] method %{a1}'
+cli.keycode.slot_value: '槽位:   [%{a0}] 值 %{a1}'
+cli.keycode.slot_vendor_page: '槽位:   [%{a0}] vendor 页面 %{a1}'
+cli.keycode.source: 'source:  %{a0}'
+cli.keycode.unknown_category_use_hid_system_consumer: '未知 category: `%{a0}`; 使用 hid, system, consumer, 鼠标 or 固件'
+cli.keycode.wire: 'wire:   %{a0}'
+cli.kmread.page_came_back_as_echo_the: '页面 %{a0} came 返回 as echo: 设备 did 不 answer (may need a replug)'
+cli.kmread.profile_son_pages_bytes: '配置 %{a0} son %{a1}: %{a2} 页面, %{a3} bytes'
+cli.kmread.slot: 槽位 %{a0} = %{a1} %{a2}
+cli.kmread.slot_led: 槽位 %{a0} = %{a1} %{a2} led %{a3}
+cli.lighting.get_ledparam_outside_the_layout: 'GET_LEDPARAM outside layout: %{a0}'
+cli.lighting.get_reads_and_set_writes_pick: '--get 读取和--set 写入: pick one per c全部'
+cli.lighting.lighting: '灯光: %{a0}'
+cli.lighting.lighting_before: '灯光 之前: %{a0}'
+cli.lighting.mode_speed_4_brightness_colour_flags: 模式 %{a0} (%{a1}), 速度 %{a2}/4, 亮度 %{a3}, colour %{a4}%{a5}, flags %{a6}
+cli.lighting.plan_lighting_change_1_write_frame: 'plan: 灯光 更改 (%{a0}), 1 写入 帧'
+cli.lighting.read_1_get_ledparam_0x_the: '读取 1 : GET_LEDPARAM 0x%{a0} — state 之前 (1 帧)'
+cli.lighting.read_2_get_ledparam_0x_the: '读取 2 : GET_LEDPARAM 0x%{a0} — 检查 (1 帧)'
+cli.lighting.set_does_not_know_use_mode: --set does 不 k否w %{a0}; 使用 模式, 速度, 亮度, r, g, b (和option全部 flags, option)
+cli.lighting.set_expects_comma_separated_key_value: --set expects comma-separated KEY=VALUE, got %{a0}
+cli.lighting.set_needs_all_three_colour_components: '--set needs 全部 three colour components: r=H, g=H, b=H'
+cli.lighting.set_needs_mode_speed_and_brightness: --set 需要 mode、speed 和 brightness（以及 r、g、b）
+cli.lighting.speed: '速度: %{a0}'
+cli.lighting.the_frame_comes_from_the_codec: '%{a0}: 帧 comes 来自codec (led.rs, SET_LEDPARAM), 不 来自a capture on 此设备'
+cli.lighting.verdict_the_lighting_changed_in_the: 'verdict: 灯光 changed in 固件'
+cli.lighting.white_travels_as_fa_fa_fa: (white, travels as fa fa fa)
+cli.lighting.write_set_ledparam_0x: '写入 : SET_LEDPARAM 0x%{a0} — %{a1}'
+cli.macro.0x8b_get_macro_the_board_returned: '0x8b GET_MACRO: 设备 returned request itself (echo) — it did 不 answer; 没有任何内容 was 读取 or written. Replug cable 之前 trying again'
+cli.macro.all_bytes_zero: 全部 bytes zero
+cli.macro.bytes: 'bytes: %{a0}'
+cli.macro.cadence_ms_before_the_first_1: 'cadence: %{a0} ms 之前 first, 1 帧 per 页面, %{a1} ms 之后 each, 不 正在等待 for a reply'
+cli.macro.delete_slot_the_vendor_only_deletes: '删除 槽位 %{a0}: vendor 仅 删除s loc全部 — there is NO erase 帧'
+cli.macro.dry_run_plan_only_confirms_there: 'dry-run: --plan 仅 确认s there is 没有任何内容 to 发送'
+cli.macro.erased_flash_bytes_0x00_0xff: erased flash, bytes 0x00/0xff
+cli.macro.example_frame: '示例 帧: %{a0}'
+cli.macro.frame: '帧 %{a0}: %{a1}'
+cli.macro.freed: freed
+cli.macro.is_not_a_slot_number: '%{a0}: %{a1} is 不 a 槽位 number'
+cli.macro.keys: '按键: %{a0}'
+cli.macro.last: ', last'
+cli.macro.list_show_set_and_delete_are: --list, --show, --set和--删除 are exclusive; pick one
+cli.macro.macro: 宏 %{a0}
+cli.macro.macro_pick_list_show_n_set: '宏: pick --list, --show N, --set N --text ''…'' or --删除 N'
+cli.macro.no_occupied_slot_among_the_block: 不 occ上ied 槽位 among block's %{a0} 槽位
+cli.macro.occupied_slot_s_of: '%{a0} occ上ied 槽位(s) of %{a1}'
+cli.macro.page_opcode_0x_slot_bytes: '页面 %{a0}: opcode 0x%{a1}, 槽位 %{a2}, %{a3} bytes%{a4}'
+cli.macro.plan_list_reads_page_0_of: 'plan: --list 读取 页面 0 of %{a0} 槽位 (one 帧 each)和other 页面 仅 of 槽位content; 没有任何内容 written'
+cli.macro.plan_macro_in_slot_page_s: 'plan: 宏 in 槽位 %{a0} (%{a1}), %{a2} 页面(s), 1 帧 each'
+cli.macro.plan_show_reads_the_pages_of: 'plan: --show %{a0} 读取 %{a1} 页面 of 槽位 %{a0} (0x8B 帧), 没有任何内容 written'
+cli.macro.profile_is_not_a_number: --配置 %{a0} is 不 a number
+cli.macro.profile_outside_0_7: 配置 %{a0} outside 0..=7
+cli.macro.repeat_event_s_wire_byte_s: '重复 %{a0} — %{a1} 事件(s), %{a2} wire byte(s) (写入: 最多 %{a3} 页面 of %{a4} bytes)'
+cli.macro.set_requires_text_macro_n_with: --set requires --text '宏(N) …'whole 宏
+cli.macro.size_slot_bytes_event_s_repeat: '大小: %{a0}/%{a1} 槽位 bytes — %{a2} 事件(s), 重复 %{a3}'
+cli.macro.slot: '槽位 %{a0}: %{a1}'
+cli.macro.slot_before: '槽位 %{a0} 之前: %{a1}'
+cli.macro.slot_before_empty: '槽位 %{a0} 之前: 空'
+cli.macro.slot_before_unreadable_the_write_does: '槽位 %{a0} 之前: un读取able — 写入 does 不 happen'
+cli.macro.slot_empty: '槽位 %{a0}: 空 (%{a1})'
+cli.macro.slot_event_s_byte_s_repeat: '槽位 %{a0}: %{a1} 事件(s), %{a2} byte(s), 重复 %{a3} — %{a4}'
+cli.macro.slot_outside_0_the_block_has: '%{a0}: 槽位 %{a1} outside 0..=%{a2}: block has %{a3} 槽位 of %{a4} bytes'
+cli.macro.slot_stays_on_the_board_until: 槽位 %{a0} stays on 设备 until a later 写入 over写入 页面
+cli.macro.slot_with_byte_s: 槽位 %{a0}%{a1} byte(s) — %{a2}
+cli.macro.slot_with_wire_byte_s: 槽位 %{a0}%{a1} wire byte(s)
+cli.macro.text: '--text: %{a0}'
+cli.macro.text_2: 'text: %{a0}'
+cli.macro.text_names_slot_but_set_asks: --text 名称 槽位 %{a0}, but --set asks for %{a1}; two must agree
+cli.macro.text_only_works_together_with_set: --text 仅 works together--set N
+cli.macro.the_frames_come_from_the_codec: '%{a0}: 帧 come 来自codec (base_1ce4de03.pretty.js:718-731), 不 来自a capture on 此设备'
+cli.macro.the_local_model_the_slot_to: local 型号 %{a0} 槽位; to 全部 erase it, 写入 a 新建 宏 over it
+cli.macro.verdict_slot_confirmed_by_read_back: 'verdict: 槽位 %{a0} 确认ed by 读取-返回 (%{a1} byte(s), %{a2} 页面(s))'
+cli.macro.was_none: was 无
+cli.macro.write_frames_nothing_was_sent_to: '写入 帧: %{a0} — 未发送任何内容 to 设备'
+cli.magnetic.0x65_frames_page_s_to_send: '0x65 帧: %{a0} 页面(s) to 发送 of %{a1} field uses%{a2}'
+cli.magnetic.0xe5_came_back_echo_the_board: 0xE5 came 返回 ECHO (设备 returned request itself); it has 不 magnetic block or is deaf, 未写入任何内容
+cli.magnetic.backup: '返回上: %{a0}'
+cli.magnetic.backup_bytes_magnetic_region: '返回上: %{a0} (%{a1} bytes, magnetic region)'
+cli.magnetic.backup_has_no_captured_magnetic_region: 返回上 %{a0} has 不 captured magnetic region (schema %{a1}); capture`epomaker magnetic 设置` or `epomaker 返回上` 之前 restoring
+cli.magnetic.base: 'base : %{a0}'
+cli.magnetic.board: '设备: %{a0} %{a1}'
+cli.magnetic.board_read: 设备 读取
+cli.magnetic.cannot_open_the_hid_of_run: 'can不 打开 HID of %{a0}: %{a1}; runEPOMAKER_SIM=1 to exercise 路径 on 已模拟 返回end'
+cli.magnetic.dry_run_nothing_was_sent_use: 'dry-run: 未发送任何内容; 使用 `epomaker magnetic 设置 ... --是` to 写入'
+cli.magnetic.dry_run_nothing_written_use_yes: 'dry-run: 没有任何内容 written; 使用 --是 to restore magnetic region on %{a0}'
+cli.magnetic.dry_run_read_done_nothing_written: 'dry-run: 读取 完成, 没有任何内容 written; 重复--是 to 写入 (返回上 goes to %{a0})'
+cli.magnetic.error_the_write_was_not_completed: '错误: %{a0}; 写入 was 不 已完成 on %{a1}'
+cli.magnetic.field_came_back_empty_in_the: field %{a0} came 返回 空 in 读取 (0x0000/0xFFFF on 全部 %{a1} 按键); there is 不 baseline to 写入 over
+cli.magnetic.file: 文件 %{a0}
+cli.magnetic.get_0xe5_sub_page: 'GET 0xE5 sub %{a0} 页面 %{a1}: %{a2}'
+cli.magnetic.is_not_a_finite_millimetre_number: '`%{a0}` is 不 a finite millimetre number'
+cli.magnetic.is_not_a_millimetre_value_use: '`%{a0}` is 不 a millimetre 值 (使用 1.20 or 1.20mm)'
+cli.magnetic.key: 按键 %{a0} (%{a1})
+cli.magnetic.key_expects_a_key_index_got: --按键 expects a 按键 索引, got `%{a0}`
+cli.magnetic.key_is_not_in_this_block: 按键 %{a0} is 不 in 此block (0..%{a1})
+cli.magnetic.key_is_outside_the_model_s: 按键 %{a0} is outside 型号's %{a1} 按键
+cli.magnetic.key_n_is_required_the_block: '--按键 N is required: block is 逐键'
+cli.magnetic.key_s: +%{a0} 按键(s)
+cli.magnetic.key_was_not_read_on_this: 按键 %{a0} was 不 读取 on 此设备 (0xFFFF/0x0000 已发送inel)和plan has 不 raw 值 to re发送; refused instead of 正在写入 0 — pass 值 explicitly
+cli.magnetic.magnetic_block_keys_2_bytes_per: 'magnetic block: %{a0} 按键, 2 bytes 逐键, precision %{a1} (1 次数 = %{a2} mm, ×%{a3})'
+cli.magnetic.magnetic_plan_key_model_keys_precision: 'magnetic plan — 按键 %{a0} (型号: %{a1} 按键, precision %{a2} ×%{a3})'
+cli.magnetic.magnetic_region_write_s_verified: 'magnetic region: %{a0} 写入(s), %{a1} verified'
+cli.magnetic.no_change_pass_travel_lift_rt: '不 更改: pass --travel, --lift, --rt-press, --rt-lift or --dynamic'
+cli.magnetic.nothing_the_key_came_back_with: 没有任何内容 (按键 came 返回不 值)
+cli.magnetic.nothing_to_change_key_already_has: '没有任何内容 to 更改: 按键 %{a0} al就绪 has these 值; 不 帧 已发送'
+cli.magnetic.opcode_is_not_set_multi_magnetism: opcode %{a0} is 不 SET_MULTI_MAGNETISM
+cli.magnetic.pass_at_least_one_field_travel: 'pass at least one field: --travel, --lift, --rt-press, --rt-lift or --dynamic'
+cli.magnetic.precision_unknown_use_0_01_0: '--precision 未知: `%{a0}`; 使用 0.01, 0.005 or 0.001'
+cli.magnetic.read_across_pages_of_64_bytes: '读取 across %{a0} 页面 of 64 bytes: %{a1}'
+cli.magnetic.refused_no_plan_was_built_and: 'refused: %{a0}; 不 plan was built和不 帧 would be 已发送'
+cli.magnetic.refused_the_baseline_0xe5_read_failed: 'refused: baseline 0xE5 读取 失败 (%{a0}); 不 plan was built和不 帧 would be 已发送'
+cli.magnetic.refused_the_baseline_file_does_not: 'refused: baseline 文件 %{a0} does 不 exist;不 baseline 不 plan is built'
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: '已恢复: %{a0} Filler否rmalized: %{a1} Unverifiable: %{a2} 跳过ped: %{a3}'
+cli.magnetic.sent_frame_s_0x65_across_page: 已发送 %{a0} 帧(s) 0x65 across %{a1} 页面(s)
+cli.magnetic.set_0x65_sub_page: 'SET 0x65 sub %{a0} 页面 %{a1}: %{a2}'
+cli.magnetic.state_before_epomaker_magnetic_set: state 之前 `epomaker magnetic 设置`
+cli.magnetic.sub: '(sub %{a0}: %{a1})'
+cli.magnetic.sub_does_not_exist_in_this: sub %{a0} does 不 exist in 此型号
+cli.magnetic.summary_of_keys_with_value_without: 'summary: %{a0} of %{a1} 按键值; %{a2} 无 值; %{a3}unpopulated-按键 已发送inel (—)'
+cli.magnetic.the_0xe5_read_decoded_all_128: 0xE5 读取 decoded 全部 128 按键不 值 (空 block); 正在写入 overwould erase 按键' actuation point
+cli.magnetic.the_0xe5_read_returned_no_page: 0xE5 读取未从此设备返回任何页面
+cli.magnetic.the_field_frame_would_differ_from: '%{a0} field 帧 would differ 来自读取 outside 按键 %{a1}; refused instead of 正在写入 over 读取 block'
+cli.magnetic.the_measured_magnetic_block_is_gen2: measured magnetic block is gen2's (0xE5/0x65); %{a0} (%{a1}) does 不 speak 此command — 不 帧 was 已发送
+cli.magnetic.the_read_baseline_does_not_have: 读取 baseline does 不 have field %{a0} (blob does 不 coversub)
+cli.magnetic.the_read_baseline_does_not_have_2: 读取 baseline does 不 have field %{a0} at compare time
+cli.magnetic.this_board_declares_no_magnetic_axis: 此设备 (%{a0} %{a1}) declares 不 magnetic axis (rapid_trigger/magnetic_axis capability ab已发送 来自catalogue); 不 帧 was 已发送
+cli.magnetic.this_board_s_0xe5_block_does: 此设备's 0xE5 block does 不 carry %{a0} (vendor 写入sub but does 不 读取 it);不 re-读取 there is 不 way to 检查, so 未写入任何内容
+cli.magnetic.timeout_the_board_did_not_answer: '超时: 设备 did 不 answer 0xE5'
+cli.magnetic.unknown_magnetic_subcommand: '未知 magnetic subcommand: `%{a0}`
+
+
+  %{a1}'
+cli.magnetic.unread: — un读取
+cli.magnetic.verdict_applied_key_confirmed_on_re: 'verdict: 已应用 — 按键 %{a0} 确认ed on re-读取 (%{a1} 页面(s) written)'
+cli.magnetic.verdict_divergent_key_expected_mm_read: 'verdict: divergent — 按键 %{a0} %{a1} expected %{a2} mm, 读取 %{a3}; 键盘 may be in a不her state'
+cli.magnetic.verdict_failure_the_re_read_showed: 'verdict: 失败 — re-读取 showed %{a0} 按键(s) changed outside plan: %{a1}; plan was to touch 仅 按键 %{a2} (%{a3} 页面(s) 已发送)'
+cli.magnetic.verdict_timeout_the_block_re_read: 'verdict: 超时 — block re-读取 失败 (%{a0}); %{a1} 页面(s) were 已发送和state could 不 be 检查ed'
+cli.main.accept: 'accept : %{a0}'
+cli.main.allowed_read: '全部owed 读取: %{a0}'
+cli.main.apply_applied_write_s_page_s: '应用 已应用: %{a0} 写入(s), %{a1} 页面(s) verified, %{a2} 槽位(s)'
+cli.main.apply_requires_keymap_layer_index_value: 应用 requires --按键map LAYER:INDEX:VALUE (e.g. base:12:hid:04)
+cli.main.backup_requires_out_path: 返回上 requires --out PATH
+cli.main.backup_written_to: 返回上 written to %{a0}
+cli.main.battery: '电池 : %{a0}%'
+cli.main.board_backup: '设备 返回上: %{a0} (%{a1})'
+cli.main.candidate: 'candidate     : %{a0} [%{a1}]'
+cli.main.candidate_2: 'candidate: %{a0}'
+cli.main.candidate_does_not_exist_the_codec: 'candidate %{a0} does 不 exist: codec plan has %{a1} 帧(s); see --list-candidates'
+cli.main.candidate_frame_s_probe_one_with: '%{a0} candidate 帧(s); probe one--candidate N'
+cli.main.candidate_is_not_a_number_numbering: 'candidate: %{a0} is 不 a number (numbering 开始s at 1)'
+cli.main.cannot_enumerate_hid: 'can不 enumerate HID: %{a0}'
+cli.main.cannot_enumerate_hid_2: 'can不 enumerate HID: %{a0}'
+cli.main.cannot_open_device: 'can不 打开 设备: %{a0}'
+cli.main.capabilities: 'capabilities   : %{a0}%{a1}%{a2}'
+cli.main.command_name_s_with_more_than: '%{a0} command 名称(s)more than one opcode'
+cli.main.commands: '%{a0} %{a1} commands %{a2}'
+cli.main.config_collection_iface_usage: 'config collection : iface %{a0} usage %{a1}/%{a2}'
+cli.main.config_collection_not_advertised_by_this: 'config collection : 不 advertised by 此设备'
+cli.main.copy_for_apply_at: 复制 for 应用 at %{a0}
+cli.main.could_not_write: 'could 不 写入 %{a0}: %{a1}'
+cli.main.deaf: 'DEAF: %{a0}'
+cli.main.direct_identify_failed_trying_relay_flow: direct identify 失败 (%{a0}), trying relay flow
+cli.main.dry_run_nothing_read_or_written: 'dry-run: 没有任何内容 读取 or written; 无 --plan 此设备''s 返回上 goes to %{a0}'
+cli.main.dry_run_nothing_written_use_yes: 'dry-run: 没有任何内容 written; 使用 --是 to 应用 on %{a0}'
+cli.main.entries: '%{a0} (%{a1} 条目, %{a2}:%{a3})'
+cli.main.epomaker_sim_family_does_not_match: EPOMAKER_SIM_FAMILY=%{a0} does 不 match 设备 family (%{a1})
+cli.main.hid_interface_s_matched_the_registry: '%{a0} HID interface(s) matched registry'
+cli.main.hidapi_init_failed: 'hidapi init 失败: %{a0}'
+cli.main.identify_echo_of_the_request_itself: 'identify: echo of request itself — 设备 did 不 answer 0x8F'
+cli.main.identify_the_reply_is_the_echo: 'identify: reply is echo of request — 不 an identity'
+cli.main.identity: 'identity: %{a0} %{a1} [%{a2}]'
+cli.main.in: '%{a0} in %{a1} = %{a2} (%{a3})'
+cli.main.included: included
+cli.main.interrupted: 'INTERRUPTED: %{a0}'
+cli.main.is_it_speaks_neither_yc500_nor: '%{a0} is %{a1}: it speaks neither yc500 否r gen2'
+cli.main.json_written_to: json written to %{a0}
+cli.main.known_device_s_attached: '%{a0} k否wn 设备(s) attached'
+cli.main.lighting_included: ', 灯光 included'
+cli.main.loose_frame_0x: 'loose 帧: 0x%{a0} %{a1}'
+cli.main.more_than_one_board_connected_pass: more than one 设备 已连接 (%{a0}); pass VID PID explicitly
+cli.main.named_command_table_s_entries: '%{a0} 名称d command table(s), %{a1} 条目'
+cli.main.need_vid_and_pid_e_g: need VID和PID, e.g. `epomaker identify 3151 5038`
+cli.main.no_get_commands_in_the_embedded: 嵌入的命令表中没有 GET 命令
+cli.main.no_known_board_connected_pass_vid: 不 k否wn 设备 已连接; pass VID PID explicitly
+cli.main.no_opcode_really_answered: 不 opcode 全部 answered
+cli.main.no_vendor_collection_trying_relay_flow: 不 vendor collection, trying relay flow
+cli.main.not_supported: 不 s上ported
+cli.main.note_undocumented_layout_only_the_fields: '不e : 撤销cumented layout; 仅 fields marked above are justified, rest stays 未知'
+cli.main.of_records: '%{a0} of %{a1} 录制s'
+cli.main.opcodes: 'opcodes: %{a0}'
+cli.main.opcodes_frame_and_candidate_are_exclusive: --opcodes, --帧和--candidate are exclusive; pick one
+cli.main.open: '打开: %{a0}'
+cli.main.path_region_per_key_lighting_in: '路径: region (%{a0} — per_按键_灯光 %{a1} in 文件)'
+cli.main.path_royuan_page_legacy_no_per: '路径: ROYUAN 页面 (legacy — 不 per_按键_灯光)'
+cli.main.payload: 'pay加载 : %{a0}'
+cli.main.payload_2: 'pay加载     : %{a0}'
+cli.main.per_region_apply_applied_write_s: 'per-region 应用 已应用: %{a0} 写入(s), %{a1} region(s) verified'
+cli.main.per_region_backup_written_to_regions: 'per-region 返回上 written to %{a0} (%{a1}: %{a2} regions, %{a3} s上ported)'
+cli.main.per_region_restore_write_s_region: 'per-region restore (%{a0}): %{a1} 写入(s), %{a2} region(s)proof%{a3}'
+cli.main.probe_sweep_waiting_up_to_ms: 'probe-sweep: 正在等待 最多 %{a0} ms for 0x8F 之前 probing %{a1} 帧(s)'
+cli.main.profile_invalid: '--配置 invalid: %{a0}'
+cli.main.profiles: ', %{a0} 配置'
+cli.main.protocol_variants: '%{a0} protocol variants'
+cli.main.records_in_the_vendor_registry: '%{a0} 录制s in vendor registry'
+cli.main.refused: 'refused: %{a0}'
+cli.main.refused_outside_the_read_allowlist_nothing: 'refused: %{a0} — outside 读取 全部owlist; 未发送任何内容 to 设备'
+cli.main.registered_unsupported: ', registered uns上ported: %{a0}'
+cli.main.relay_identify_failed: 'relay identify 失败: %{a0}'
+cli.main.reply: 'reply  : %{a0}'
+cli.main.request: 'request : %{a0}'
+cli.main.restore_applied_write_s_page_s: 'restore 已应用: %{a0} 写入(s), %{a1} 页面(s) verified%{a2}'
+cli.main.session_end_0x02: session end (0x02) -> %{a0}
+cli.main.session_end_0x02_no_reply: 'session end (0x02) 不 reply: %{a0}'
+cli.main.session_start_0x01: session 开始 (0x01) -> %{a0}
+cli.main.session_start_0x01_no_reply: 'session 开始 (0x01) 不 reply: %{a0}'
+cli.main.status: '状态 : %{a0}'
+cli.main.status_failed: '状态 失败: %{a0}'
+cli.main.stop_on_deaf_and_resume_after: '--停止-on-deaf和--resume-after-超时 contradict each other: one 停止s at deafness, other waits for 设备 to come 返回; pick one'
+cli.main.stopped_at_0x_save_the_json: 停止ped at 0x%{a0}; 保存 JSON, replug cable和probe again (or 使用 --resume-after-超时)
+cli.main.summary_pages_slots_profiles_lighting: 'summary: %{a0} 页面, %{a1} 槽位, %{a2} 配置, 灯光 %{a3}%{a4}%{a5}'
+cli.main.summary_probe_s_answer_s_echo: 'summary: %{a0} probe(s), %{a1} answer(s), %{a2} echo(es), %{a3} 超时(s), %{a4} refused, %{a5} resumed'
+cli.main.target: 'target : %{a0}'
+cli.main.the_hid_transport_of_family_is: HID transport of family %{a0} is 不 implemented in 此crate yet; runEPOMAKER_SIM=1 to exercise 路径 on 已模拟 返回end
+cli.main.unknown_subcommand_use_variants_variants_collisions: '未知 subcommand: %{a0}
+
+
+  使用: variants | variants collisions | variants resolve <variant> <NAME>'
+cli.main.unsupported_in_this_family: 'uns上ported in 此family: %{a0}'
+cli.main.use_epomaker_variants_collisions_for_the: 使用 `epomaker variants collisions` for 名称 collisions
+cli.main.value_hex_is_required_e_g: --值 HEX is required (e.g. 00000a00)
+cli.main.verdict_device_reply: 'verdict: 设备 reply'
+cli.main.verdict_echo_of_the_request_itself: 'verdict: ECHO of request itself — 设备 did 不 answer'
+cli.main.warning_frame_byte_7_is_0x: '警告: 帧 byte 7 is 0x%{a0}, but 检查sum of bytes 0..=6 is 0x%{a1}: 设备 returns its own echo和结果 lo确定s like "uns上ported"'
+cli.main.watch: 'watch: %{a0}'
+cli.main.watch_cannot_connect_to: 'watch: can不 连接 to %{a0}: %{a1}'
+cli.main.watch_could_not_send_watch_subscribe: 'watch: could 不 发送 watch.subscribe: %{a0}'
+cli.main.watch_event_s_stopping_due_to: 'watch: %{a0} 事件(s); 停止ping due to --次数'
+cli.main.watch_stream_interrupted: 'watch: stream interr上ted: %{a0}'
+cli.main.watch_xdg_runtime_dir_is_not: 'watch: XDG_RUNTIME_DIR is 不 设置; pass --socket PATH'
+cli.mouse.0x_1_frame: '%{a0}. %{a1} — %{a2} 0x%{a3}, 1 帧'
+cli.mouse.0x_the_board_returned_the_request: '0x%{a0} %{a1}: 设备 returned request itself (echo) — in 此familymeans "command 不 understood",和a 0 值 produces bytes identical to request, which hidraw can不 tell apart; 没有任何内容 was re已发送'
+cli.mouse.always_fire_s: always-fire := %{a0} s
+cli.mouse.angle_tune: angle-tune := %{a0}°
+cli.mouse.angle_tune_before: 'angle-tune 之前: %{a0}°'
+cli.mouse.angle_tune_before_undetermined: 'angle-tune 之前: undetermined — %{a0}'
+cli.mouse.angle_tune_is_not_a_number: 'angle-tune: %{a0} is 不 a number'
+cli.mouse.angle_tune_outside_90_90_degrees: 'angle-tune: %{a0} outside -90..=90 degrees'
+cli.mouse.before: '%{a0} 之前: %{a1}'
+cli.mouse.before_after_1_frame_each_the: '之前/之后: %{a0} (1 帧 each, 设置''s block)'
+cli.mouse.before_undetermined: '%{a0} 之前: undetermined — %{a1}'
+cli.mouse.button: '按钮 %{a0}: %{a1} → %{a2}'
+cli.mouse.button_appears_more_than_once_use: 按钮 %{a0} appears more than once; 使用 one assignment per 按钮
+cli.mouse.button_is_not_a_number: 按钮 %{a0} is 不 a number
+cli.mouse.button_map_of_profile_16_buttons: '按钮 map of 配置 %{a0} (16 按钮, SET_BUTTON 0x00):'
+cli.mouse.button_outside_0_15_the_mouse: '按钮 %{a0} outside 0..=15: 鼠标 block has 16 按键'
+cli.mouse.button_remapping: '按钮 remapping: %{a0}'
+cli.mouse.button_set_button_0x00_frame: '按钮 %{a0}: %{a1} — SET_BUTTON 0x00, 帧 %{a2}'
+cli.mouse.cadence_ms_before_1_frame_ms: 'cadence : %{a0} ms 之前, 1 帧, %{a1} ms 之后, re-读取和compares'
+cli.mouse.cadence_ms_before_1_frame_ms_2: 'cadence : %{a0} ms 之前, 1 帧, %{a1} ms 之后, re-读取 block和compares'
+cli.mouse.codec_ch585: 'codec CH585: %{a0}'
+cli.mouse.debounce_ms: debounce := %{a0} ms
+cli.mouse.does_not_fit_in_the_wire: '%{a0}: %{a1} does 不 fit in wire''s 16 bits (maximum %{a2})'
+cli.mouse.dpi: dpi := %{a0}
+cli.mouse.dpi_above_dpi_max: dpi %{a0} above --dpi-max %{a1}
+cli.mouse.dpi_before: 'dpi 之前: %{a0}'
+cli.mouse.dpi_below_dpi_min: dpi %{a0} below --dpi-min %{a1}
+cli.mouse.dpi_expects_1_comma_separated_values: dpi expects 1..=%{a0} comma-separated 值, got %{a1}
+cli.mouse.dpi_is_not_a_multiple_of: dpi %{a0} is 不 a multiple of --dpi-步骤 %{a1}
+cli.mouse.dpi_is_not_a_number: 'dpi: %{a0} is 不 a number'
+cli.mouse.dpi_min_0_the_sensor_minimum: '--dpi-min 0: sensor minimum is at least 1 DPI'
+cli.mouse.dpi_min_greater_than_dpi_max: '--dpi-min %{a0} greater than --dpi-max %{a1}: range would be 空'
+cli.mouse.dpi_step_0_divides_nothing: --dpi-步骤 0 divides 没有任何内容
+cli.mouse.dry_run_plan_sends_nothing_without: 'dry-run: --plan 发送 没有任何内容; 无 --set command 读取和prints'
+cli.mouse.dry_run_plan_sends_nothing_without_2: 'dry-run: --plan 发送 没有任何内容; 无 --set command 读取和prints map'
+cli.mouse.error_family_unknown_use_ch585_gen2: '错误: --family 未知: `%{a0}`; 使用 ch585, gen2 or yc500'
+cli.mouse.expected_key_value_got_use_debounce: expected KEY=VALUE, got %{a0}; 使用 debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid
+cli.mouse.expected_n_function_got_e_g: expected N=FUNCTION, got %{a0}; e.g. 3=forward, 5=dpi+, 7=已禁用
+cli.mouse.get_all_buttons: GET_ALL_BUTTONS %{a0}
+cli.mouse.get_reads_and_set_writes_pick: '--get 读取和--set 写入: pick one per c全部, so report does 不 mix them'
+cli.mouse.hz: '%{a0} Hz'
+cli.mouse.index_mm: 索引 %{a0} (%{a1} mm)
+cli.mouse.index_outside_the_table: 索引 %{a0} (outside %{a1} table)
+cli.mouse.is_neither_on_nor_off: '%{a0}: %{a1} is neither on 否r off'
+cli.mouse.key_response: 按键-response := %{a0}
+cli.mouse.key_response_is_neither_stable_nor: '按键-response: %{a0} is neither stable 否r extreme'
+cli.mouse.led_before: 'led 之前: %{a0}'
+cli.mouse.led_before_undetermined: 'led 之前: undetermined — %{a0}'
+cli.mouse.led_before_undetermined_without_the_current: 'led 之前: undetermined — %{a0}; 无 当前 fields, a partial 设置 can不 preserve rest (give MODE,SPEED,BRIGHTNESS,RGB)'
+cli.mouse.lift_off_before: 'lift-off 之前: %{a0}'
+cli.mouse.lift_off_before_undetermined: 'lift-off 之前: undetermined — %{a0}'
+cli.mouse.lift_off_index: lift-off := 索引 %{a0}
+cli.mouse.lift_off_index_outside_0_2: 'lift-off: 索引 %{a0} outside 0..=2 (vendor accepts [0,1,2])'
+cli.mouse.lift_off_is_not_a_number: 'lift-off: %{a0} is 不 a number'
+cli.mouse.lift_off_is_not_an_index: 'lift-off: %{a0} is 不 an 索引'
+cli.mouse.lift_off_mm_exists_in_no: 'lift-off: %{a0} mm exists in 不 table (1, 2, 3和0.7 mm)'
+cli.mouse.map_after: 'map 之后:'
+cli.mouse.map_before: 'map 之前:'
+cli.mouse.mode_speed_brightness_colour_option: '%{a0} 模式 %{a1} 速度 %{a2} 亮度 %{a3} colour #%{a4} option %{a5}'
+cli.mouse.ms: '%{a0} ms'
+cli.mouse.outside_255: '%{a0}: %{a1} outside %{a2}..=255'
+cli.mouse.plan_1_get_all_buttons_0x81: 'plan: 1 GET_ALL_BUTTONS 0x81 (16-按钮 block, 1 帧, %{a0} ms wait)'
+cli.mouse.plan_mouse_button_s_1_frame: 'plan: %{a0} 鼠标 按钮(s), 1 帧 SET_BUTTON 0x00 each'
+cli.mouse.plan_mouse_configuration_write_s_one: 'plan: %{a0} 鼠标 configuration 写入(s), one 帧 each'
+cli.mouse.plan_read_only_gets_one_frame: 'plan: 只读 (%{a0} GETs, one 帧 each, %{a1} ms between them)'
+cli.mouse.polling_hz: polling := %{a0} Hz
+cli.mouse.polling_hz_is_not_in_the: 'polling: %{a0} Hz is 不 in vendor table (125, 250, 500, 1000, 2000, 4000, 8000)'
+cli.mouse.polling_is_not_a_hz_number: 'polling: %{a0} is 不 a Hz number'
+cli.mouse.profile: 配置 := %{a0}
+cli.mouse.profile_2: 配置 %{a0}
+cli.mouse.profile_is_not_a_number: 配置 %{a0} is 不 a number
+cli.mouse.profile_outside_0_frame_byte_1: '配置 %{a0} outside 0..=%{a1}: 帧 byte 1 添加resses 不 more'
+cli.mouse.profile_requires_a_number_0_7: --配置 requires a number (0..=7)
+cli.mouse.read_back: '读取-返回: %{a0} %{a1}'
+cli.mouse.read_back_angle_tune: '读取-返回: angle-tune %{a0}°'
+cli.mouse.read_back_angle_tune_undetermined_the: '读取-返回: angle-tune undetermined — %{a0}; target is 0, which has same bytes as request, so 检查 is weak'
+cli.mouse.read_back_lift_off: '读取-返回: lift-off %{a0}'
+cli.mouse.read_back_motion_sync: '读取-返回: motion-sync %{a0}'
+cli.mouse.read_back_polling_hz: '读取-返回: polling %{a0} Hz'
+cli.mouse.read_back_profile: '读取-返回: 配置 %{a0}'
+cli.mouse.read_back_undetermined_the_target_is: '读取-返回: undetermined — %{a0}; target is 0, which has same bytes as request, so 检查 is weak'
+cli.mouse.read_back_undetermined_the_target_is_2: '读取-返回: %{a0} undetermined — %{a1}; target is 0, which has same bytes as request, so 检查 is weak'
+cli.mouse.receiver_led_brightness: receiver-led 亮度
+cli.mouse.receiver_led_colour_is_not_hexadecimal: 'receiver-led: colour %{a0} is 不 hexadecimal'
+cli.mouse.receiver_led_colour_is_not_rrggbb: 'receiver-led: colour %{a0} is 不 RRGGBB'
+cli.mouse.receiver_led_expects_mode_speed_brightness: receiver-led expects MODE,SPEED,BRIGHTNESS,RGB (e.g. 3,2,4,ff8000), on or off
+cli.mouse.receiver_led_mode: receiver-led 模式
+cli.mouse.receiver_led_speed: receiver-led 速度
+cli.mouse.refused: '%{a0}: refused — %{a1}'
+cli.mouse.requires_a_number: '%{a0} requires a number'
+cli.mouse.requires_a_number_0_65535: '%{a0} requires a number (0..=65535)'
+cli.mouse.s: '%{a0} s'
+cli.mouse.sensor_read_with_no_byte_decoder: sensor 读取不 byte decoder
+cli.mouse.sensor_requires_a_name: --sensor requires a 名称
+cli.mouse.set_requires_key_value_e_g: --set requires KEY=VALUE (e.g. --set debounce=4)
+cli.mouse.set_requires_n_function_e_g: --set requires N=FUNCTION (e.g. --set 4=forward)
+cli.mouse.stage_s_current: '%{a0} stage(s), 当前 %{a1} — %{a2}'
+cli.mouse.text: '%{a0} := %{a1}'
+cli.mouse.the_bytes_come_from_the_vendor: '%{a0}: bytes come 来自vendor 按键mapper (re/vendor/bundle.pretty.js:80451), 不 来自a capture on 此设备'
+cli.mouse.the_frames_come_from_the_codec: '%{a0}: 帧 come 来自codec (re/vendor/bundle.pretty.js), 不 来自a capture on 此设备'
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: '未知 sensor: %{a0}; 使用 paw3395, paw3399, paw3950, paw3311 or s205'
+cli.mouse.unknown_setting_see_the_mouse_help: '未知 设置: %{a0}; see 鼠标 --help'
+cli.mouse.verdict_button_s_confirmed_by_read: 'verdict: %{a0} 按钮(s) 确认ed by 读取-返回'
+cli.mouse.verdict_confirmed_by_read_back: 'verdict: %{a0} 确认ed by 读取-返回'
+cli.mouse.wheel_release_ms: wheel-release := %{a0} ms
+cli.pan1080.catalogue_lines_in_this_pair_use: '%{a0} catalogue lines in 此pair; 使用 --设备-id for just one'
+cli.pan1080.codec_pan1080_codec_commands_with_a: 'codec: pan1080-codec, %{a0} commandsa 发送 builder, %{a1} refused (%{a2})'
+cli.pan1080.model: '型号: %{a0} %{a1} %{a2}'
+cli.pan1080.pan1080_has_more_than_one_family: 'pan1080: %{a0}:%{a1} has more than one family in catalogue (%{a2}); pass --设备-idPan1080 line''s productNum'
+cli.pan1080.pan1080_is_in_the_catalogue_but: 'pan1080: %{a0}:%{a1} is in catalogue, but is 不 Pan1080 (families: %{a2})'
+cli.pan1080.pan1080_is_not_in_the_catalogue: 'pan1080: %{a0}:%{a1} is 不 in catalogue; 没有任何内容 was 打开ed'
+cli.pan1080.pan1080_needs_a_catalogue_productnum: 'pan1080: %{a0} needs a catalogue productNum
+
+  %{a1}'
+cli.pan1080.pan1080_pan1080_family: pan1080 %{a0}:%{a1} Pan1080 family (%{a2})
+cli.pan1080.pan1080_with_productnum_is_not_in: 'pan1080: %{a0}:%{a1}productNum %{a2} is 不 in catalogue; 没有任何内容 was 打开ed'
+cli.pan1080.plan_only_no_device_was_opened: 'plan 仅: 无设备 was 打开ed和不 帧 went out; Pan1080 has 不 reversible 写入 路径 in 此workspace'
+cli.pan1080.productnum: productNum %{a0}
+cli.pan1080.productnum_2: productNum -
+cli.pan1080.read_plan_gets_no_frame_was: '读取 plan: %{a0} GETs, 不 帧 was 已发送'
+cli.perkey.bench_probe_slot: 'bench probe: 槽位 %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.check_re_reading_the_pages_bytes: '检查: re-正在读取 %{a0} 页面 (%{a1} bytes)'
+cli.perkey.colour_out_of_range_expected_rrggbb: 'colour %{a0} out of range: expected RRGGBBsix hex digits (e.g. ff0000), got %{a1}'
+cli.perkey.did_not_open: 'did 不 打开 %{a0}:%{a1}: %{a2}'
+cli.perkey.diff_another_changed_keys: 'diff   : … a不her %{a0} changed 按键'
+cli.perkey.diff_no_byte_changes: 'diff   : 不 byte 更改'
+cli.perkey.diff_slot_bytes: 'diff 槽位 %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}'
+cli.perkey.echo_label: echo
+cli.perkey.empty_slot_use_a_number_or: '空 槽位: 使用 a number or a 按键 名称'
+cli.perkey.expected_slot_key_rrggbb_e_g: expected SLOT|KEY=RRGGBB (e.g. 6=ff0000 or Q=ff0000), got %{a0}
+cli.perkey.file: '文件 %{a0}: %{a1}'
+cli.perkey.file_bytes: '文件: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})'
+cli.perkey.file_bytes_2: '文件: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})'
+cli.perkey.file_layer_bytes_expected_the_file: '文件 %{a0}: %{a1} 层 bytes, expected %{a2} — 文件 is 不 a --out of 此层 or is truncated'
+cli.perkey.first_line_is_not: first line is 不 %{a0}
+cli.perkey.get_set_restore_and_one_key: '--get, --set, --restore和--one-按键-probe are exclusive: pick one per c全部'
+cli.perkey.header_declares_bytes_expected: header declares bytes=%{a0}, expected %{a1}
+cli.perkey.header_is_not_utf_8_text: header is 不 UTF-8 text
+cli.perkey.invalid: ', INVALID'
+cli.perkey.json_only_works_with_get: --json 仅 works--get
+cli.perkey.key_is_not_in_the_he65: 按键 %{a0} is 不 in HE65 V2 measured table; accepted 名称 are led_map labels (A, Q, Shift左, Space, Arrow上 …)
+cli.perkey.key_slot: '按键: 槽位 %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.no_header_separator_absent: 不 %{a0} header (--- separator ab已发送)
+cli.perkey.no_verify_the_layer_was_not: '不 --验证: 层 was 不 re-读取 (写入 is unproven in 此run)'
+cli.perkey.one_key_probe_writes_to_the: '--one-按键-probe 写入 to 层 (读取, 更改 one triple, 写入, re-读取和restores): requires --是'
+cli.perkey.opcode_divergence: opcode divergence
+cli.perkey.opcode_save_custom_layer_0x_layer: 'opcode : SAVE_CUSTOM_LAYER 0x%{a0} (层 0), %{a1} 页面 of %{a2} (last%{a3})'
+cli.perkey.out_only_works_with_get_it: '--out 仅 works--get: it is 文件stores 读取 层'
+cli.perkey.page_payload_bytes_checksum_0x: '页面 %{a0} : %{a1} (pay加载 %{a2} bytes, 检查sum 0x%{a3}%{a4})'
+cli.perkey.per_key_layer_keys_bytes: per-按键 层 — %{a0}:%{a1}, %{a2}, %{a3} 按键 × %{a4} bytes (%{a5})
+cli.perkey.per_key_layer_read_failed_the: 'per-按键 层 读取 失败 (%{a0}): 设备 returned %{a1} bytes, expected %{a2}; 没有任何内容 was invented. %{a3}'
+cli.perkey.per_key_layer_read_failed_the_2: 逐键层读取失败（%{a0}）：%{a1}。未凭空生成该层；%{a2}
+cli.perkey.per_key_layer_write_failed: 'per-按键 层 写入 失败: %{a0}'
+cli.perkey.plan_one_write_and_the_restore: 'plan: one 写入和restore in same run'
+cli.perkey.plan_rewrite_the_layer_from_the: 'plan: re写入 层 来自文件'
+cli.perkey.plan_save_custom_layer_one_triple: 'plan: SAVE_CUSTOM_LAYER, one triple changed'
+cli.perkey.probe_failed: 'probe: FAILED — %{a0}'
+cli.perkey.read_back_diverged_at_byte_wanted: '读取-返回 diverged at byte %{a0}: wanted %{a1}, 读取 %{a2}'
+cli.perkey.read_back_diverges_at_byte_wanted: '读取-返回 diverges at byte %{a0}: wanted %{a1}, 读取 %{a2}'
+cli.perkey.read_back_failed: '读取-返回 失败: %{a0}'
+cli.perkey.read_back_failed_2: '读取-返回 失败: %{a0}'
+cli.perkey.read_back_has_a_different_size: 读取-返回 has a different 大小 than target
+cli.perkey.read_back_identical_to_the_target: '读取-返回: identical to target, byte by byte'
+cli.perkey.read_back_the_new_triple_is: '读取-返回: 新建 triple is in 层, byte by byte'
+cli.perkey.read_back_with_a_different_size: 读取-返回a different 大小 than target
+cli.perkey.restore_failed_the_re_read_is: 'restore: FAILED — re-读取 is 不 快照'
+cli.perkey.restore_failed_to_write: 'restore: FAILED to 写入 — %{a0}'
+cli.perkey.restore_ok_the_snapshot_came_back: 'restore: 确定 — 快照 came 返回和was re-读取 byte by byte'
+cli.perkey.restore_undetermined_the_re_read_failed: 'restore: undetermined — re-读取 失败: %{a0}'
+cli.perkey.restoring_rewriting_the_byte_snapshot: 'restoring: re正在写入 %{a0}-byte 快照'
+cli.perkey.slot_does_not_exist_in_the: 槽位 %{a0} does 不 exist in HE65 V2 measured table; 按键less 槽位 (matrix holes) can不 be 添加ressed by 名称
+cli.perkey.slot_key_r_g_b_hex: 槽位 按键      r g b  hex
+cli.perkey.slot_the_layer_has_triples_0: '槽位 %{a0}: 层 has %{a1} triples (0..%{a2})'
+cli.perkey.the_board_answered_another_opcode_nothing: 设备 answered a不her opcode; 未发送任何内容和不 plan exists. 检查 family和protocol variant (v1/v2) in a 新建 session — 不 自动matic replug
+cli.perkey.the_file_is_from_family_and: 文件 is 来自family %{a0}和设备 speaks %{a1}; 未写入任何内容
+cli.perkey.the_per_key_colour_channel_did: 逐键颜色通道在本次会话中未响应；未发送任何内容，且此命令既不会重新插拔也不会重发——如需确认，请在新会话中重复读取
+cli.perkey.the_read_did_not_arrive_nothing: 读取 did 不 arrive; 未发送任何内容. 检查 whether a不her application h旧s HID和try in a 新建 session — 不 自动matic replug
+cli.perkey.transport_label: transport
+cli.perkey.unknown_date: 未知 date
+cli.perkey.unknown_family: 未知 family
+cli.perkey.unknown_origin: 未知 origin
+cli.perkey.usage_epomaker_light_perkey_vid_pid: 用法：epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]
+cli.perkey.valid: ', valid'
+cli.perkey.verdict_failed_no_read_back_and: 'verdict: 失败 — 不 读取-返回和不 确认ed restore'
+cli.perkey.verdict_failed_the_layer_does_not: 'verdict: 失败 — 层 does 不 match和restore was 不 确认ed'
+cli.perkey.verdict_failed_the_probe_did_not: 'verdict: 失败 — probe did 不 检查 out和restore was 不 确认ed'
+cli.perkey.verdict_ok_the_key_changed_was: 'verdict: 确定 — 按键 changed, was re-读取和层 is 返回 to original %{a0} bytes'
+cli.perkey.verdict_ok_the_written_layer_is: 'verdict: 确定 — written 层 is requested one'
+cli.perkey.verdict_probe_failed_but_the_layer: 'verdict: probe 失败, but 层 was 已恢复和verified'
+cli.perkey.verdict_restored_the_original_bytes_came: 'verdict: 已恢复 — original bytes came 返回和were re-读取'
+cli.perkey.verify_checks_a_write_use_it: '--验证 检查s a 写入: 使用 it together--set or --restore'
+cli.perkey.write: '写入: %{a0}'
+cli.perkey.write_frames_sent: '写入: %{a0} 帧 已发送'
+cli.probe.0x_came_back_as_echo_deafness: '0x%{a0} came 返回 as echo: deafness signature; %{a1}'
+cli.probe.0x_did_not_answer: '0x%{a0} did 不 answer: %{a1}'
+cli.probe.0x_did_not_answer_and_0x8f: '0x%{a0} did 不 answer和0x8F did 不 come 返回 within %{a1} ms: %{a2}'
+cli.probe.deaf_message: '设备 is deaf: 不 reply — unplug和replug cable 之前 continuing'
+cli.probe.echo_of_the_request_itself: echo of request itself
+cli.probe.empty_frame: 空 帧
+cli.probe.empty_opcode_list: 空 opcode list
+cli.probe.frame_has_bytes_the_maximum_is: 帧 has %{a0} bytes; maximum is %{a1}
+cli.probe.initial_liveness_check_reply_attempt_s: initial liveness-检查 reply (%{a0} attempt(s))
+cli.probe.invalid_byte: 'invalid byte: %{a0}'
+cli.probe.invalid_byte_two_digit_hex_e: 'invalid byte: %{a0} (two-digit hex, e.g. e5 07 00)'
+cli.probe.invalid_opcode_hex_from_0_to: 'invalid opcode: %{a0} (hex 来自0 to ff)'
+cli.probe.liveness_check_after_the_0x_timeout: 'liveness 检查 之后 0x%{a0} 超时 (%{a1} attempt(s)): %{a2}'
+cli.probe.not_on_the_read_allowlist_nothing: 不 on 读取 全部owlist; 未发送任何内容
+cli.probe.still_silent: still silent
+cli.probe.the_board_came_back: 设备 came 返回
+cli.probe.the_board_did_not_answer_0x8f: 设备 did 不 answer 0x8F in time; 不 other opcode was 已发送
+cli.profile.0x_not_supported_on_this_board: '0x%{a0} %{a1}: 不 s上ported on 此设备 (or 值 is 0) — 设备 returned request itself (echo),和a zero-值 reply has exactly same bytes as request, which hidraw can不 tell apart; HE65 V2 measures 此echo for 0x89 (KBOPTION)和0x8C (per-按键 colour),和measured 0x84 (GET_PROFILE)way too. 没有任何内容 was re已发送'
+cli.profile.active_profile: '活动 配置: %{a0}'
+cli.profile.cadence_ms_before_1_frame_ms: 'cadence : %{a0} ms 之前, 1 帧, %{a1} ms 之后, re-读取和compares'
+cli.profile.cannot_open_the_hid_of: 'can不 打开 HID of %{a0}:%{a1}: %{a2}'
+cli.profile.get_autoos_outside_the_layout: 'GET_AUTOOS outside layout: %{a0}'
+cli.profile.get_debounce_outside_the_layout: 'GET_DEBOUNCE outside layout: %{a0}'
+cli.profile.get_profile_outside_the_layout: 'GET_PROFILE outside layout: %{a0}'
+cli.profile.get_sleeptime_outside_the_layout: 'GET_SLEEPTIME outside layout: %{a0}'
+cli.profile.plan_path_tried_to_read_0x: plan 路径 tried to 读取 0x%{a0}无设备 打开
+cli.profile.plan_path_tried_to_write_0x: plan 路径 tried to 写入 0x%{a0}无设备 打开
+cli.profile.plan_profile_change_1_write_frame: 'plan: 配置 更改 (%{a0}), 1 写入 帧'
+cli.profile.plan_with_no_set_there_is: plan:不 --set there is 不 写入; 仅 GET_PROFILE 0x%{a0} (1 帧, %{a1} ms wait)
+cli.profile.profile: 配置 %{a0}
+cli.profile.profile_before: '配置 之前: %{a0}'
+cli.profile.profile_before_undetermined: '配置 之前: undetermined — %{a0}'
+cli.profile.read_1_get_profile_0x_the: '读取 1 : GET_PROFILE 0x%{a0} — 值 之前 (1 帧)'
+cli.profile.read_2_get_profile_0x_the: '读取 2 : GET_PROFILE 0x%{a0} — 检查 (1 帧)'
+cli.profile.read_back_does_not_match_on: '读取-返回 does 不 match on %{a0}: expected %{a1}, 读取 %{a2}; 设备 answered but 固件 did 不 更改 (没有任何内容 was re已发送)'
+cli.profile.read_back_profile: '读取-返回: 配置 %{a0}'
+cli.profile.set_is_not_a_profile_number: --set %{a0} is 不 a 配置 number (0..=%{a1})
+cli.profile.the_frame_comes_from_the_codec: '%{a0}: 帧 comes 来自codec (base_1ce4de03.pretty.js:167-171), 不 来自a capture on 此设备'
+cli.profile.verdict_the_profile_changed_in_the: 'verdict: 配置 changed in 固件'
+cli.profile.write_set_profile_0x_with_profile: '写入 : SET_PROFILE 0x%{a0}配置 %{a1} — 1 帧'
+cli.profile_ops.byte: byte %{a0} = %{a1}
+cli.profile_ops.cadence_10_ms_before_each_frame: 'cadence : 10 ms 之前 each 帧, %{a0} ms 之后 last'
+cli.profile_ops.check_0x8a_reads_of_profile_compared: '检查   : %{a0} 0x8A 读取 of 配置 %{a1} compared byte by byte'
+cli.profile_ops.check_the_file_reopens_through_the: '检查: 文件 re打开s through via-registry parsersame USB, same matrix和same 槽位 as official layout'
+cli.profile_ops.embedded_json: 'embedded JSON: %{a0}'
+cli.profile_ops.exported: '导出ed  : %{a0} %{a1}:%{a2} -> %{a3}'
+cli.profile_ops.family_does_not_apply_to_via: '--family %{a0} does 不 应用 to via-导出: 使用 via (ten QMK 设备)'
+cli.profile_ops.format_layers_x_matrix_keys_per: 'format   : %{a0} 层, %{a1}x%{a2} matrix, %{a3} 按键 per 层, %{a4} reports'
+cli.profile_ops.from_and_to_are_the_same: '--from %{a0}和--to %{a1} are same 配置: there is 不 复制'
+cli.profile_ops.from_n_is_not_a_profile: --from N is 不 a 配置 number
+cli.profile_ops.from_n_is_required: '--from N is required
+
+
+  %{a0}'
+cli.profile_ops.gen2_bulk_did_not_encode_the: 'gen2 bulk did 不 encode 层: %{a0}'
+cli.profile_ops.geometry_layers_x_28_b_reports: 'geometry  : %{a0} 层, %{a1}x%{a2}, %{a3} 28 B reports'
+cli.profile_ops.hid: 'HID %{a0}:%{a1}: %{a2}'
+cli.profile_ops.invalid_official_definition: 'invalid official definition: %{a0}'
+cli.profile_ops.is_not_among_via_registry_s: '%{a0}:%{a1} is 不 among via-registry''s ten QMK/VIA 设备: %{a2}'
+cli.profile_ops.landing_ms_between_the_last_read: 'landing : %{a0} ms between last 读取和first 写入; 没有任何内容 of target 配置 is 读取 之前'
+cli.profile_ops.no_interface_on_usage_page: 不 interface on usage 页面 %{a0}/%{a1}
+cli.profile_ops.note_was_not_opened_in_the: '不e : was 不 打开ed in VIA app on 此bench; 按键map comes 来自设备, definition is vendor''s official one'
+cli.profile_ops.out_file_json_is_required: '--out FILE.json is required
+
+
+  %{a0}'
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: 'plan: 配置-复制 (gen2), 未发送任何内容'
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: '配置-复制 仅 covers gen2: %{a0} transmits 504 of 层''s 512 bytes, so target 槽位 126和127 would be undefined — 没有任何内容 was 读取 or written'
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: '配置 %{a0}/%{a1} outside 0..=%{a2}: gen2 添加resses %{a3} 配置'
+cli.profile_ops.protocol: 'protocol  : %{a0}'
+cli.profile_ops.read_1_8: '读取 1/8: %{a0}'
+cli.profile_ops.serialisation: 'serialisation: %{a0}'
+cli.profile_ops.short_via_reply_bytes_minimum_32: 'short VIA reply: %{a0} bytes (minimum 32)'
+cli.profile_ops.source_profile_0x8a_reads_b_ms: 'source   : 配置 %{a0} — %{a1} 0x8A 读取 (%{a2} B, %{a3} ms between 页面)'
+cli.profile_ops.source_profile_read_b_pages_ms: 'source   : 配置 %{a0} 读取 (%{a1} B, %{a2} 页面, %{a3} ms between them)'
+cli.profile_ops.target_profile_0x0a_writes_56_b: 'target : 配置 %{a0} — %{a1} 0x0A 写入 (56 B per 页面, commit on last)'
+cli.profile_ops.target_profile_written_pages_in_s: 'target   : 配置 %{a0} written (%{a1} 页面 in %{a2} s)'
+cli.profile_ops.the_board_does_not_know_0xff: 设备 does 不 k否w %{a0} (0xFF in reply)
+cli.profile_ops.the_definition_is_not_an_object: definition is 不 an object
+cli.profile_ops.the_export_did_not_preserve_the: 导出 did 不 preserve definition's USB/matrix
+cli.profile_ops.the_export_did_not_preserve_the_2: 导出 did 不 preserve official layout 槽位
+cli.profile_ops.the_export_does_not_reopen: '导出 does 不 re打开: %{a0}'
+cli.profile_ops.the_frames_come_from_the_codec: '%{a0}: 帧 come 来自codec (0x8a/0x0a, base_1ce4de03.pretty.js), 不 来自a capture on 此bench'
+cli.profile_ops.to_m_is_not_a_profile: --to M is 不 a 配置 number
+cli.profile_ops.to_m_is_required: '--to M is required
+
+
+  %{a0}'
+cli.profile_ops.unexpected_reply_to: 'unexpected reply to %{a0}: %{a1}'
+cli.profile_ops.verdict_profile_is_byte_for_byte: 'verdict  : 配置 %{a0} is byte-for-byte 配置 %{a1} (%{a2} compared)'
+cli.profile_ops.write: '写入 %{a0}/%{a1} : %{a2}'
+cli.profile_ops.write_1: '写入 1/%{a0} : %{a1}'
+cli.profile_ops.zero_layer_keymap_nothing_to_export: 'zero-层 按键map: 没有任何内容 to 导出'
+cli.read_plan.outside_the_read_allowlist_will_not: 'outside 读取 全部owlist (将 不 be 已发送): %{a0}'
+cli.read_plan.page: 页面 %{a0}
+cli.read_plan.read_plan_codec_read_plan_regions: '读取 plan: %{a0} (codec 读取_plan + regions, %{a1}, %{a2} opcode(s))'
+cli.read_plan.read_plan_fixed_list_opcode_s: '读取 plan: %{a0} (fixed list, %{a1} opcode(s))'
+cli.read_plan.read_plan_regions_of_opcode_s: '读取 plan: %{a0} (regions of %{a1}, %{a2} opcode(s))'
+cli.region.a_per_region_backup_cannot_be: a per-region 返回上 can不 be compareda sealed 返回上
+cli.region.apply_with_no_check_on_the: '应用不 检查 on %{a0}: %{a1}; 写入 帧 went out, but 设备 would 不 re-读取 — run again 当 it answers'
+cli.region.backup_without_the_keymap_layers_region: 返回上 无 按键map_层 region
+cli.region.before_the_apply: 之前 应用
+cli.region.change_s_in_compared_region_s: '%{a0} 更改(s) in %{a1} compared region(s)'
+cli.region.does_not_use_per_region_keymap: '%{a0} does 不 使用 per-region --按键map'
+cli.region.dry_run_with_no_backup: dry-run不 返回上
+cli.region.edit_at_runs_past_the_byte: 编辑 at %{a0}..%{a1} runs past %{a2}-byte 按键map
+cli.region.expects_bytes_per_key_got: '%{a0} expects %{a1} bytes 逐键, got %{a2}'
+cli.region.family_field: family
+cli.region.index_outside_layer_0: 索引 %{a0} outside 层 %{a1} (0..%{a2})
+cli.region.invalid_hex_value: invalid hex 值 `%{a0}`
+cli.region.invalid_index: invalid 索引 `%{a0}`
+cli.region.keymap_expects_layer_index_value_e: --按键map expects LAYER:INDEX:VALUE (e.g. base:12:hid:04), got `%{a0}`
+cli.region.layer_outside_the_matrix_0: 层 %{a0} outside %{a1} matrix (0..%{a2})
+cli.region.layer_outside_the_matrix_0_1: 层 %{a0} outside %{a1} matrix (0..1)
+cli.region.no_semantic_change: 不 semantic 更改
+cli.region.per_region_diff: 'per-region diff (%{a0}):'
+cli.region.read_failure: 读取失败
+cli.region.ruilianwei_raw_expects_4_bytes_8: Ruilianwei raw expects 4 bytes (8 hex digits)
+cli.region.slot_of_the_base_layer_is: 槽位 %{a0} of base 层 is Fn 按键 ([0x0A,0x01,0x00,0x00]); vendor does 不 全部ow remapping Fn (Fn按键无法修改)
+cli.region.state_before_the_restore: state 之前 restore
+cli.region.text: '%{a0}: %{a1} — %{a2}'
+cli.region.the_backend_speaks_another_family_than: 返回end speaks a不her family than 设备
+cli.region.unknown_layer_use_base_or_fn: 未知 层 `%{a0}`; 使用 base or fn
+cli.royuan_region.0x8c_came_back_echo_frame_byte: '0x8c came 返回 ECHO: 帧 byte-for-byte identical to request; 设备 did 不 answer'
+cli.royuan_region.0x_came_back_echo_frame_identical: '0x%{a0} came 返回 ECHO: 帧 identical to request in both probes (非ce 0x%{a1}和0x%{a2}); 设备 does 不 answer 此opcode'
+cli.royuan_region.0x_came_back_echo_the_frame: '0x%{a0} came 返回 ECHO: 帧 is byte-for-byte identical to request; 设备 did 不 answer'
+cli.royuan_region.0x_slot_page_came_back_as: 0x%{a0} 槽位 %{a1} 页面 %{a2} came 返回 as an echo of request (%{a3}, 来自%{a4} ms on); 设备 did 不 answer
+cli.royuan_region.1_new_attempt: 1 新建 attempt
+cli.royuan_region.7_bytes_expected_received: 7 bytes expected, %{a0} 已接收
+cli.royuan_region.addresses_profiles: '%{a0} 添加resses %{a1} 配置'
+cli.royuan_region.bytes_expected_received: '%{a0} bytes expected, %{a1} 已接收'
+cli.royuan_region.get_fn_0x90_echoes_on_the: 'GET_FN (0x90) echoes on HE65 V2: Fn 层 is neither 读取, captured 否r written on gen2'
+cli.royuan_region.magnetic_block_of_bytes_is_not: magnetic block of %{a0} bytes is 不 a sequence of %{a1}-byte 页面 (ceiling %{a2} bytes); 文件 is 不 what 此设备 读取
+cli.royuan_region.new_attempts: '%{a0} 新建 attempts'
+cli.royuan_region.profile_page: '%{a0} (配置 %{a1}, 页面 %{a2})'
+cli.royuan_region.slot: 槽位 %{a0}
+cli.royuan_region.slot_of_the_fn_layer: 槽位 %{a0} of Fn 层
+cli.royuan_region.sub_page: '%{a0} (sub %{a1}, 页面 %{a2})'
+cli.royuan_region.the_layer_has_bytes_this_slot: '%{a0} 层 has %{a1} bytes; 此槽位 f全部s outside'
+cli.royuan_region.the_layer_has_slots: 层 has %{a0} 槽位
+cli.royuan_region.the_measured_magnetic_block_is_gen2: measured magnetic block is gen2's (0xE5/0x65)
+cli.screen.320x172_240x240_or_394x142: 320x172, 240x240 or 394x142
+cli.screen.ack_ac_aa_aa_55_55: 'ack : AC AA AA 55 55 — 清除 确认ed by panel'
+cli.screen.ack_no_reply_the_clear_was: 'ack : 不 reply (%{a0}); 清除 was 不 确认ed'
+cli.screen.action_image: 图像
+cli.screen.animation: 动画
+cli.screen.animation_requires_delay_ms_n_1: '--动画 requires --延迟-ms N (1..=255): 0 is still-图像 mark'
+cli.screen.brightness: 亮度
+cli.screen.brightness_is_not_a_number_0: --亮度 %{a0} is 不 a number (0..=100)
+cli.screen.brightness_outside_0: --亮度 %{a0} outside 0..=%{a1}
+cli.screen.cadence_ms_between_pages_no_read: 'cadence : %{a0} ms between 页面, 不 读取 之前 写入'
+cli.screen.clear: 清除
+cli.screen.clock: 'clock      : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}'
+cli.screen.clock_2: clock
+cli.screen.could_not_convert_the_system_clock: could 不 convert system clock to local time
+cli.screen.delay_0_still_image: '延迟      : 0 (still 图像)'
+cli.screen.delay_ms_is_not_a_millisecond: --延迟-ms %{a0} is 不 a millisecond number
+cli.screen.delay_ms_outside_1_255_byte: '延迟 %{a0} ms outside 1..=255: byte 3 is a u8和0 marks a still 图像; 未发送任何内容'
+cli.screen.delay_ms_per_frame: '延迟      : %{a0} ms per 帧'
+cli.screen.directory: 'directory    : %{a0}'
+cli.screen.effect: 效果
+cli.screen.effect_is_not_a_byte_0: --效果 %{a0} is 不 a byte (0..=255)
+cli.screen.effect_raw_byte_the_vendor_publishes: '效果 : %{a0} (raw byte: vendor publishes 不 vocabulary)'
+cli.screen.expected_ack_ac_aa_aa_55: 'expected ack : AC AA AA 55 55 之后 帧'
+cli.screen.file: '文件      : %{a0}'
+cli.screen.format: 'format     : %{a0}'
+cli.screen.format_and_page_ms_only_work: --format和--页面-ms 仅 work--图像/--动画
+cli.screen.format_unknown_use_rgb565_or_rgb888: --format %{a0} 未知; 使用 rgb565 or rgb888
+cli.screen.frame: '帧 %{a0}  : %{a1}'
+cli.screen.frame_2: '帧  : %{a0}'
+cli.screen.frame_b_pages: '帧      : %{a0} B, %{a1} 页面'
+cli.screen.frame_page: 帧 %{a0} · 页面 %{a1}
+cli.screen.frames_b_each_delay_ms: '帧     : %{a0} (%{a1} B each, 延迟 %{a2} ms)'
+cli.screen.image: '图像 %{a0}: %{a1}'
+cli.screen.inconsistent_plan_pages_computed_encoded: 'inconsistent plan: %{a0} 页面 computed, %{a1} encoded'
+cli.screen.is_x_and_the_first_frame: '%{a0} is %{a1}x%{a2}和first 帧 is %{a3}x%{a4}: 全部 帧 need same geometry'
+cli.screen.language: language
+cli.screen.language_code: 'language    : %{a0} (code %{a1})'
+cli.screen.language_unknown_use_zh_en_or: --language %{a0} 未知; 使用 zh, en or ja
+cli.screen.no_image_file_in_the_directory: 不 图像 文件 in directory
+cli.screen.page_ms_is_not_a_millisecond: --页面-ms %{a0} is 不 a millisecond number
+cli.screen.page_ms_is_too_large_maximum: --页面-ms %{a0} is too large (maximum 1000)
+cli.screen.panel_x: 'panel      : %{a0}x%{a1}'
+cli.screen.pick_one_action_per_call_image: 'pick one 操作 per c全部: --图像, --动画, --clock, --清除, --language, --亮度 or --效果'
+cli.screen.plan_frames_pages_of_b: 'plan: %{a0} 帧, %{a1} 页面 of %{a2} B'
+cli.screen.plan_one_write_frame: 'plan: %{a0} — one 写入 帧'
+cli.screen.read_none_before_the_write: '读取 : 无 之前 写入'
+cli.screen.rgb565_0x25_2_b_pixel_big: rgb565 (0x25, 2 B/pixel, big-endian)
+cli.screen.rgb888_0x29_3_b_pixel_channel: rgb888 (0x29, 3 B/pixel, channel order 不 established)
+cli.screen.screen_animation_plan_nothing_sent: 屏幕 — 动画 plan (没有任何内容 已发送)
+cli.screen.screen_image_plan_nothing_sent: 屏幕 — 图像 plan (没有任何内容 已发送)
+cli.screen.sending_animation_of_frames_pages_per: '正在发送: 动画 of %{a0} 帧, %{a1} 页面 per 帧, 延迟 %{a2} ms'
+cli.screen.sending_image_x_pages_ms_between: '正在发送: 图像 %{a0}x%{a1}, %{a2} 页面, %{a3} ms between 页面'
+cli.screen.sent_0x27_language: '已发送: 0x27 language %{a0}'
+cli.screen.sent_0x28_with: '已发送: 0x28%{a0}:%{a1}:%{a2}'
+cli.screen.sent_0x2b_effect: '已发送: 0x2B 效果 %{a0}'
+cli.screen.sent_0x2e_brightness: '已发送: 0x2E 亮度 %{a0}'
+cli.screen.sent_0xac_clear: '已发送: 0xAC (清除)'
+cli.screen.sent_pages_frames_in_s: '已发送  : %{a0} 页面 (%{a1} 帧) in %{a2} s'
+cli.screen.sent_pages_in_s: '已发送  : %{a0} 页面 in %{a1} s'
+cli.screen.system_clock_before_1970: 'system clock 之前 1970: %{a0}'
+cli.screen.target_hid_64_b_feature_report: 'target : HID %{a0}:%{a1}, 64 B feature report, report id 0'
+cli.screen.text: '%{a0}: %{a1}'
+cli.screen.the_frame_comes_from_the_codec: '%{a0}: 帧 comes 来自codec (sonix-codec/src/屏幕.rs), 不 来自a capture on 此bench'
+cli.screen.the_header_and_checksum_come_from: '%{a0}: header和检查sum come 来自codec, 不 来自a capture'
+cli.screen.the_header_says_x_but_decoding: header says %{a0}x%{a1} but decoding gave %{a2}x%{a3}
+cli.screen.the_image_is_x_the_codec: 图像 is %{a0}x%{a1}; codec contract 仅 accepts %{a2} — 未发送任何内容
+cli.screen.the_panel_replied_instead_of_ac: panel replied %{a0} instead of AC AA AA 55 55; 清除 was 不 确认ed
+cli.screen.too_many_frames_the_x_panel: 'too many 帧: %{a0} (%{a1}x%{a2} panel accepts at most %{a3}); 未发送任何内容'
+cli.settings.autoos: 自动os := %{a0}
+cli.settings.autoos_2: '自动os  : %{a0}'
+cli.settings.autoos_3: 自动os %{a0}
+cli.settings.autoos_before: '自动os 之前: %{a0}'
+cli.settings.autoos_before_undetermined: '自动os 之前: undetermined — %{a0}'
+cli.settings.before_after_1_frame_each_never: '之前/之后: %{a0} (1 帧 each, never 按键map)'
+cli.settings.debounce: debounce := %{a0}
+cli.settings.debounce_2: 'debounce : %{a0}'
+cli.settings.debounce_3: debounce %{a0}
+cli.settings.debounce_before: 'debounce 之前: %{a0}'
+cli.settings.debounce_before_undetermined: 'debounce 之前: undetermined — %{a0}'
+cli.settings.expected_key_value_got_use_debounce: expected KEY=VALUE, got %{a0}; 使用 debounce=5, sleeptime=120, 自动os=1, kboption=00000000
+cli.settings.kboption: kboption := %{a0}
+cli.settings.kboption_anti_mistouch_and_wasd_are: 'kboption: anti-mistouch和wasd are 0 or 1'
+cli.settings.kboption_before: 'kboption 之前: %{a0}'
+cli.settings.kboption_expects_10_hex_digits_5: 'kboption expects 10 hex digits (5 bytes: os, fn, anti, rt/25, wasd), got %{a0}'
+cli.settings.kboption_fn_anti_rt_ms_wasd: 'kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}'
+cli.settings.kboption_is_not_hexadecimal: 'kboption: %{a0} is 不 hexadecimal'
+cli.settings.kboption_rt_25_above_5_125: 'kboption: rt/25 = %{a0} above 5 (125 ms); vendor 读取 此byte as 0 above'
+cli.settings.kboption_system_byte_outside_0_3: 'kboption: system byte %{a0} outside 0..=3 (0 win, 1 mac, 2 ios, 3 android)'
+cli.settings.plan_configuration_write_s_one_frame: 'plan: %{a0} configuration 写入(s) (%{a1}), one 帧 each'
+cli.settings.read_back_autoos: '读取-返回: 自动os %{a0}'
+cli.settings.read_back_debounce: '读取-返回: debounce %{a0}'
+cli.settings.read_back_kboption: '读取-返回: kboption %{a0}'
+cli.settings.read_back_sleeptime_min: '读取-返回: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.set_requires_key_value_e_g: --set requires KEY=VALUE (e.g. --set debounce=5)
+cli.settings.sleeptime_before_min: 'sleeptime 之前: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.sleeptime_before_undetermined: 'sleeptime 之前: undetermined — %{a0}'
+cli.settings.sleeptime_expected_1_or_4_numbers: 'sleeptime: expected 1 or 4 numbers (e.g. 120 or 120,120,1680,1680), got %{a0}'
+cli.settings.sleeptime_is_not_a_number: 'sleeptime: %{a0} is 不 a number'
+cli.settings.sleeptime_min: sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min
+cli.settings.sleeptime_min_2: 'sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.the_frames_come_from_the_codec: '%{a0}: 帧 come 来自codec (base_1ce4de03.pretty.js), 不 来自a capture on 此设备'
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: '未知 设置: %{a0}; 使用 debounce, sleeptime, 自动os or kboption'
+cli.settings.verdict_auto_os_confirmed_by_read: 'verdict: 自动-OS 确认ed by 读取-返回'
+cli.settings.verdict_debounce_confirmed_by_read_back: 'verdict: debounce %{a0} 确认ed by 读取-返回'
+cli.settings.verdict_kboption_confirmed_by_read_back: 'verdict: kboption 确认ed by 读取-返回'
+cli.settings.verdict_sleeptime_confirmed_by_read_back: 'verdict: sleeptime 确认ed by 读取-返回'
+cli.slotwrite.dry_run_nothing_was_sent_use: 'dry-run: 未发送任何内容; 使用 --是 to 写入 to %{a0}:%{a1}'
+cli.slotwrite.identity: 'identity: %{a0}'
+cli.slotwrite.read_back_slot: '读取-返回: 槽位 %{a0} = %{a1} (%{a2})'
+cli.slotwrite.restore_confirmed_by_read_back: restore 确认ed by 读取-返回
+cli.slotwrite.restore_did_not_confirm_the_original: 'restore did 不 确认 original: expected %{a0}, 读取 %{a1}'
+cli.slotwrite.restore_slot: 'restore: 槽位 %{a0} = %{a1}'
+cli.slotwrite.slot_profile_writes_with_frame: '槽位 %{a0} 配置 %{a1}: 写入 %{a2}帧 %{a3}'
+cli.slotwrite.the_write_did_not_reach_the: 写入 did 不 reach 固件; 槽位 is unchanged
+cli.slotwrite.verdict_the_board_answered_but_the: 'verdict: 设备 answered, but 槽位 did 不 更改'
+cli.slotwrite.verdict_the_value_reached_the_firmware: 'verdict: 值 reached 固件'
+cli.slotwrite.write_frame_sent: 写入 帧 已发送
+cli.stream.audio_device_is_not_in_the: audio 设备 `%{a0}` is 不 in sound server list (%{a1}); 使用 --list-设备
+cli.stream.audio_enumeration_absent_pactl_is_not: 'audio enumeration ab已发送: `pactl` is 不 on PATH; 脉冲/PipeWire stack exposes socket, but CLI has 不 listing tool和`epomaker-music` does 不 re-导出 introspection'
+cli.stream.audio_sources: 'audio sources (%{a0}):'
+cli.stream.average_colour: 'average colour: %{a0}'
+cli.stream.backend: '返回end  : %{a0}'
+cli.stream.cannot_open_hid_vendor_collection_0xffff: 'can不 打开 HID %{a0}:%{a1} (vendor collection 0xffff/2): %{a2}'
+cli.stream.cannot_run_pactl: 'can不 run `pactl`: %{a0}'
+cli.stream.cannot_start_audio_capture: 'can不 开始 audio capture: %{a0}'
+cli.stream.cannot_validate: 'can不 validate `%{a0}`: %{a1}'
+cli.stream.capture: 'capture: %{a0}'
+cli.stream.cpu_at_c: 'CPU    : %{a0} % at %{a1} °C'
+cli.stream.default_sink_monitor: 默认 sink monitor [%{a0}]
+cli.stream.detected: '%{a0} (detected)'
+cli.stream.device_with_no_value_use_a: --设备不 值; 使用 a source 名称 or @DEFAULT_MONITOR@
+cli.stream.disk_gib_free_of_gib: 'disk   : %{a0} GiB free of %{a1} GiB'
+cli.stream.duration: '持续时间 : %{a0}'
+cli.stream.duration_invalid_use_seconds_greater_than: '--持续时间 invalid: `%{a0}` (使用 秒, greater than zero)'
+cli.stream.family: 'family  : %{a0}'
+cli.stream.first_frame: 'first 帧: %{a0}'
+cli.stream.fps: '%{a0} fps'
+cli.stream.fps_invalid_use_a_number_greater: '--fps invalid: `%{a0}` (使用 a number greater than zero)'
+cli.stream.fps_nominal_capture_fps: '%{a0} fps (否minal capture %{a1} fps)'
+cli.stream.frame: '帧   : %{a0}'
+cli.stream.frame_s_in_s_effective_rate: '%{a0} 帧(s) in %{a1} s — 效果ive rate %{a2} fps'
+cli.stream.frame_s_in_s_rate_not: '%{a0} 帧(s) in %{a1} s — rate 不 measured (single 帧)'
+cli.stream.gain_tilt_contrast_release_min_db: gain %{a0}, tilt %{a1}, contrast %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} 帧
+cli.stream.hid: 'HID %{a0}: %{a1}'
+cli.stream.hid_64_byte_feature_report_report: HID %{a0}, 64-byte feature report, report id 0
+cli.stream.hz_hop: '%{a0} (%{a1} Hz, hop %{a2})'
+cli.stream.interval_invalid_use_seconds_greater_than: '--interval invalid: `%{a0}` (使用 秒, greater than zero)'
+cli.stream.invalid_0x22_frame: 'invalid 0x22 帧: %{a0}'
+cli.stream.invalid_expected_a_number: '%{a0} invalid: `%{a1}` (expected a number)'
+cli.stream.invalid_expected_an_integer: '%{a0} invalid: `%{a1}` (expected an integer)'
+cli.stream.invalid_use_an_integer_0: '%{a0} invalid: `%{a1}` (使用 an integer ≥ 0)'
+cli.stream.json: 'json: %{a0}'
+cli.stream.kernel_proc_hwmon_statvfs: 'kernel: /proc, hwmon, statvfs(%{a0})'
+cli.stream.label_the_frames_do_not_change: '%{a0} (label; 帧 do 不 更改)'
+cli.stream.last_colour: 'last colour: %{a0}'
+cli.stream.levels: 'levels  : %{a0}'
+cli.stream.monitor: 'monitor  : %{a0}'
+cli.stream.monitor_2: (monitor)
+cli.stream.mount: 'mount   : %{a0}'
+cli.stream.music: 'music: %{a0}'
+cli.stream.music_2: music %{a0}:%{a1} — %{a2}
+cli.stream.network_gib_sent_gib_received_since: 'network  : %{a0} GiB 已发送, %{a1} GiB 已接收 (since boot)'
+cli.stream.no_audio_on: '不 audio on %{a0}: %{a1}'
+cli.stream.no_ceiling: 不 ceiling
+cli.stream.no_ceiling_nominal_capture_fps: 不 ceiling (否minal capture %{a0} fps)
+cli.stream.no_listed_source: 不 listed source
+cli.stream.no_screen: '不 屏幕: %{a0}'
+cli.stream.no_sensor_no_panel_metric_could: '不 sensor: 不 panel metric could be 读取 (%{a0}); refusing to 发送 an 全部-zero 0x22 帧'
+cli.stream.note_parameters_validated_in_the_vendor: '不e : parameters validated in vendor Configure; 帧 curve remains measurement in epomaker-music'
+cli.stream.nothing_was_sent: '%{a0}: %{a1}; 未发送任何内容'
+cli.stream.oled_panel: oled-panel %{a0}:%{a1} — %{a2}
+cli.stream.once_and_interval_contradict_each_other: '--once和--interval contradict each other: one measures once, other 重复s; pick one'
+cli.stream.outside_the_vendor_range_nothing_was: '%{a0} = %{a1} outside vendor range %{a2}..=%{a3}; 没有任何内容 was captured'
+cli.stream.pactl_list_short_sources_failed: '`pactl list short sources` 失败 (%{a0}): %{a1}'
+cli.stream.plan_one_0x22_frame_per_measurement: 'plan : one 0x22 帧 per measurement; 未发送任何内容 (使用 --是 to 写入)'
+cli.stream.plan_one_frame_per_capture_nothing: 'plan : one 帧 per capture; 未发送任何内容 (使用 --是 to 写入)'
+cli.stream.plan_one_frame_per_iteration_nothing: 'plan : one 帧 per iteration; 未发送任何内容 (使用 --是 to 写入)'
+cli.stream.ram_gib_used_of_gib: 'RAM    : %{a0} GiB used of %{a1} GiB'
+cli.stream.rhythm: 'rhythm  : %{a0}'
+cli.stream.screen_frame_with_bytes_expected: 屏幕 帧%{a0} bytes, expected %{a1}
+cli.stream.screen_sync: 屏幕-sync %{a0}:%{a1} — %{a2}
+cli.stream.sent_sink_confirmed: '已发送   : %{a0} (sink 确认ed %{a1})'
+cli.stream.sink: 'sink   : %{a0}'
+cli.stream.target: 'target  : %{a0}'
+cli.stream.target_fps: 'target fps: %{a0}'
+cli.stream.target_hid_64_b_feature_report: 'target  : HID %{a0}:%{a1}, 64 B feature report, report id 0'
+cli.stream.text: '%{a0} [%{a1}]'
+cli.stream.the_capture_ended_before_the_first: capture ended 之前 first 帧
+cli.stream.the_sources_did_not_answer: sources did 不 answer
+cli.stream.undeclared_frames_do_not_change_with: undeclared (帧 do 不 更改family)
+cli.stream.until_ctrl_c: until Ctrl-C
+cli.stream.warning_write_14_01_is_the: '警告 : %{a0} 写入 — 14 01 is iot_manager 帧, 不 确认ed on 此设备'
+cli.stream.warning_write_52_59_0d_is: '警告 : %{a0} 写入 — 52 59 0D is iot_manager 帧, 不 确认ed on 此设备'
+cli.stream.warning_write_the_0x22_frame_was: '警告 : %{a0} 写入 — 0x22 帧 was never 确认ed on 此设备'
+cli.usage.fn_read: 'usage: epomaker fn-读取 VID PID [--配置 N] [--页面 N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]'
+cli.usage.lighting: 'usage: epomaker 灯光 VID PID [--get] [--set 模式=N,速度=N,亮度=N,r=H,g=H,b=H] [--plan|--是] [--family F]'
+cli.usage.macro: 'usage: epomaker 宏 VID PID [--list] [--show N] [--set N --text ''LINHA''] [--删除 N] [--plan|--是] [--配置 N] [--os win|mac|ios|android] [--gap-ms N] [--family F]'
+cli.usage.mouse: 'usage: epomaker 鼠标 VID PID [--get] [--set CHAVE=VALOR ...] [--plan|--是] [--配置 N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-步骤 N] [--sensor NOME] [--gap-ms N]'
+cli.usage.mouse_remap: 'usage: epomaker 鼠标 remap VID PID [--get] [--set N=FUNÇÃO ...] [--配置 N] [--plan|--是]'
+cli.usage.pan1080: 'usage: epomaker pan1080 VID PID [--设备-id N]'
+cli.usage.profile: 'usage: epomaker 配置 VID PID [--set N] [--plan|--是] [--family F]'
+cli.usage.profile_copy: 'usage: epomaker 配置-复制 VID PID --from N --to M [--plan|--是] [--family F]'
+cli.usage.screen: 'usage: epomaker 屏幕 VID PID --图像 PATH | --动画 DIR --延迟-ms N | --clock | --清除 | --language zh|en|ja | --亮度 N | --效果 N [--format rgb565|rgb888] [--页面-ms N] [--plan|--是]'
+cli.usage.settings: 'usage: epomaker 设置 VID PID [--get] [--set debounce=N] [--sleeptime=N] [--自动os=N] [--kboption=HEX] [--plan|--是] [--family F]'
+cli.usage.usage_epomaker_backup_vid_pid_out: 'usage: epomaker 返回上 VID PID --out PATH [--不e TEXT] [--plan] [--全部ow-partial]'
+cli.usage.usage_epomaker_diff_path_a_path: 'usage: epomaker diff PATH_A PATH_B'
+cli.usage.usage_epomaker_extras_vid_pid_info: 'usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-颜色|屏幕-读取|宏-legacy> [--是]'
+cli.usage.usage_epomaker_keymap_read_vid_pid: 'usage: epomaker 按键map-读取 VID PID [--配置 N] [--son N] [--gap-ms N]'
+cli.usage.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker 灯光 per按键 VID PID [--get|--set|--restore|--one-按键-probe] [...]
+
+
+  %{a0}'
+cli.usage.usage_epomaker_magnetic_restore_backup_path: 'usage: epomaker magnetic restore --返回上 PATH [VID PID] [--是]'
+cli.usage.usage_epomaker_music_vid_pid_family: 'usage: epomaker music VID PID [--family F] [--持续时间 S] [--设备 SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-帧 N] [--plan|--是] [--json]
+
+  ou: epomaker music --list-设备 [--json]'
+cli.usage.usage_epomaker_oled_panel_vid_pid: 'usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--是] [--json]'
+cli.usage.usage_epomaker_probe_sweep_vid_pid: 'usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--停止-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--帧 HEX] [--list-candidates] [--resume-after-超时] [--resume-wait-ms N]'
+cli.usage.usage_epomaker_raw_vid_pid_opcode: 'usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]'
+cli.usage.usage_epomaker_restore_path_plan_yes: 'usage: epomaker restore PATH [--plan|--是] [VID PID]'
+cli.usage.usage_epomaker_screen_sync_vid_pid: 'usage: epomaker 屏幕-sync VID PID [--monitor N] [--fps N] [--持续时间 S] [--plan|--是]'
+cli.usage.usage_epomaker_sled_vid_pid_get: 'usage: epomaker sled VID PID [--get] [--set ...] [--plan|--是]'
+cli.usage.usage_epomaker_slot_write_vid_pid: 'usage: epomaker 槽位-写入 VID PID --槽位 N [--配置 N] [--值 HEX4] [--restore HEX4] [--是]'
+cli.usage.usage_epomaker_variants_resolve_variant_command: 'usage: epomaker variants resolve <variant> <COMMAND_NAME>'
+cli.usage.usage_epomaker_vid_pid: 'usage: epomaker %{a0} VID PID [...]'
+cli.usage.usage_epomaker_wireless_status_vid_pid: 'usage: epomaker 无线 状态 VID PID [--json]'
+cli.usage.via_export: 'usage: epomaker via-导出 VID PID --out FILE.json [--family via]'
+cli.usage.wireless_plan: 'usage: epomaker 无线 plan --channel 1..5 | --pair 24g|bt | --target 24g|有线|cycle|bt1..bt5 [--槽位 N] [--配置 N] [--层 base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]'
+cli.watch.subscribed_event_s_board_s: 'subscribed: %{a0} 事件(s) [%{a1}], %{a2} 设备(s)%{a3}'
+cli.watch.subscription_refused: 'subscription refused: %{a0}'
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: '蓝色tooth channels: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)'
+cli.wireless.command_set_connection_channel_does_not: 'command : SET_CONNECTION_CHANNEL does 不 exist on %{a0} (channel %{a1} validated, but 不 帧)'
+cli.wireless.command_set_connection_channel_does_not_2: 'command : SET_CONNECTION_CHANNEL does 不 exist on %{a0} (pairing/2.4G is also a 0x0E function)'
+cli.wireless.connection_as_a_key_function_tag: 连接ion as a 按键 function (tag 0x0E) — 未发送任何内容
+cli.wireless.connection_raw_byte_the_vendor_reads: '连接ion : %{a0} (raw byte; vendor 读取 it和does 不 interpret it)'
+cli.wireless.device_id_0x: '设备 id   : %{a0} (0x%{a1})'
+cli.wireless.dry_run_nothing_was_sent: 'dry-run : 未发送任何内容'
+cli.wireless.family_expects_gen2_yc500_got: --family expects gen2|yc500, got %{a0}
+cli.wireless.firmware_major_minor: '固件   : %{a0} (major %{a1} / mi否r %{a2})'
+cli.wireless.frame_slot_write_profile_slot_commit: '帧  : %{a0} (%{a1} 槽位 写入, 配置 %{a2}, 槽位 %{a3}, %{a4}, commit)'
+cli.wireless.function: 'function: %{a0}'
+cli.wireless.layer_expects_base_fn_got: --层 expects base|fn, got %{a0}
+cli.wireless.note_2_4g_dongle_status_is: '不e     : 2.4G dongle 状态 is 0xF7 — `epomaker 状态 VID PID`'
+cli.wireless.os_expects_win_mac_android_ios: --os expects win|mac|android|ios, got %{a0}
+cli.wireless.pair_expects_24g_bt_got: --pair expects 24g|bt, got %{a0}
+cli.wireless.plan_write_the_connection_function_into: 'plan : 写入 连接ion function into 按键map —is how vendor switches link'
+cli.wireless.raw_reply: 'raw reply   : %{a0}'
+cli.wireless.reply_0x8f: 'reply 0x8F  : %{a0}'
+cli.wireless.slot: '槽位  : %{a0}'
+cli.wireless.slot_mode_target: '%{a0} 槽位 %{a1} 模式=%{a2} target=%{a3}'
+cli.wireless.target_expects_24g_wired_cycle_bt1: --target expects 24g|有线|cycle|bt1..bt5, got %{a0}
+cli.wireless.unknown_wireless_subcommand: '未知 无线 subcommand: %{a0}
+
+
+  %{a1}'
+cli.wireless.wireless_plan: '无线 plan: %{a0}'
+cli.wireless.wireless_plan_requires_channel_n_pair: '无线 plan requires --channel N, --pair 24g|bt or --target ...
+
+  %{a0}'
+cli.wireless.wireless_status_0x8f_no_reply: '无线 状态: 0x8F 不 reply: %{a0}'
+cli.wireless.wireless_status_0x8f_reply_outside_the: '无线 状态: 0x8F reply outside layout: %{a0}'
+cli.wireless.wireless_status_did_not_open: '无线 状态: did 不 打开 %{a0}:%{a1}: %{a2}'
+cli.wireless.wireless_status_the_board_returned_the: '无线 状态: 设备 returned 0x8F request itself (echo) — 不 状态. 开 2.4G via dongle, 使用 `epomaker 状态` for 0xF7 帧.'
+cli.write_path.applied: 已应用
+cli.write_path.change_s_slot_s_macro_s: '%{a0} 更改(s): %{a1} 槽位(s), %{a2} 宏(s), %{a3} 灯光, identity %{a4}'
+cli.write_path.different: different
+cli.write_path.index_outside_the_layer_0_127: 索引 %{a0} outside 层 (0..127)
+cli.write_path.invalid_lighting_speed: 'invalid 灯光 速度: %{a0}'
+cli.write_path.invalid_value: invalid 值 `%{a0}`
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: '灯光: 写入 opcode %{a0} (模式 %{a1}, 亮度 %{a2}, colour %{a3}%{a4}%{a5})'
+cli.write_path.macro_expects_macro_mode_index: 宏 expects 宏:MODE,INDEX
+cli.write_path.no_byte_was_sent_without_yes: 不 byte was 已发送 (无 --是)
+cli.write_path.nothing_to_write: 没有任何内容 to 写入
+cli.write_path.profile_layer_slot_writes_opcode_bytes: '配置 %{a0} 层 %{a1} 槽位 %{a2} → %{a3}: 写入 opcode %{a4} (bytes %{a5})'
+cli.write_path.profile_outside_the_protocol_0_7: 配置 %{a0} outside protocol (0..7)
+cli.write_path.raw_expects_exactly_4_bytes: raw expects exactly 4 bytes
+cli.write_path.re_reads_with_opcode_to_check: re-读取 %{a0}opcode %{a1} to 检查
+cli.write_path.same: same
+cli.write_path.slot_of_profile_is_the_fn: 槽位 %{a0} of 配置 %{a1} is Fn 按键 ([0x0A,0x01,0x00,0x00]); vendor does 不 全部ow remapping Fn (Fn按键无法修改)
+cli.write_path.the_re_read_file_is_not: re-读取 文件 is 不 written 返回上
+cli.write_path.write_opcodes_verify: '写入 opcodes: %{a0} | 验证: %{a1}'
+cli.write_path.write_plan_write_s: '写入 plan (%{a0}): %{a1} 写入(s)'
+cli.data.unknown: 未知
+cli.table.field: field
+cli.table.value: 值
+cli.table.origin: origin
+cli.table.write: 写入
+cli.table.key: 按键
+cli.table.before: 之前
+cli.table.after: 之后

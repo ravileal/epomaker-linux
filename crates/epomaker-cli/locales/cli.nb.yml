@@ -1,0 +1,1187 @@
+_version: 1
+cli.help.advanced: "epomaker advanced — combo, DKS, travel og DPI i dry-run (uten HID)\n\nBRUK:\n    epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]\n                                   [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]\n                          [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]\n                          [--states1 a,b,c,d] ... [--entry N] [--json]\n    epomaker advanced travel MM [--model-min MM] [--model-max MM]\n                                [--model-step MM] [--json]\n    epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]\n                            [--range MIN-MAX:STEP]... [--json]\n\ncombo  2–3 HID-bruker (0x04-0xE7). 1 tast, 3 like og ikke-HID-medlem avvises.\n       Skriver ut sporet `[00 k1 k2 k3]` og skriverammen for ett spor.\ndks    fire nivåer per vandring: make1/make2/break1/break2 i mm + 4 handlinger og 4\n       masker. Overlappende områder eller områder som ikke dekker vandringen avvises.\n       Skriver ut de 16 bytene i `SET_MAGNETIC_AXIS_DKS_DATA`.\ntravel verdi i mm; område 0.10..=3.30, steg 0.005, globalt tak 3.3; en modell\n       kan bringe eget steg via --model-step.\ndpi    registerområde (opptil 52000) og steg per sensor (PAW3955/PAW3311/...),\n       med --range for dpiStepRanges-overstyringen.\n\nTall godtar 0x. Ingenting sendes til noen enhet.\n"
+cli.help.effects: "epomaker effects — leverandørens effekttabeller, per familie\n\nBRUK:\n    epomaker effects [gen2|yc500|all]\n\nUten argument listes begge familiene. For hver effekt vises tråd-ID-en,\nleverandørens nøkkel, EN-etiketten og ZH-etiketten. Sidelyset listes separat\nfordi det har egen tabell. Tilfeldig farge vises ikke som kommando: det er\nnibblen dazzle/rainbow i selve SET_LEDPARAM, ikke en opcode.\n"
+cli.help.extras: "epomaker extras — ROYUAN-kommandoer fra Bølge B (gen2 og yc500)\n\nBRUK:\n    epomaker extras VID PID [--family F] <underkommando> [flagg]\n\nLesinger (sender GET, uten --yes):\n    info\n        GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; på yc500 også\n        GET_KEY_MAGNETISM_MODE 0x9D (gen2 har ikke 0x1D/0x9D).\n    report-rate [--get]\n        GET_REPORT 0x83 (gen2) / 0x84 (yc500), indeks i byte 2.\n    kboption [--get]\n        GET_KBOPTION 0x86 på yc500 (bitfelt, 3 bytes). På gen2 bruk `settings`.\n    screen-read --kind 16|24 --frame N --total N --delay N --width W --height H\n                [--channel N] [--yes]\n        Bygger og sender GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 og viser\n        ack-en og råbufferen. Layouten for svarnyttelasten står IKKE i pakken:\n        bare ack-en (byte 1 == 1) dekodes.\n\nSkrivinger (plan i hex; --yes for å sende; --plan vinner over --yes):\n    magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]\n              [--mode comfort|sensitive|gaming|custom]\n        SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,\n        SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (begge familiene) og\n        SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E kalibrerer på ekte:\n        firmwaren sveiper vandringen i 2 s.\n    kboption --set BITFIELD,FN,PS [--channel N]\n        SET_KBOPTION 0x06 på yc500, bitfelt med 8 flagg i hex.\n    report-rate --set HZ [--channel N]\n        SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz finnes ikke på yc500.\n    gif --frame N --frames N --delay MS [--colours PATH]\n        SET_USERGIF 0x12 + start (gen2) eller 0x18 + 0x19 (yc500). --colours er en\n        binærfil med RGB-trippler; taket er 384 bytes (128 taster).\n    weather --forecast T,STATUS [--forecast ...] [--night]\n        SET_OLEDWEATHER 0x2A, yc500, opptil tre varsler.\n    sku --set N --company NAVN\n        SET_SKU 0x50, gen2, og bare med --company TITANHUB (leverandørens port).\n    sync-color --colours PATH\n        sendSyncColor 0x0F, gen2, sider à 56 bytes.\n    macro-legacy --slot N --blob HEX\n        SET_MACRO 0x0B fra yc500-baseklassen (den konkrete bruker 0x16).\n\nIngen ny kommando sender reset, erase, bootloader eller flash: de opcodeene står\npå blokklisten og kommandoen skriver ut årsaken i stedet for å bygge en ramme.\n"
+cli.help.fields: "epomaker fields — leverandørregisterets 34 felter, per modell\n\nBRUK:\n    epomaker fields [MODELL] [--json] [--check]\n    epomaker fields [MODELL] --set FELT=VERDI [--key N]\n\nMODELL    et stykke av navnet (`HE65`), productNum (`3417`) eller `VID PID`.\n          Uten argument er standarden `HE65 V2`.\n--json    én JSON-linje per felt, med verdi, opprinnelse og status.\n--check   validerer erklærte områder (min<=max, steg>0, verdi innenfor) og\n          leverandørkonvoluttens; går ut med 1 hvis noen er feil.\n--set     validerer verdien mot feltets område og skriver ut dry-run-planen for\n          underkommandoen som skriver (ingenting sendes). Krever --key N på felter\n          per tast (travel, lift, dead-zone, rt-*).\n\nEt felt leverandørens register publiserer som `null` vises som\n`null (mangler hos leverandøren)`. Det er data leverandøren ikke publiserer for den\nmodellen: det blir ikke null (tallet), og lukkes ikke av vår kode.\n"
+cli.help.fn_read: "epomaker fn-read — les Fn-laget (0x90) og skriv ut dekodede spor\n\nBRUK:\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan] [--gap-ms N]\n\nGen2-forespørselen er forseglet: [0x90, os, profil, 0xFF, side, 0, 0, sjekksum] — med\nstandardverdiene for HE65 V2 blir det `90 00 00 ff 00 00 00 70` (win, profil 0,\nvakt, side 0). Systembyten er IKKE enumens code(): leverandøren bruker\nwin 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).\n\nUten --page: de åtte sidene à 64 bytes, én lesing om gangen med --gap-ms\n(standard 40) mellom dem, sammenføyd til 512 bytes (128 spor à 4 bytes); bare\ntilknyttede spor vises, pluss et sammendrag. Med --page N (0..=7): bare den siden,\nmed alle 16 sporene, også gjennomsiktige.\n\nEn side som kommer tilbake byte for byte lik forespørselen er ekko: ekkoer alle åtte,\nhar kortet intet Fn-lag bak 0x90 og kommandoen avbryter (utgang 3); ekkoer bare\nnoen, navngir advarselen hvilke og resten dekodes.\n\n--plan skriver ut de åtte forespørselsidene i hex og åpner ikke enheten.\n--family F (gen2|yc500): yc500 ber om [0x90, profil, side] — uten systembyte\nog uten vakten 0xFF.\n\nIngenting skrives: kommandoen sender bare GET-er.\n"
+cli.help.keycode: "epomaker keycode — firmware-tastkoder + leverandørens avanserte taster (dry-run, uten HID)\n\nBRUK:\n    epomaker keycode list [--category C] [--advanced] [--json]\n    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]\n                               [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker keycode advanced [--json]\n\nKategorier: hid, system, consumer, mouse, firmware.\n\n    list       skriver ut hver tastkode med kategori, tag, bytes og numerisk verdi.\n               --category filtrerer en kategori; --advanced lister variantene av\n               avansert tast i stedet for tabellen; --functions lister navnene fra\n               leverandørens funksjonstabell (type 22) som IKKE er tastkode.\n    show       løser NAME (kanonisk navn eller alias, uten å skille store/små bokstaver og mellomrom)\n               eller en SPEC for avansert tast, og skriver ut de 4 bytene i sporet og\n               skriverammen for ett spor. Rammen bare skrives ut: denne kommandoen\n               åpner aldri enheten.\n    advanced   lister avanserte varianter med bytes, felter og leverandørsiden.\n\nNavn fra FUNKSJON-tabellen som ikke er tastkoder (type 22, `index.beauty.js:10404`):\n    枪械切换加            [16 01 00 00]   remap gun+\n    枪械切换减            [16 02 00 00]   remap gun-\n    枪械切换(循环)        [16 03 00 00]   remap gun-loop\n`show` godtar disse navnene og skriver ut sporet med opprinnelsen, men bygger ingen tastaturamme: bindingen er knapp→musefunksjon (`epomaker mouse remap … --set N=gun+`).\n\nSPEC-er for avansert tast (tall godtar 0x):\n    dks:LAYER:TARGET:MS   DKS, dobbelt tap-hold   lag 0-3, MS 10-1000\n    mt:LAYER:TARGET:MS    MT, hold/tap           lag 0-3, MS 10-1000\n    tgl:LAYER             TGL, veksler laget     lag 0-3\n    fn-lock               Fn Lock               [0a 0d 00 00]\n    restore-key           Restore Key / Reset   [0a 02 00 00]\n    system-key:CODE       System Key            0x81-0x83\n    extended:USAGE        utvidet tast (HID)    0x04-0xE7\n\nRammen for gen2 er `0x0A` (SET_KEYMATRIX for ett spor); den for yc500 er `0x13`.\nEt ukjent navn eller en verdi utenfor området ender med kode 1.\n\nKategorien `mouse` inkluderer gruppen `0x14` (DPI Loop, DPI +, DPI -). Disse bytene\ner kropp i SET_BUTTON på musen, ikke keymap-spor: `show` skriver ut linjen\n`wire:` med advarsel, og eieren av rammen er `ch585_codec::buttons::ButtonFunction`.\n"
+cli.help.lighting: "epomaker lighting — les og skriv SET_LEDPARAM (modus, hastighet, lysstyrke, farge)\n\nBRUK:\n    epomaker lighting VID PID [--get] \\\n        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\\n        [--plan|--yes] [--family F]\n\nUten --set: GET_LEDPARAM (0x87), én ramme, og skriver ut modus, hastighet, lysstyrke og\nfarge — på HE65 V2 målt returnerer dette 04 02 04 08 ff ff ff.\n\nMed --set: SET_LEDPARAM (0x07), bare én ramme. Felter:\n    mode=N       0..=25 på gen2; 0..=24 eller 66 på yc500 (0 av, 4 bølge,\n                 8 tasteskygge, 20 Music Follow 3, 66 brukerfarge …)\n                 en id utenfor familiens tabell avvises før rammen\n    speed=N      0..=4 på vertsskalaen; tråden inverterer (gen2 4-N, yc500 5-N)\n    brightness=N 0..=255\n    r=H g=H b=H  hex; ffffff reiser som fafafa og kommer tilbake hvitt\n    flags=N      valgfritt, 0..=15: 7 fikser fargen, 8 regnbue (standard 7)\n    option=N     valgfritt, 0..=15 (modusnibble: retning, USERPIC-spor)\nFør skrivingen sov 10 ms; etterpå, 100 ms og en sammenlignet tilbakelesing.\nUten --yes sendes ingenting; --plan vinner over --yes. Intet keymap leses.\n\nEn opcode som kommer tilbake som ekko rapporteres som 'ikke støttet på dette kortet' med\nmålt årsak (HE65 V2: 0x89 og 0x8C) og sendes ikke på nytt.\n\n--family F (yc500|gen2) løser et tvetydig USB-par som 3151:5030.\nSkriving merket IKKE VERIFISERT I MASKINVARE: rammen kommer fra kodeken, ikke fra et\nopptak på dette kortet.\n"
+cli.help.macro: "epomaker macro — tastaturmakroer etter kodekens tekstmodell\n\nBRUK:\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINJE'] [--delete N]\n                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]\n                           [--gap-ms N] [--family F]\n\nLesinger:\n    --list        side 0 av hvert av de 50 sporene; sporene med innhold får\n                  også de øvrige sidene lest, og sammendraget er én linje per makro\n    --show N      de fire sidene i spor N og den dekodede makroen, som tekst\n\nSkriving:\n    --set N --text 'macro(N) name=\"Combo\" repeat=1: press(A) delay(50) release(A)'\n                  skriver spor N. Linjen er kodekens format (samme som\n                  `--show` skriver ut), indeksen må være N, sporet har 256\n                  bytes og blokken 50 spor. Én ramme per brukte side (opptil 5),\n                  gen2-hode [0x0B, spor, side, 56, siste, 0, 0]; sov\n                  10 ms før første og 100 ms etter hver; uten å vente på\n                  svar. Les tilbake og sammenlign byte for byte.\n    --delete N    sletter makroen fra den lokale modellen. INGEN SLETTINGSRAMME FINNES: leverandøren\n                  sletter bare lokalt og kommandoen sier det; ingenting\n                  sendes og sporet forblir på kortet til en senere skriving.\n\nUten --yes skriver skrivingen ut planen i hex og åpner ikke enheten; --plan\nvinner over --yes. --profile N (0..=7) er profilen hvis makroblokk leses;\n--os velger systembyten for Fn-lesingene (her påvirker den bare forespørselen).\n--gap-ms (standard 40) skiller lesingene av samme makro.\n\n--family F (gen2|yc500) velger sidehodet: gen2 bruker\n[0x0B, spor, side, 56, siste, 0, 0] og yc500 [0x0B, spor, 0, 1, side, 0, 0].\n\nSkriving merket IKKE VERIFISERT I MASKINVARE: rammene kommer fra kodeken\n(base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), ikke fra et\nopptak på dette kortet.\n"
+cli.help.magnetic: "epomaker magnetic — blokk for magnetisk akse (0xE5/0x65) per tast\n\nBRUK:\n    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]\n                           [--family gen2]\n        Les blokken (0xE5) og vis, per tast, aktiveringspunktet i mm og de\n        øvrige feltene modellen har. Rapporterer brukt presisjon og antall\n        taster.\n\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                           [--backup PATH] [--precision P] [--family gen2]\n        Vis planen UTEN å skrive: før/etter i mm, råverdien\n        (counts = mm × presisjon), 0x65-rammene i hex for sidene som endres og\n        total antall sider. Basen er ALLTID en lesing: den fra 0xE5 gjort nå\n        (kun lesing) eller, hvis du med vilje angir --backup PATH, blobben i den\n        filen — planen sier hvilken som ble brukt. Feilet eller tom lesing er avvisning (uten\n        plan, uten ramme); ingen tom basis finnes lenger.\n\n    epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]\n                          [--precision P] [--family gen2] --yes\n        Les blokken (0xE5), skriv sikkerhetskopien (region magnetic) og send først da\n        sidene som endres — bare mål tastens byte avviker fra avlest: 10 ms\n        før hver overføring, 5 ms mellom sider, 100 ms etter den\n        siste. Les blokken tilbake og kontroller målet; endret en ANNEN tast seg,\n        er dommen FEIL med listen og går ut ulik null. Uten --yes skriver den ut\n        planen fra lesingen (ingenting skrives) og går ut 2. Her er --backup målet\n        for sikkerhetskopien; basen er alltid lesingen, aldri filen.\n\n    epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]\n        Gjenopprett magnetic-regionen fra filen via regiongjenopprettingsmaskinen.\n        Uten --yes skriver den ut planen.\n\nVerdiene godtar suffikset mm (1.20mm). Område: 0.10..=4.00 mm for travel,\nlift, rt-press, rt-lift og dynamic; dead zone leses ikke av 0xE5 og avvises.\n"
+cli.help.main: "epomaker — tastaturverktøy EPOMAKER / ROYUAN\n\nBRUK:\n    epomaker catalog [family]     lister det innebygde enhetsregisteret\n    epomaker families             teller enheter per OEM-protokollstabel\n    epomaker fields [MODELL] [--json] [--check]\n                                  de 34 feltene i leverandørregisteret for en\n                                  modell: verdi, opprinnelse og dry-run-kommandoen som\n                                  skriver den; null skrives ut som null, aldri null (tallet)\n    epomaker discover             oppregner HID og løser hver kjent modell\n    epomaker protocol             viser tabellene over navngitte kommandoer\n    epomaker scan                 oppregner HID-enheter og løser dem\n    epomaker identify [VID PID]   identifiserer et kort (relay-flyten hvis trådløst)\n    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]\n                                  sender én ramme og viser hele svaret,\n                                  merker en ramme som bare er vårt eget ekko\n    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]\n                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]\n                        [--family F|--catalogue] [--plan-only] [--candidate N]\n                        [--frame HEX] [--list-candidates] [--resume-after-timeout]\n                        [--resume-wait-ms N]\n                                  sveip av kun-leserammer. Listen over\n                                  opcodes kommer fra royuan-codecs read_plan når\n                                  kortet er gen2, fra regionmodellen ellers,\n                                  og fra katalogens faste liste når\n                                  --family mangler og USB-paret er ukjent;\n                                  --opcodes overstyrer alle tre og --catalogue\n                                  tvinger den faste listen. --plan-only skriver ut planen\n                                  og går ut uten å røre HID, --list-candidates nummererer\n                                  hver ramme fra kodeken, --candidate N sonderer én av dem\n                                  og --frame HEX sonderer vilkårlige lesebyte.\n                                  --resume-after-timeout venter på 0x8F igjen etter\n                                  en timeout i stedet for å stoppe planen.\n    epomaker watch [--socket PATH] [--json] [--count N]\n                                  abonnerer på epomakerds watch.subscribe og skriver ut\n                                  snapshotet og hver hendelse til Ctrl-C (eller N hendelser)\n    epomaker status [VID PID]     leser statusrammen fra 2.4G-mottakeren\n    epomaker keycode list [--category C] [--json]\n    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]\n                               [--os win|mac|android|ios] [--json]\n                                  tabell over leverandørens firmware-tastkoder og\n                                  rammen for ett spor i dry-run (uten HID); avviser\n                                  ukjent navn og verdi utenfor området\n\n    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]\n                                  fanger hver region, skriver en sikkerhetskopi\n    epomaker diff PATH_A PATH_B   semantiske endringer mellom to sikkerhetskopier\n    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]\n                                  skriver ut gjenopprettingsplanen; --yes bruker den\n    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]\n                   [--plan|--yes] [VID PID] [--family F]\n                                  ommapper en tast; dry-run uten --yes\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n                                  les aktiv profil (GET_PROFILE) eller bytt den\n                                  med én ramme (SET_PROFILE)\n    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n                                  kopier basis-keymapet fra én profil til en annen\n                                  (8 lesinger, 10 skrivinger, kontroller byte for byte)\n    epomaker via-export VID PID --out FILE.json [--family via]\n                                  leser det dynamiske keymapet fra et QMK/VIA-kort og\n                                  skriver en JSON VIA kan laste, med definisjonen\n    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]\n                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]\n                                  les og skriv debounce, hviletidsinnstillinger,\n                                  auto-OS og KBOPTION-blokken, én justering om gangen\n    epomaker lighting VID PID [--get]\n                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]\n                    [--plan|--yes] [--family F]\n                                  les og skriv SET_LEDPARAM (modus, hastighet,\n                                  lysstyrke, farge) med én ramme\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n                                  laget for farge per tast: LOAD_CUSTOM_LAYER\n                                  (0x8C) leser nøyaktig syv sider (126 × 3\n                                  bytes) og navngir hvert spor tabellen for HE65\n                                  V2 kjenner; --set planlegger rammene\n                                  SAVE_CUSTOM_LAYER (0x0C) med opcode, sider,\n                                  sjekksum og en diff byte for byte mot laget\n                                  som nettop ble lest, og skriver bare med --yes; --verify\n                                  leser de syv sidene tilbake og gjenoppretter snapshotet i\n                                  minnet ved avvik (ok/gjenopprettet/feilet);\n                                  --restore skriver på nytt fra en --out-fil;\n                                  --one-key-probe gjør lesing/skriving/tilbakelesing/\n                                  gjenoppretting i én kjøring. Hver skriving er\n                                  foregått av en full lesing; ingen\n                                  skriving uten --yes.\n    epomaker effects [gen2|yc500|all]\n                                  leverandørens modus- og sidelystabeller:\n                                  tråd-ID, leverandørnøkkel, EN- og ZH-etikett\n                                  per familie\n    epomaker sled VID PID [--get]\n                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]\n                          [,dazzle=0|1][,color=RRGGBB]]\n                    [--plan|--yes] [--family F]\n                                  les og skriv SET_SLEDPARAM (sidelys) med\n                                  familiens egen effekttabell; én ramme\n    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|\n                        sync-color|screen-read|macro-legacy> [--plan|--yes]\n                                  Bølge B: den magnetiske blokken (0x1B/0x1C/0x1E/0x1D),\n                                  panelversjonene (0xAD/0xAE), yc500s bitfelt\n                                  (0x06/0x86), hestheten (0x03/0x83, 0x04/0x84),\n                                  GIF-en per tast, OLED-varselet, SKU-en, synkronisert\n                                  farge og rammeavlesning. Plan og hex\n                                  uten --yes; blokklisten kontrolleres før alt.\n    epomaker wireless channels [--json]\n                                  de fem Bluetooth-kanalene og målene 2.4G,\n                                  wired, syklus og pairing, med 0x0E-bytene\n    epomaker wireless status VID PID [--json]\n                                  leser 0x8F (bare GET) og viser rå tilkoblingsbyte:\n                                  leverandøren leser det og tolker det ikke\n    epomaker wireless plan --channel 1..5 | --pair 24g|bt\n                           | --target 24g|wired|cycle|bt1..bt5\n                           [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|ios|android] [--family gen2|yc500]\n                                  ingen kanalbytteramme finnes: skriver ut\n                                  0x0E-sporet og slot-skriverammen (dry-run)\n    epomaker magnetic read [VID PID] [--key N] [--json]\n                          [--precision 0.01|0.005|0.001]\n                                  leser magnetisk blokk 0xE5 per tast: vandring og\n                                  hvert felt i millimeter modellen fører,\n                                  i mm, med presisjon og antall taster\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                          [--backup PATH] [--precision P]\n                                  skriver ut planen uten å skrive: før og etter\n                                  i mm, trådens råtelling, 0x65-rammene i\n                                  hex for sidene som endres og total antall sider.\n                                  Basen er alltid en lesing — den levende 0xE5-blokken,\n                                  eller blobben fra en eksplisitt --backup-fil — og\n                                  planen skriver ut hvilken som ble brukt. En feilet\n                                  eller tom lesing avvises: uten plan, uten ramme\n    epomaker magnetic set [VID PID] --key N --travel MM ... --yes\n                                  fanger blokken, lagrer en sikkerhetskopi av regionen\n                                  Magnetic før første ramme, skriver så\n                                  bare sidene som endres (10 ms før, 5 ms mellom\n                                  sider, 100 ms etter), leser tilbake og sammenligner per\n                                  tast. Uten --yes: bare planen, går ut 2\n    epomaker magnetic restore --backup PATH [VID PID] [--yes]\n                                  gjenoppretter den magnetiske regionen via veien for\n                                  regiongjenoppretting (Restored/FillerNormalized/\n                                  Unverifiable/Skipped)\n    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N\n                                  dry-runs for combo/DKS/travel/DPI: bygger bytene\n                                  og skriver dem ut, åpner aldri HID\n    epomaker pan1080 VID PID [--device-id N]\n                                  løser en Pan1080-mus i katalogen og skriver ut\n                                  pan1080-codecs leseplan; åpner\n                                  ingenting og sender ingenting (uten skrivevei)\n    epomaker mouse VID PID [--get] [--set NØKKEL=VERDI ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAVN] [--gap-ms N]\n                                  les og skriv DPI-trinn, pollinghesthet,\n                                  tastrespons, motion sync, vinkeljustering,\n                                  always fire, lift-off, debounce, hjulfrigjøring,\n                                  linjekorrigering, ripple, kill mode, mottaker-LED\n                                  og innebygd profil — én ramme per endring\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINJE']\n                           [--delete N] [--plan|--yes] [--profile N] [--family F]\n                                  list, vis, skriv og slett makroer etter\n                                  kodekens tekstmodell; --delete er bare lokal\n                                  (leverandøren har ingen sletteramme)\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan]\n                                  les Fn-laget med den forseglede rammen 0x90 og skriver ut\n                                  dekodede spor\n    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                           [--gain N] [--tilt N] [--contrast N] [--release N]\n                           [--min-db N] [--max-db N] [--attack-frames N]\n                           [--plan|--yes] [--json]\n    epomaker music --list-devices [--json]\n                                  fanger sink-monitoren og sender rytmerammer\n                                  (52 59 0D, 64 B) til --duration;\n                                  --list-devices lister Pulse/PipeWire-kildene;\n                                  uten --yes viser den første rammen og skriver\n                                  ingenting\n    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                                 [--plan|--yes]\n                                  fanger skjermen, reduserer til gjennomsnittsfargen og sender\n                                  rammen 14 01; rapporterer portal/X11-backend og\n                                  effektiv hesthet\n    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                                [--plan|--yes] [--json]\n                                  sampler CPU/RAM/disk/nettverk/temperatur i\n                                  panelrammen 0x22; --once måler og går ut\n    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                          [--plan|--yes]\n    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]\n    epomaker screen VID PID --clock|--clear|--language zh|en|ja\n                          |--brightness N|--effect N [--plan|--yes]\n                                  sender et bilde eller en animasjon til panelkanalen\n                                  0x25/0x29, eller sender en panelkommando;\n                                  --plan skriver ut første og siste side i hex\n    epomaker regions              matrise over regioner per familie (støttet/hvorfor ikke)\n\n--plan vinner alltid over --yes: den navngir hver region og hver opcode og skriver\ningenting. --family F overstyrer familien når katalogen er tvetydig:\n  yc500 | gen2 | via | ruilianwei. Uten den avvises et kort som løses til mer enn\nén familie før enhver lesing eller skriving.\n\nprobe-sweep sender aldri en skriving: bare leseallowlisten godtas, og\nplanen bygges fra royuan-codecs read_plan (gen2) eller regionmodellen,\nfiltrert av samme allowlist før enhver sending (utgang 2 ellers).\nDen venter opptil --wait-ms på at 0x8F svarer før første sonde,\nsover --gap-ms mellom rammer, og --out skriver JSON-kartet selv når sveipet\navbryter. En timeout stopper planen, sier at kortet er døvt og ber om å sette\nkabelen på plass igjen, og registrerer tilstanden i JSON-en (deaf, deafAt, deafMessage) — utgang 3.\n--resume-after-timeout venter --resume-wait-ms (standard: --wait-ms) og fortsetter bare\nhvis 0x8F svarer igjen. --stop-on-deaf avbryter også ved ekkosignaturen\n(vår egen ramme tilbake, det HE65 V2 gjør etter et GET-burst); den\nog --resume-after-timeout er gjensidig utelukkende. En ramme kan velges\ni stedet for planen: --candidate N (list alle med --list-candidates) eller --frame\ne5 07 00, en rå leseramme dømt av opcode bak et valgfritt transportprefiks 0xAA.\n\nSkrivinger skjer ALDRI uten --yes. Hver skrivevei krever en sikkerhetskopifil\npå disk for tilkoblet kort og skriver ut nøyaktige opcodes den vil sende.\nFormer for --keymap VERDI: hid:04, consumer:00E9, macro:1,3, raw:0A010000.\nbackup, diff, restore og apply bruker regionmodellen for alle fire familiene,\nogså ROYUAN: innhentede settet har seks regioner og per_key_lighting er en\nav dem. Den gamle ROYUAN-sideveien forblir tilgjengelig bak\n--legacy-pages (eller EPOMAKER_LEGACY_PAGES=1) og fanger aldri farge per tast; kommandoen\nskriver ut hvilken vei som ble brukt.\nVID/PID godtar hex (3151) eller formen med prefiks 0x.\n"
+cli.help.mouse: "epomaker mouse — les og skriv hver CH585-musejustering separat\n\nBRUK:\n    epomaker mouse VID PID [--get] [--set NØKKEL=VERDI ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAVN] [--gap-ms N]\n\nLesinger (--get, eller ingenting): ett GET per justering, én ramme hver, med --gap-ms mellom\ndem, og avlest verdi:\n    dpi        GET_SENSOR_DPI  0x90 [profil]   (8 trinn)\n    polling    GET_POLLING_RATE 0x88\n    keyresp    GET_KEY_RESPONSE 0x8C\n    motion     GET_MOTION_SYNC  0x94\n    angle      GET_ANGLE_TUNE   0x98\n    alwaysfire GET_DOWNCOUNT    0x8B\n    lift       GET_LIFT_CUTOFF  0x91\n    debounce   GET_DEBOUNCE     0x84\n    wheel      GET_WHEEL_RELEASE_TIME 0x85\n    line       GET_LINE_CORRECTION 0x92\n    ripple     GET_RIPPLE_CONTROL  0x93\n    killmode   GET_FPS_20000    0x95\n    led        GET_RECEIVER_LED 0x99\n    profile    GET_PROFILE      0x82\n\nSkrivinger (--set, hver én ramme):\n    --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — listen blir trinnene\n                                (1..=8); gjeldende spor fortsetter hvis det fortsatt finnes\n    --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)\n    --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)\n    --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)\n    --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)\n    --set always-fire=120       SET_DOWNCOUNT 0x0B (sekunder, 1..=255)\n    --set lift-off=1            SET_LIFT_CUTOFF 0x11 (sensorindeks 0..=2)\n    --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)\n    --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)\n    --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)\n    --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)\n    --set kill-mode=on          SET_FPS_20000 0x15 (on|off; er samme ramme)\n    --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (modus,hastighet,\n                                lysstyrke,RGB; slår på LED-en)\n    --set receiver-led=off      SET_RECEIVER_LED 0x19 med byte 8 = 1\n    --set profile=1             SET_PROFILE 0x02 (innebygd profil 0..=7)\n\nHver skriving: les verdien før (1 ramme, GET fra samme blokk), skriv ut rammen\ni hex, sov 10 ms, send, sov 100 ms, les samme blokk tilbake og sammenlign. Uten\n--yes sendes ingenting; --plan vinner over --yes.\n\n--dpi-min N (standard 50), --dpi-max N (standard 12000) og --dpi-step N (standard 50)\ner området denne kommandoen bruker: alle tre kommer fra kommandolinjen, aldri fra\nmodellen (kommandoen konsulterer ikke katalogen), og taket er det tråden kjenner —\n16 bit. Hvert trinn i `--set dpi=` valideres mot det området og steget\nfør enhver ramme; `--dpi-min` over `--dpi-max`, steg 0 eller verdi som\nikke får plass i u16 er typet bruksfeil, med kommandoen avsluttet uten å røre HID.\n--sensor NAVN (paw3395 standard, paw3399, paw3950, paw3311, s205) velger tabellen\nfor lift-off og avviser det sensoren ikke erklærer.\n\n--set polling godtar hele tabellen (125..8000 Hz); en modell uten 8K returnerer\nen annen hesthet ved tilbakelesing og kommandoen avbryter — kontrollen avgjør.\n--family F validerer bare det tvetydige USB-paret (ch585|gen2|yc500); kommandoen bytter ikke\nramme på grunn av den.\n\nSkrivinger merket IKKE VERIFISERT I MASKINVARE: rammene kommer fra kodeken\n(re/vendor/bundle.pretty.js:73819-73822, 75700-76230), ikke fra et opptak.\n"
+cli.help.mouse_remap: "epomaker mouse remap — ommapper musens 16 knapper (skjerm 改键设置)\n\nBRUK:\n    epomaker mouse remap VID PID [--get] [--set N=FUNKSJON ...] [--profile N] [--plan|--yes]\n\nUten --set leser og skriver kommandoen ut gjeldende kart, ett GET_ALL_BUTTONS 0x81 (1 ramme).\nMed --set er standard planen: ingen ramme sendes uten --yes. --plan vinner\nover --yes. Hver endret knapp er en SET_BUTTON 0x00, med leverandørens rytme (10 ms\nfør, 1 ramme, 100 ms etter); til slutt leses hele blokken tilbake og hver knapp\nsammenlignes — avvik avbryter uten å sende på nytt.\n\nFUNKSJONER (de fra skjermen 改键设置; bundle.pretty.js:80451-80575):\n    left|venstre           venstre knapp                01 00 F0 00\n    right|høyre            høyre knapp                  01 00 F1 00\n    middle|midten          midtre knapp (klikk)         01 00 F2 00\n    back|tilbake           tilbake                      01 00 F3 00\n    forward|frem           frem                         01 00 F4 00\n    scroll-up              hjul opp                     01 00 F5 01\n    scroll-down            hjul ned                     01 00 F5 FF\n    dpi                    DPI-syklus                   14 00 00 00\n    dpi+ | dpi-            DPI pluss / DPI minus        14 00 01|02 00\n    profile                profilsyklus                 08 00 03 00\n    profile+ | profile-    profil pluss / minus         08 00 01|02 00\n    disabled               deaktiverer knappen          00 00 00 00\n    key:COD                en tast (HID, 1..255)         00 00 COD 00\n    shortcut:C1,C2         snarvei med opptil 3 koder    00 C1 C2 C3\n    macro:ID[:MODUS]       makro (MODUS = repeat|always|release)\n    media:COD              medietast (16 bit)\n    system:COD             rå systemkode (16 bit)\n    fire:MÅL[:MS[:N]]      skuddtast (mål 0x04..0xF2)\n    recoil:VÅPEN[:MODUS]   rekyl på våpen 0..=15         16 04|06|07 VÅPEN 00\n                          (MODUS = sensitive|hold|toggle; standard sensitive)\n    gun+ | gun-            bytt våpen per tast           16 01 | 16 02 00 00\n    gun-loop               bytt våpen i syklus           16 03 00 00\n\nDe fire linjene i gruppe 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) er ikke\ntastkoder: leverandøren skriver dem som knappefunksjon, byte 1 = metode og byte 2 =\nvåpen (`re/analysis/js/index.beauty.js:10401-10406` og `:98927`). De vises bare\npå skjermen 改键设置 på modeller med `other.hasRecoilControl`; på et kort uten rekyl\nbygges rammen, men firmwaren har intet å svare med.\n\nEksempler:\n    epomaker mouse remap 3151 5030\n    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back\n    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes\n"
+cli.help.music: "epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                       [--gain N] [--tilt N] [--contrast N] [--release N]\n                       [--min-db N] [--max-db N] [--attack-frames N]\n                       [--plan|--yes] [--json]\nepomaker music --list-devices [--json]\n\nFanger sink-monitoren (Pulse/PipeWire via libpulse-simple, eller parec),\nanalyserer 2048 prøver med hop 1024 og sender en rytmeramme på 64 bytes\n(52 59 0d 00 ...) per iterasjon, til --duration eller Ctrl-C.\n\n  --family F        familieetikett i rapporten (yc500|gen2|via|ruilianwei)\n  --duration S      total tid i sekunder (standard: til Ctrl-C)\n  --device SINK     Pulse-kilde; standard @DEFAULT_MONITOR@ (gjeldende sinks monitor)\n  --list-devices    lister kildene lydserveren eksponerer og går ut\n  --fps N           tak på rammer per sekund (standard: intet tak, ~46.9 fps)\n  --gain N          1..20 (standard 10)\n  --tilt N          0..2 (standard 0.5)\n  --contrast N      0.5..4 (standard 2)\n  --release N       0.5..0.99 (standard 0.85)\n  --min-db N        -80..-20 (standard -60)\n  --max-db N        -20..20 (standard 0)\n  --attack-frames N 1..20, heltall (standard 5)\n  --plan            viser første ramme og konfigurasjonen, uten å åpne HID\n  --yes             åpner HID og skriver rammene\n  --json            slutt sammendrag på én JSON-linje\n\nDe syv områdene ovenfor og standardene er de fra Configure i leverandørens rytmetjeneste\n(rhythm_analysis.RhythmAnalysisService), kontrollert i pakken i\ncrates/epomaker-daemon/src/music.rs. Verdi utenfor området avvises med typet feil\nfør åpning av HID. Selve rammen bruker fortsatt den målte kurven fra\nleverandørens daemon (epomaker-music); disse parametrene er overflaten av\nkonfigurasjon som eksponeres og valideres, ikke en andre analysator.\n\nUten --yes skrives ingenting: én ramme feltes, skrives ut i hex, og kommandoen\ngår ut. IKKE VERIFISERT I MASKINVARE: rammen 52 59 0D kommer fra veien til\niot_manager og ble aldri bekreftet på en HE65 V2 3151:5030.\n"
+cli.help.oled_panel: "epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                            [--plan|--yes] [--json]\n\nLeser CPU, RAM, disk, nettverk og temperatur fra kjernen, bygger systemets\nOLED-panelramme 0x22 og sender. --once måler én gang og går ut; --interval gjentar\ntil Ctrl-C.\n\n  --family F     familieetikett i rapporten (yc500|gen2|via|ruilianwei)\n  --mount PATH   monteringspunkt målt med statvfs (standard: /)\n  --once         én måling og ut (standard når --interval ikke er gitt)\n  --interval S   sekunder mellom målinger; gjentar til Ctrl-C\n  --plan         viser panelet og rammen, uten å åpne HID\n  --yes          åpner HID og skriver rammen\n  --json         sammendrag på én JSON-linje\n\nUten --yes skrives ingenting. Lesefeil på alle kilder avbryter med\nklar melding i stedet for å sende et panel med nuller. IKKE VERIFISERT I\nMASKINVARE: 0x22-rammen ble aldri bekreftet på en HE65 V2 3151:5030.\n"
+cli.help.perkey: "epomaker light perkey — lag for farge per tast (0x8C leser, 0x0C skriver, 126×3)\n\nBRUK:\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n\n--get leser nøyaktig de syv sidene i LOAD_CUSTOM_LAYER (0x8C) og skriver ut de 126\ntripplene; sporet som finnes i den målte tabellen for HE65 V2 kommer ut med tastens navn.\n--out skriver en fil med de 378 bytene og opprinnelsen (vid:pid, familie, dato);\n--json skriver samme informasjon som JSON.\n\n--set bygger rammen for SAVE_CUSTOM_LAYER (0x0C) og skriver ut opcode, sider,\nsjekksum og diff byte for byte mot lest lag. Uten --yes sendes ingenting.\nSkrivingen leser hele laget først (snapshot), sender syv sider og, med\n--verify, leser de syv tilbake og sammenligner byte for byte; avvik gjenoppretter snapshotet i\nminnet, leser tilbake og sier endelig dom (ok / gjenopprettet / feilet).\n\n--restore FILE skriver laget på nytt med bytene fra en --out-fil, validerer\nstørrelsen (378) og familien, og kontrollerer alltid ved tilbakelesing av de syv sidene.\n\n--one-key-probe gjør benktesten i én kjøring: leser, endrer bare\nden trippelen, skriver, leser tilbake, sammenligner og gjenoppretter de opprinnelige bytene. Feiler en\ntrinn, prøver den gjenopprettingen og rapporterer — ingen andre manuelle kommandoer finnes.\nKrever --yes.\n\nSLOT er indeksen 0..125 i laget (godtar også 0x..), men passerer bare hvis den står\ni den målte tabellen; KEY er tastens navn (Q, ShiftLeft, Space, ArrowUp …),\nløst av led_map. RRGGBB er seks heksadesimale siffer.\n\nTypede avvisninger: fil med feil størrelse (eller uten hode), spor/tast utenfor\ntabellen, farge utenfor området og lesing som feilet (laget finnes aldri opp).\nIngen skriving uten --yes; --one-key-probe uten --yes avvises før åpning av\nkortet. Skriving merket IKKE VERIFISERT I MASKINVARE: rammene kommer fra kodeken.\n\nLesing som ikke svarer: kommandoen sier hvilken feil det var — ekko (0x8C-rammen kommer tilbake\nidentisk med forespørselen, målt på ekte HE65 V2 2026-12-05) eller avvik i\nopcode (svaret kom med en annen opcode) — og skriver aldri. Med --get --json kommer\nfeilen ut som {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\":\nfalse}; neste steg er å gjenta lesingen i en ny økt, uten automatisk omtilkobling.\nPå denne firmwaren svarte ikke fargekanalen per tast, så ingen\nplan eller skriving finnes å tilby.\n"
+cli.help.profile: "epomaker profile — les aktiv profil og bytt profil med én ramme\n\nBRUK:\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n\nUten --set: les aktiv profil med GET_PROFILE (0x84 på gen2, 0x85 på yc500) og\nskriv ut nummeret. Én ramme, ingenting mer.\n\nMed --set N: bytt profilen med SET_PROFILE (0x04 på gen2, 0x05 på yc500). Bare\nén ramme: sov 10 ms, send, sov 100 ms, les 0x84 tilbake og sammenlign. Uten --yes\nskriver kommandoen ut planen i hex og åpner ikke enheten; --plan vinner over --yes.\nIntet keymap leses før skrivingen.\n\n--family F (yc500|gen2) løser et tvetydig USB-par — 3151:5030 mappes til\nbegge familiene i katalogen, så HE65 V2 krever --family gen2.\n\nSkriving merket IKKE VERIFISERT I MASKINVARE: rammen kommer fra kodeken\n(base_1ce4de03.pretty.js:167-171), ikke fra et opptak på dette kortet.\n"
+cli.help.profile_copy: "epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n\nKopierer basisk keymap (128 spor) fra profil N til profil M, på gen2:\n\n  1. åtte 0x8A-lesinger av kildeprofilen, 30 ms mellom sider (512 B);\n  2. 300 ms landing — leseburstet slutter før skrivingen;\n  3. ti 0x0A-skrivinger à 56 B i målprofilen, commit på den siste;\n  4. åtte 0x8A-lesinger av målet, sammenlignet byte for byte med kilden.\n\nIntet av målprofilen leses før skrivingen. Uten --yes skriver kommandoen ut\nplanen i hex (hode for første og siste skriveramme), antall rammer og\netiketten IKKE VERIFISERT I MASKINVARE; --plan vinner over --yes\nog åpner ikke enheten.\n\n--from/--to: 0..=3 på gen2 (4 profiler). yc500 avvises: den overfører 504\nav lagets 512 bytes, så spor 126 og 127 på målet ville forblitt\nudefinerte.\n\n--family F (yc500|gen2) løser et tvetydig USB-par før enhver ramme.\n"
+cli.help.screen: "epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                        [--plan|--yes]\nepomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]\n                        [--page-ms N] [--plan|--yes]\nepomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N\n                        |--effect N [--plan|--yes]\n\nProgrammets bilde-/OLED-kanal (0x25 RGB565, 0x29 RGB888, 0x27 språk,\n0x28 klokke, 0x2B effekt, 0x2E lysstyrke, 0xAC fjern), over feature report\npå 64 bytes. Annen vei enn `screen-sync`, som sender gjennomsnittsfargen i rammen\n14 01 på tastaturet.\n\nBILDE  --image PATH\n  Panelet kommer fra filens dimensjoner; bare kodekens forhåndsinnstillinger godtas:\n  320x172, 240x240 og 394x142. Enhver annen størrelse avvises med typet feil\n  før åpning av HID. Bildet konverteres til RGB565 (2 B/piksel,\n  big-endian) eller RGB888 (3 B/piksel, kanalrekkefølge ikke fastsatt av\n  leverandørartefaktet). Opplastingen bruker lag 1.\n\n  --format rgb565|rgb888  format på nyttelasten (standard: rgb565)\n  --page-ms N             pause mellom sider (standard: 5 ms)\n\nANIMASJON  --animation DIR --delay-ms N\n  Bildfilene i katalogen, i navneorden, blir rammene 0, 1,\n  2… i hodet (frameCount = total, delay = N i hver). Alle må\n  ha samme geometri, og totalen overstiger ikke panelets grense (50 for\n  320x172). --delay-ms er obligatorisk og gjelder 1..=255: 0 er merket for statisk\n  bilde.\n\nENKLE KOMMANDOER\n  --clock           systemklokke i ramme 0x28 (lokal tid)\n  --clear           fjerner skjermen med 0xAC og kontrollerer ack AC AA AA 55 55\n  --language L      zh | en | ja (0x27)\n  --brightness N    0..=100 (0x2E)\n  --effect N        0..=255, rå byte — leverandøren publiserer ingen ordbok (0x2B)\n\n--plan skriver ut planen i hex og åpner ikke enheten; --plan vinner over --yes.\nUten --yes sendes ingenting. IKKE VERIFISERT I MASKINVARE: rammene kommer fra kodeken,\nikke fra et opptak på denne benken. Bildeveien leser ingenting før\nskriving (ingen lese-burst).\n"
+cli.help.screen_sync: "epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                             [--plan|--yes]\n\nFanger skjermen (ScreenCast-portal når økten er Wayland, ellers X11\nMIT-SHM), reduserer til gjennomsnittsfargen og sender skjermfargerammen på 64 bytes\n(14 01 RR GG BB ...), én gang per iterasjon, til --duration eller Ctrl-C.\nRapporterer hvilken backend som fanget og effektiv hesthet.\n\n  --monitor N    monitorindeks; 0 = primær (standard)\n  --fps N        tak på rammer per sekund (standard: 10)\n  --duration S   total tid i sekunder (standard: til Ctrl-C)\n  --plan         viser fargen, rammen og backend-en, uten å åpne HID\n  --yes          åpner HID og skriver rammene\n\nUten --yes skrives ingenting. IKKE VERIFISERT I MASKINVARE: ordet 0x0114\n(byte 14 01) og sjekksummen kommer fra iot_manager-veien og ble aldri\nbekreftet på en HE65 V2 3151:5030.\n"
+cli.help.settings: "epomaker settings — les og skriv hver innstillingsjustering separat\n\nBRUK:\n    epomaker settings VID PID [--get] [--set NØKKEL=VERDI ...] [--plan|--yes]\n                              [--family F]\n\nLesinger (--get, eller ingenting): ett GET per justering, én ramme hver, og avlest verdi:\n    debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)\n    sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)\n    autoos    GET_AUTOOS    0x97\n    kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)\n\nSkrivinger (--set, én per flagg, hver én ramme):\n    --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)\n    --set sleeptime=N         SET_SLEEPTIME 0x11, N i alle fire tidsinnstillingene\n    --set sleeptime=a,b,c,d   samme, BT/2.4G/hvile BT/hvile 2.4G i minutter\n    --set autoos=0|1          SET_AUTOOS    0x17\n    --set kboption=HEX        SET_KBOPTION  0x09, fem bytes: os, fn, anti,\n                              rt/25, wasd (bare gen2: yc500 har ingen setter)\nFormene --debounce=N, --sleeptime=N, --autoos=N og --kboption=HEX gjelder likt.\n\nHver skriving: skriv ut før, rammen i hex, sov 10 ms, send, sov 100 ms,\nles samme blokk tilbake og sammenlign. Uten --yes sendes ingenting; --plan vinner over --yes.\nIntet keymap leses før skrivingen.\n\nEn opcode som kommer tilbake som ekko rapporteres som 'ikke støttet på dette kortet' med\nmålt årsak (HE65 V2: 0x89 og 0x8C) og sendes ikke på nytt; skrivingen som ville avhengt\nav den skjer ikke. Utgang 3 når en lesing ikke støttes.\n\n--family F (yc500|gen2) løser et tvetydig USB-par som 3151:5030.\nSkrivinger merket IKKE VERIFISERT I MASKINVARE: rammene kommer fra kodeken\n(base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), ikke fra et opptak.\n"
+cli.help.sled: "epomaker sled — sidelys (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)\n\nBRUK:\n    epomaker sled VID PID [--get] \\\n        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\\n              [,color=RRGGBB]] [--plan|--yes] [--family F]\n\neffect godtar leverandørens nøkkel (LightBreath), EN-etiketten (Dynamic\nBreathing) eller ZH (呼吸), og også familiens tråd-ID. gen2 bruker\n{0,1,2,3,4,5,6,14,15}; yc500 bruker {0,1,2,3,4,5,20,21,22} — en effekt som bare\nfinnes i den andre familien avvises med årsaken, den ommappes ikke.\n\nHastigheten på sidelyset går bokstavelig (1..4 i praksis, uten inversjon).\nUten --yes sendes ingenting; --plan vinner over --yes. Skriving = én ramme + tilbakelesing\nsammenlignet, merket IKKE VERIFISERT I MASKINVARE.\n"
+cli.help.via_export: "epomaker via-export VID PID --out FILE.json [--family via]\n\nLeser det dynamiske keymapet fra ett av katalogens ti QMK/VIA-kort og skriver en JSON\nVIA åpner:\n\n  * den innebygde offisielle definisjonen (samme som via-registry, byte for byte\n    leverandørens): name, vendorId, productId, matrix, layouts.keymap, keycodes…;\n  * `version: 1`, `layout_options: 0` og `layers: N` (N kommer fra 0x11 på kortet);\n  * `keymap`: N lag, én oppføring per fysisk spor i den offisielle layouten, i\n    rekkefølgen KLE publiserer dem.\n\nLesinger: 0x01 (protokollversjon, sjekket mot minimum 9), 0x11 (antall\nlag) og keymapets 0x12-blokker (28 B per report). Ingen skriving til\nenheten — utfilsfilen ber ikke om --yes.\n\n--family via godtas som bekreftelse; uten den løses kortet etter USB-par\ni via-registry. Et par som ikke står blant de ti kortene avvises med\nlisten over modeller.\n"
+cli.help.wireless: "epomaker wireless — 2.4G/Bluetooth-tilkobling via keymap-funksjon (tag 0x0E)\n\nBRUK:\n    epomaker wireless channels [--json]\n                                  de fem Bluetooth-kanalene og de faste målene,\n                                  med de fire bytene som går i sporet\n    epomaker wireless status VID PID [--json]\n                                  leser 0x8F og viser rå tilkoblingsbyte\n    epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|android|ios] [--family gen2|yc500] [--json]\n    epomaker wireless plan --pair 24g|bt [...]        (samme)\n    epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (samme)\n\nIngen kanalbytteramme finnes på gen2/yc500: planen skriver en funksjon\n0x0E inn i keymapet. `plan` sender aldri noe; den skriver ut sporet og slot-skriverammen\n(0x0A på gen2, 0x13 på yc500) for skriveflyten å bruke.\n\n`status` gjør bare GET. 0xF7 fra 2.4G-dongelen er en annen kommando (`epomaker status`).\n"
+cli.advanced.combo: 'combo  : %{a0}'
+cli.advanced.counts: 'counts : %{a0}'
+cli.advanced.dks_make_break_mm: 'dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm'
+cli.advanced.dpi: 'dpi    : %{a0}'
+cli.advanced.dpi_expects_an_integer_value: dpi forventer en heltallsverdi
+cli.advanced.entry_bytes: 'entry  : %{a0} (%{a1} bytes)'
+cli.advanced.expected_a_byte_got: forventet en byte, fikk `%{a0}`
+cli.advanced.expected_an_integer_got: forventet et heltall, fikk `%{a0}`
+cli.advanced.expected_millimetres_got: forventet millimeter, fikk `%{a0}`
+cli.advanced.expects_four_bytes_a_b_c: '%{a0} forventer fire bytes a,b,c,d'
+cli.advanced.levels: 'nivåer : %{a0}'
+cli.advanced.os_unknown: '--os ukjent: `%{a0}`'
+cli.advanced.range: 'område : %{a0}..=%{a1}'
+cli.advanced.range_expects_min_max_got: --range forventer MIN-MAX, fikk `%{a0}`
+cli.advanced.range_expects_min_max_step: --range forventer MIN-MAX:STEP
+cli.advanced.range_expects_min_max_step_got: --range forventer MIN-MAX:STEP, fikk `%{a0}`
+cli.advanced.range_mm_step: 'område : %{a0}..=%{a1} mm, steg %{a2}'
+cli.advanced.slot: 'slot   : %{a0}'
+cli.advanced.step_override: 'steg   : %{a0} (%{a1} override)'
+cli.advanced.travel_expects_an_mm_value: travel forventer en mm-verdi
+cli.advanced.travel_mm: 'travel : %{a0} mm'
+cli.advanced.unknown_advanced_subcommand: 'ukjent advanced-underkommando: `%{a0}`'
+cli.advanced.unknown_sensor: 'ukjent sensor: `%{a0}`'
+cli.board.is_not_in_the_catalogue_nothing: '%{a0}:%{a1} står ikke i katalogen; ingenting ble åpnet'
+cli.board.no_reversible_family_in_the_catalogue: ingen reversibel familie i katalogen
+cli.board.uses_the_per_region_path_not: '%{a0} bruker regionveien, ikke ROYUAN-profilen'
+cli.cli.family_unknown_use_gen2_or_yc500: '--family ukjent: `%{a0}`; bruk gen2 eller yc500'
+cli.cli.family_unknown_use_yc500_gen2_via: '--family ukjent: `%{a0}`; bruk yc500, gen2, via eller ruilianwei'
+cli.cli.os_unknown_use_win_mac_android: '--os ukjent: `%{a0}`; bruk win, mac, android eller ios'
+cli.cli.os_unknown_use_win_mac_ios: '--os ukjent: %{a0}; bruk win, mac, ios eller android'
+cli.cli.unknown_argument: 'ukjent argument: %{a0}
+
+  %{a1}'
+cli.cli.unknown_flag: 'ukjent flagg: %{a0}'
+cli.cli.unknown_subcommand: 'ukjent underkommando: %{a0}
+
+  %{a1}'
+cli.cli.unknown_subcommand_2: 'ukjent underkommando: `%{a0}`
+
+
+  %{a1}'
+cli.common.dry_run_nothing_was_sent: 'dry-run: ingenting ble sendt'
+cli.common.dry_run_nothing_was_sent_use: 'dry-run: ingenting ble sendt; bruk --yes for å skrive'
+cli.common.frame: 'frame  : %{a0}'
+cli.common.frame_2: '  frame     : %{a0}'
+cli.common.frame_3: 'frame: %{a0}'
+cli.common.frame_4: '     frame: %{a0}'
+cli.common.no_keymap_is_read_before_the: '  intet keymap leses før skrivingen'
+cli.common.off: av
+cli.common.on: på
+cli.common.page: '  side %{a0}: %{a1}'
+cli.common.path_region: 'vei: region (%{a0})'
+cli.common.read_back: 'tilbakelesing: %{a0}'
+cli.common.target: 'mål: %{a0}'
+cli.common.text: '%{a0}: %{a1}'
+cli.common.unverified: IKKE VERIFISERT I MASKINVARE
+cli.effects.color_is_not_hex: 'color: %{a0} er ikke hex'
+cli.effects.color_is_not_rrggbb: 'color: %{a0} er ikke RRGGBB'
+cli.effects.effect_does_not_exist_in_side: effect %{a0} finnes ikke i sidelyset på %{a1} (ider %{a2})
+cli.effects.effects_ids: '
+
+  %{a0} — %{a1} effekter, ider %{a2}
+
+  '
+cli.effects.error_get_reads_and_set_writes: 'feil: --get leser og --set skriver: velg én per kall'
+cli.effects.fixed_colour: fast farge
+cli.effects.get_sledparam_outside_the_layout: 'GET_SLEDPARAM utenfor layouten: %{a0}'
+cli.effects.id_vendor_key_en_zh: '  id  leverandørnøkkel    EN                    ZH
+
+  '
+cli.effects.led_effects_of_the_mode_field: 'LED-effekter fra modusfeltet (SET_LEDPARAM 0x07)
+
+  '
+cli.effects.plan_side_light_change_1_write: 'plan: bytte av sidelys (%{a0}), 1 skriveramme'
+cli.effects.read_1_get_sledparam_0x88_the: '  lesing 1 : GET_SLEDPARAM 0x88 — før-tilstanden (1 ramme)'
+cli.effects.read_2_get_sledparam_0x88_the: '  lesing 2 : GET_SLEDPARAM 0x88 — kontrollen (1 ramme)'
+cli.effects.set_does_not_know_use_effect: --set kjenner ikke %{a0}; bruk effect, speed, brightness, option, dazzle, color
+cli.effects.set_expects_key_value_got: --set forventer NØKKEL=VERDI, fikk %{a0}
+cli.effects.set_needs_color_rrggbb_or_r: --set trenger color=RRGGBB (eller r=, g= og b=)
+cli.effects.set_needs_effect_speed_and_brightness: --set trenger effect, speed og brightness
+cli.effects.side_light: 'sidelys: %{a0}'
+cli.effects.side_light_before: 'sidelys før: %{a0}'
+cli.effects.side_light_set_sledparam_0x08_effects: "\n  sidelys (SET_SLEDPARAM 0x08) — %{a0} effekter, ider %{a1}\n"
+cli.effects.side_light_speed_brightness_option_colour: sidelys %{a0} (%{a1} / %{a2}), hastighet %{a3}, lysstyrke %{a4}, valg %{a5}, %{a6}, farge %{a7} %{a8} %{a9}
+cli.effects.speed_brightness_option_colour: '%{a0} (%{a1}), hastighet %{a2}, lysstyrke %{a3}, valg %{a4}, %{a5}, farge %{a6} %{a7} %{a8}'
+cli.effects.unknown_family_use_gen2_yc500_all: 'ukjent familie: %{a0} (bruk gen2|yc500|all)'
+cli.effects.verdict_the_side_light_changed_in: 'dom: sidelyset endret seg i firmwaren'
+cli.effects.write_set_sledparam_0x08: '  skriving : SET_SLEDPARAM 0x08 — %{a0}'
+cli.error.above_the_maximum: '%{a0}: %{a1} over maksimum %{a2}'
+cli.error.error: 'feil: %{a0}'
+cli.error.family_does_not_match_the_one: familien %{a0} stemmer ikke med den katalogen erklærer for kortet (%{a1})
+cli.error.gap_ms_is_not_a_number: '--gap-ms: %{a0} er ikke et tall'
+cli.error.hardware: 'maskinvare: %{a0}'
+cli.error.invalid_backup: 'ugyldig sikkerhetskopi: %{a0}'
+cli.error.io_at: 'io i %{a0}: %{a1}'
+cli.error.is_not_a_hex_byte: '%{a0}: %{a1} er ikke en hexbyte'
+cli.error.is_not_a_number: '%{a0}: %{a1} er ikke et tall'
+cli.error.operation_refused: 'operasjon avvist: %{a0}'
+cli.error.outside_0: '%{a0}: %{a1} utenfor 0..=%{a2}'
+cli.error.requires_a_value: '%{a0} krever en verdi'
+cli.error.speaks_neither_royuan_yc500_nor_gen2: '%{a0} snakker verken ROYUAN yc500/gen2; denne skriveveien styrer den ikke'
+cli.error.the_board_resolves_to_more_than: kortet løses til mer enn én familie (%{a0}); angi --family yc500|gen2|via|ruilianwei før skriving
+cli.error.there_is_no_on_disk_backup: ingen sikkerhetskopi på disk for dette kortet i %{a0}; kjør `epomaker backup` før skriving
+cli.error.this_backup_is_from_but_the: denne sikkerhetskopien er fra %{a0}, men tilkoblet kort er %{a1} (forskjell i %{a2}); gjenoppretting avvist, ingenting ble skrevet
+cli.error.unknown_command: 'ukjent kommando: %{a0}'
+cli.extras.0x_is_on_the_blocklist: '0x%{a0} %{a1} står på blokklisten: %{a2}'
+cli.extras.ack_outside_the_layout: 'ack utenfor layouten: %{a0}'
+cli.extras.bitfield_is_not_hex: bitfield %{a0} er ikke hex
+cli.extras.bytes_20_64_are_padding_yes: '  (bytes 20..64 er fyll; --yes sender)'
+cli.extras.colours: '--colours %{a0}: %{a1}'
+cli.extras.expected_on_off_or_1_0: '%{a0}: forventet on/off (eller 1/0), fikk %{a1}'
+cli.extras.forecast_expected_temp_status: '--forecast %{a0}: forventet TEMP,STATUS'
+cli.extras.forecast_expects_temp_status_e_g: --forecast forventer TEMP,STATUS (f.eks. 22,1)
+cli.extras.forecast_status: --forecast status
+cli.extras.forecast_temp: --forecast temp
+cli.extras.frame_s_nothing_was_sent: '%{a0}: %{a1} ramme(r), ingenting ble sendt'
+cli.extras.frame_s_sent_not_verified_on: '%{a0}: %{a1} ramme(r) sendt (IKKE VERIFISERT I MASKINVARE)'
+cli.extras.get_kboption_outside_the_layout: 'GET_KBOPTION utenfor layouten: %{a0}'
+cli.extras.get_report_outside_the_layout: 'GET_REPORT utenfor layouten: %{a0}'
+cli.extras.hex_with_odd_number_of_digits: '%{a0}: hex med oddetall siffer'
+cli.extras.invalid_pid: ugyldig PID
+cli.extras.invalid_vid: ugyldig VID
+cli.extras.is_not_hexadecimal: '%{a0} er ikke heksadesimal'
+cli.extras.kbopt: 'kbopt: %{a0}'
+cli.extras.kbopt_bitfield: 'kbopt: bitfield %{a0}'
+cli.extras.kbopt_reply_outside_the_layout: 'kbopt: svar utenfor layouten: %{a0}'
+cli.extras.kboption_0x06_0x86_is_the_yc500: kboption 0x06/0x86 er yc500s bitfelt; på gen2 ligger alternativene i `settings`
+cli.extras.kboption_channel_bitfield_mac_win_lock: 'kboption : kanal %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}'
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: kboption --set forventer BITFIELD,FNMATRIX,POWERSAVE (f.eks. C4,1,1)
+cli.extras.kind_is_not_16_or_24: '--kind: %{a0} er verken 16 eller 24'
+cli.extras.macro_legacy_empty_blob: 'macro-legacy: --blob tom'
+cli.extras.macro_legacy_is_yc500_base_class: macro-legacy er 0x0B fra yc500-baseklassen; på gen2 er SET_MACRO allerede 0x0B via `epomaker macro`
+cli.extras.macro_legacy_slot_n_blob_hex: macro-legacy --slot N --blob HEX
+cli.extras.magnetism_pick_at_least_one_of: 'magnetism: velg minst én av --stream, --cal-min, --cal-max, --mode'
+cli.extras.mled: 'mled : %{a0}'
+cli.extras.mled_reply_outside_the_layout: 'mled : svar utenfor layouten: %{a0}'
+cli.extras.mode: 'mode : %{a0}'
+cli.extras.mode_is_not_comfort_sensitive_gaming: '--mode: %{a0} er verken comfort, sensitive, gaming eller custom'
+cli.extras.mode_reply_outside_the_layout: 'mode : svar utenfor layouten: %{a0}'
+cli.extras.not_reported: ikke rapportert
+cli.extras.oled: 'oled : %{a0}'
+cli.extras.oled_flash: 'oled : %{a0} (flash %{a1})'
+cli.extras.oled_reply_outside_the_layout: 'oled : svar utenfor layouten: %{a0}'
+cli.extras.rate: 'rate : %{a0}'
+cli.extras.rate_reply_outside_the_layout: 'rate : svar utenfor layouten: %{a0}'
+cli.extras.rate_unknown_index: 'rate : ukjent indeks'
+cli.extras.reply_first_20_bytes: '  svar (første 20 bytes): %{a0}'
+cli.extras.report_rate_index: 'report-rate: %{a0} (indeks %{a1})'
+cli.extras.report_rate_is_not_a_known: 'report-rate: %{a0} er ingen kjent hesthet (8000/4000/2000/1000/500/250/125)'
+cli.extras.report_rate_unknown_index_for_this: 'report-rate: ukjent indeks for denne familien (leverandøren returnerer tomt)'
+cli.extras.screen_read_0x_ack_reply_payload: 'screen-read 0x%{a0}: ack %{a1} — svarnyttelasten ikke dekodet (layout mangler i pakken)'
+cli.extras.screen_read_width_and_height_are: 'screen-read: --width og --height er obligatoriske'
+cli.extras.set_key_magnetism_mode_0x1d: SET_KEY_MAGNETISM_MODE 0x1D = %{a0}
+cli.extras.set_magnetism_cal_0x1c: SET_MAGNETISM_CAL 0x1C = %{a0}
+cli.extras.set_magnetism_maximum_calibration_0x1e: SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}
+cli.extras.set_magnetism_repor_0x1b: SET_MAGNETISM_REPOR 0x1B = %{a0}
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: SET_OLEDWEATHER 0x2A hører til yc500; gen2 har ikke kommandoen
+cli.extras.sku_set_n_company_titanhub: sku --set N --company TITANHUB
+cli.extras.sync_color_colours_path_is_required: 'sync-color: --colours PATH er obligatorisk (RGB-trippler, opptil 384 bytes)'
+cli.extras.the_vendor_only_sends_set_sku: '%{a0} (leverandøren sender SET_SKU bare når company == "%{a1}"; angi --company %{a2})'
+cli.extras.warning_0x1c_0x1e_start_the_calibration: 'advarsel: 0x1C/0x1E starter kalibreringssveipet (2 s hos leverandøren); tasten har ingen brukbar vandring under sveipet'
+cli.extras.weather_give_at_least_one_forecast: 'weather: angi minst én --forecast TEMP,STATUS'
+cli.fields.band_profiles: band %{a0}, profiler %{a1}
+cli.fields.brightness_speed: lysstyrke %{a0}, hastighet %{a1}
+cli.fields.does_not_land_on_step: '%{a0}=%{a1} lander ikke på steget %{a2} (%{a3})'
+cli.fields.duplicate_range_in_the_record_two: duplisert område i registeret (to blokker for samme felt)
+cli.fields.epomaker_lighting_set_mode_0_brightness: epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}
+cli.fields.epomaker_magnetic_plan_key: epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}
+cli.fields.epomaker_magnetic_plan_key_dead_zone: epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}
+cli.fields.epomaker_magnetic_plan_key_lift: epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}
+cli.fields.epomaker_magnetic_plan_key_travel: epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}
+cli.fields.epomaker_mouse_set_dpi: epomaker mouse %{a0} %{a1} --set dpi=%{a2}
+cli.fields.epomaker_settings_set_debounce: epomaker settings %{a0} %{a1} --set debounce=%{a2}
+cli.fields.epomaker_settings_set_sleeptime: epomaker settings %{a0} %{a1} --set sleeptime=%{a2}
+cli.fields.field_with_no_cli_write_see: 'felt uten CLI-skriving: `%{a0}`; se `skriv`-kolonnen i tabellen'
+cli.fields.fnlayer_does_not_fit_in_layers: fnLayer %{a0} får ikke plass i %{a1} lag
+cli.fields.inherited_step: arvet steg
+cli.fields.invalid_vid_pid: 'ugyldige VID/PID: %{a0} %{a1}'
+cli.fields.ios: ios %{a0}
+cli.fields.key_expects_a_key_index: --key forventer en tastindeks
+cli.fields.key_n_is_required_for_a: --key N er obligatorisk for et felt per tast
+cli.fields.key_n_is_required_for_deadzone: --key N er obligatorisk for deadzone
+cli.fields.key_n_is_required_for_lift: --key N er obligatorisk for lift
+cli.fields.key_n_is_required_for_travel: --key N er obligatorisk for travel
+cli.fields.mac: mac %{a0}
+cli.fields.min_max: min %{a0} > max %{a1} (%{a2})
+cli.fields.min_max_step_default: min %{a0}, max %{a1}, steg %{a2}, standard %{a3}
+cli.fields.mode_layers: modus %{a0}, lag [%{a1}]
+cli.fields.model_max_dpi: modell %{a0}, maks DPI %{a1}
+cli.fields.models_match_pick_a_more_specific: "%{a0} modeller matcher %{a1}; velg et mer spesifikt navn:\n  %{a2}"
+cli.fields.no: nei
+cli.fields.no_model_matched: ingen modell matchet %{a0}
+cli.fields.no_range_of_its_own: uten eget område
+cli.fields.null_absent_from_the_vendor: null (mangler hos leverandøren)
+cli.fields.null_the_vendor_record_for_productnum: '
+
+  null = leverandørens register for %{a0} (productNum %{a1}) publiserer feltet som null.
+
+  Det er ikke tallet null: det er data leverandøren ikke publiserer.
+
+  '
+cli.fields.out: UTENFOR %{a0} %{a1}
+cli.fields.outside: '%{a0}=%{a1} utenfor %{a2} (%{a3})'
+cli.fields.plan_dry_run_nothing_written_epomaker: "plan (dry-run, ingenting skrives): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             område: %{a3} Hz — modellens verdi (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: 'plan (dry-run, ingenting skrives): %{a0}
+
+  område: %{a1} — %{a2} innenfor, steg ok (%{a3})'
+cli.fields.press_range_mm_ends_at_mm: press_range_mm slutter på %{a0} mm, over leverandørens UI-konvolutt %{a1}
+cli.fields.productnum_fields_with_value_null_from: '%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} felter (%{a5} med verdi, %{a6} null hos leverandøren)
+
+
+  '
+cli.fields.range_not_declared: område ikke erklært
+cli.fields.range_problem_s: '%{a0} områdeproblem(er)'
+cli.fields.ranges_ok_declared_vendor_envelope_respected: '%{a0}: områder ok (%{a1} erklært, leverandørkonvolutt respektert)'
+cli.fields.reportrate_is_not_among_the_model: reportRate=%{a0} står ikke blant modellens verdier (%{a1} Hz)
+cli.fields.screen_size_has_a_zero_side: screen.size har nullside
+cli.fields.screen_size_publishes_only_one_side: screen.size publiserer bare én side (width/height)
+cli.fields.set_expects_field_value: --set forventer FELT=VERDI
+cli.fields.set_expects_field_value_got: --set forventer FELT=VERDI, fikk `%{a0}`
+cli.fields.stages_step: '%{a0} trinn, %{a1}..%{a2}, steg %{a3}'
+cli.fields.step: '%{a0}..=%{a1} (steg %{a2})'
+cli.fields.step_is_not_positive: steg %{a0} er ikke positiv (%{a1})
+cli.fields.step_mm: steg %{a0} mm
+cli.fields.supported_press_lift: støttet=%{a0} press %{a1}, lift %{a2}, %{a3}
+cli.fields.this_model_s_record_declares_no: registeret for denne modellen erklærer intet område for `%{a0}`; verdien kan ikke valideres
+cli.fields.this_model_s_record_does_not: registeret for denne modellen publiserer ingen reportRate; intet område å validere
+cli.fields.too_many_selectors: 'for mange velgere: %{a0}'
+cli.fields.unknown_flag: 'ukjent flagg: %{a0}
+
+
+  %{a1}'
+cli.fields.unnamed: <uten navn>
+cli.fields.value_of_is_not_a_number: 'verdien av %{a0} er ikke et tall: `%{a1}`'
+cli.fields.win: win %{a0}
+cli.fnread.0x90_get_fn_page_the_board: '0x90 GET_FN side %{a0}: kortet returnerte selve forespørselen (ekko) — på denne siden finnes intet Fn-lag å lese'
+cli.fnread.0x90_get_fn_the_pages_came: '0x90 GET_FN: alle de %{a0} sidene kom tilbake som selve forespørselen; ingenting ble skrevet og intet Fn-lag finnes å skrive ut'
+cli.fnread.all_pages_came_back_as_echo: alle %{a0} sider kom tilbake som ekko — dette kortet har intet Fn-lag bak 0x90 (eller rammen er ikke forseglet)
+cli.fnread.bound_slot_s_in_pages_of: '%{a0} tilknyttet spor i %{a1} sider à 64 bytes (%{a2} spor)'
+cli.fnread.combo: combo %{a0} + %{a1}
+cli.fnread.consumer_0x: consumer 0x%{a0}
+cli.fnread.dry_run_plan_does_not_open: 'dry-run: --plan åpner ikke enheten'
+cli.fnread.fn_layer_family_profile_os: Fn-lag — familie %{a0}, profil %{a1}, os %{a2} (%{a3}), %{a4}
+cli.fnread.hid: HID %{a0}
+cli.fnread.macro_mode: makro %{a0} (modus %{a1})
+cli.fnread.mds_group_key: mds gruppe %{a0} tast %{a1}
+cli.fnread.mouse_button: musknapp %{a0}
+cli.fnread.no_function: ingen funksjon
+cli.fnread.page: side %{a0}
+cli.fnread.page_echo_of_the_request_itself: 'side %{a0}: ekko av selve forespørselen — kortet svarte ikke på 0x90 på denne siden, så intet spor finnes å dekode'
+cli.fnread.pages: '%{a0} sider'
+cli.fnread.plan_read_the_fn_layer_0x90: 'plan: les Fn-laget (0x90) — %{a0} side(r), én leseramme hver, ingenting skrives'
+cli.fnread.raw: rå %{a0}
+cli.fnread.slot: '  spor %{a0}  [%{a1}]  %{a2}'
+cli.fnread.snapkey_group_key: snapkey gruppe %{a0} tast %{a1}
+cli.fnread.special: spesial %{a0}
+cli.fnread.the_frame_is_what_the_codec: '  %{a0}: rammen er det kodeken bygger (base_1ce4de03.pretty.js:1336-1345); den forseglede byten 7 får HE65 V2 til å svare i stedet for å ekko'
+cli.fnread.there_are_echoed_page_s_in: '  (det finnes ekko-side(r) i denne lesingen)'
+cli.fnread.transparent_falls_to_base: gjennomsiktig (faller til basis)
+cli.fnread.warning_of_page_s_came_back: 'advarsel: %{a0} av %{a1} sider kom tilbake som ekko'
+cli.identify.device_id_0x: 'device id       : %{a0} (0x%{a1})'
+cli.identify.device_id_unknown: 'device id       : ukjent'
+cli.identify.identify_opcode_does_not_echo_the: 'identify opcode : %{a0} (ekkoer ikke forespørselen — alternativ layout godatt)'
+cli.identify.identify_opcode_echoes_the_request: 'identify opcode : %{a0} (ekkoer forespørselen)'
+cli.identify.internal_id_0x_u16_le_in: 'internal id     : %{a0} (0x%{a1}) — u16 LE i byte 0-1'
+cli.identify.remaining_fields_no_non_zero_byte: 'gjenstående felter: ingen byte ulik null utenfor det dekodede'
+cli.identify.remaining_fields_unknown: 'gjenstående felter: ukjente (%{a0})'
+cli.keycode.advanced_variant_s: '
+
+  %{a0} avanserte varianter'
+cli.keycode.aliases: 'aliases:  %{a0}'
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: 'binding:  musknapp — `epomaker mouse remap VID PID --set N=%{a0}`'
+cli.keycode.button_function_s_they_are_not: '
+
+  %{a0} knappefunksjon(er): de er ikke tastkoder og går ikke inn i tabellen for %{a1}'
+cli.keycode.category: 'category: %{a0} (%{a1})'
+cli.keycode.detail: 'detail:   %{a0}'
+cli.keycode.dry_run_frame: 'dry-run:  ramme %{a0}'
+cli.keycode.dry_run_no_keymap_frame_built: 'dry-run:  ingen keymap-ramme bygget; hele sporet går i remap (SET_BUTTON 0x00), ikke i 0x0A/0x13'
+cli.keycode.expects_one_byte_0_255_got: '%{a0} forventer én byte (0-255), fikk `%{a1}`'
+cli.keycode.family: 'family:   %{a0}'
+cli.keycode.invalid_sample: 'prøve av `%{a0}` ugyldig: %{a1}'
+cli.keycode.keycode_s: '
+
+  %{a0} tastkode(r)'
+cli.keycode.kind: 'kind:     %{a0}'
+cli.keycode.kind_not_a_keycode: 'kind:     %{a0} — er IKKE en tastkode'
+cli.keycode.name: 'name:     %{a0}'
+cli.keycode.show_requires_a_name_or_a: show krever et NAME eller en SPEC
+cli.keycode.slot_method: 'slot:     [%{a0}]  metode %{a1}'
+cli.keycode.slot_value: 'slot:     [%{a0}]  verdi %{a1}'
+cli.keycode.slot_vendor_page: 'slot:     [%{a0}]  leverandørens side %{a1}'
+cli.keycode.source: 'source:   %{a0}'
+cli.keycode.unknown_category_use_hid_system_consumer: 'ukjent kategori: `%{a0}`; bruk hid, system, consumer, mouse eller firmware'
+cli.keycode.wire: 'wire:     %{a0}'
+cli.kmread.page_came_back_as_echo_the: 'side %{a0} kom tilbake som ekko: kortet svarte ikke (kan trenge ny tilkobling)'
+cli.kmread.profile_son_pages_bytes: 'profil %{a0} son %{a1}: %{a2} sider, %{a3} bytes'
+cli.kmread.slot: '  spor %{a0} = %{a1}  %{a2}'
+cli.kmread.slot_led: '  spor %{a0} = %{a1}  %{a2}  led %{a3}'
+cli.lighting.get_ledparam_outside_the_layout: 'GET_LEDPARAM utenfor layouten: %{a0}'
+cli.lighting.get_reads_and_set_writes_pick: '--get leser og --set skriver: velg én per kall'
+cli.lighting.lighting: 'belysning: %{a0}'
+cli.lighting.lighting_before: 'belysning før: %{a0}'
+cli.lighting.mode_speed_4_brightness_colour_flags: modus %{a0} (%{a1}), hastighet %{a2}/4, lysstyrke %{a3}, farge %{a4}%{a5}, flagg %{a6}
+cli.lighting.plan_lighting_change_1_write_frame: 'plan: bytte av belysning (%{a0}), 1 skriveramme'
+cli.lighting.read_1_get_ledparam_0x_the: '  lesing 1 : GET_LEDPARAM 0x%{a0} — før-tilstanden (1 ramme)'
+cli.lighting.read_2_get_ledparam_0x_the: '  lesing 2 : GET_LEDPARAM 0x%{a0} — kontrollen (1 ramme)'
+cli.lighting.set_does_not_know_use_mode: --set kjenner ikke %{a0}; bruk mode, speed, brightness, r, g, b (og eventuelt flags, option)
+cli.lighting.set_expects_comma_separated_key_value: --set forventer NØKKEL=VERDI atskilt med komma, fikk %{a0}
+cli.lighting.set_needs_all_three_colour_components: '--set trenger alle tre fargekomponentene: r=H, g=H, b=H'
+cli.lighting.set_needs_mode_speed_and_brightness: --set trenger mode, speed og brightness (i tillegg til r, g og b)
+cli.lighting.speed: 'speed: %{a0}'
+cli.lighting.the_frame_comes_from_the_codec: '  %{a0}: rammen kommer fra kodeken (led.rs, SET_LEDPARAM), ikke fra et opptak på dette kortet'
+cli.lighting.verdict_the_lighting_changed_in_the: 'dom: belysningen endret seg i firmwaren'
+cli.lighting.white_travels_as_fa_fa_fa: ' (hvitt, reiser som fa fa fa)'
+cli.lighting.write_set_ledparam_0x: '  skriving : SET_LEDPARAM 0x%{a0} — %{a1}'
+cli.macro.0x8b_get_macro_the_board_returned: '0x8b GET_MACRO: kortet returnerte selve forespørselen (ekko) — svarte ikke; ingenting ble lest eller skrevet. Sett kabelen på nytt før du prøver igjen'
+cli.macro.all_bytes_zero: alle bytes null
+cli.macro.bytes: '  bytes: %{a0}'
+cli.macro.cadence_ms_before_the_first_1: '  rytme: %{a0} ms før første, 1 ramme per side, %{a1} ms etter hver, uten å vente på svar'
+cli.macro.delete_slot_the_vendor_only_deletes: 'delete slot %{a0}: leverandøren sletter bare lokalt — INGEN sletteramme finnes'
+cli.macro.dry_run_plan_only_confirms_there: 'dry-run: --plan bekrefter bare at det ikke finnes noe å sende'
+cli.macro.erased_flash_bytes_0x00_0xff: slettet flash, bytes 0x00/0xff
+cli.macro.example_frame: '  eksempelramme: %{a0}'
+cli.macro.frame: 'ramme %{a0}: %{a1}'
+cli.macro.freed: frigjorde
+cli.macro.is_not_a_slot_number: '%{a0}: %{a1} er ikke et spornummer'
+cli.macro.keys: '  taster: %{a0}'
+cli.macro.last: ', siste'
+cli.macro.list_show_set_and_delete_are: --list, --show, --set og --delete er gjensidig utelukkende; velg én
+cli.macro.macro: Makro %{a0}
+cli.macro.macro_pick_list_show_n_set: 'makro: velg --list, --show N, --set N --text ''…'' eller --delete N'
+cli.macro.no_occupied_slot_among_the_block: intet opptatt spor blant blokkens %{a0} spor
+cli.macro.occupied_slot_s_of: '%{a0} opptatt(e) spor av %{a1}'
+cli.macro.page_opcode_0x_slot_bytes: '  side %{a0}: opcode 0x%{a1}, spor %{a2}, %{a3} bytes%{a4}'
+cli.macro.plan_list_reads_page_0_of: 'plan: --list leser side 0 av %{a0} spor (én ramme hver) og de øvrige sidene bare for spor med innhold; ingenting skrives'
+cli.macro.plan_macro_in_slot_page_s: 'plan: makro i spor %{a0} (%{a1}), %{a2} side(r) à 1 ramme'
+cli.macro.plan_show_reads_the_pages_of: 'plan: --show %{a0} leser de %{a1} sidene i spor %{a0} (0x8B-rammer), ingenting skrives'
+cli.macro.profile_is_not_a_number: --profile %{a0} er ikke et tall
+cli.macro.profile_outside_0_7: profil %{a0} utenfor 0..=7
+cli.macro.repeat_event_s_wire_byte_s: '  repeat %{a0} — %{a1} hendelse(r), %{a2} trådbyte(r) (skriving: opptil %{a3} sider à %{a4} bytes)'
+cli.macro.set_requires_text_macro_n_with: --set krever --text 'macro(N) …' med hele makroens innhold
+cli.macro.size_slot_bytes_event_s_repeat: '  størrelse: %{a0}/%{a1} bytes av sporet — %{a2} hendelse(r), repeat %{a3}'
+cli.macro.slot: 'spor %{a0}: %{a1}'
+cli.macro.slot_before: 'spor %{a0} før: %{a1}'
+cli.macro.slot_before_empty: 'spor %{a0} før: tomt'
+cli.macro.slot_before_unreadable_the_write_does: 'spor %{a0} før: uleselig — skrivingen skjer ikke'
+cli.macro.slot_empty: 'spor %{a0}: tomt (%{a1})'
+cli.macro.slot_event_s_byte_s_repeat: 'spor %{a0}: %{a1} hendelse(r), %{a2} byte(r), repeat %{a3} — %{a4}'
+cli.macro.slot_outside_0_the_block_has: '%{a0}: spor %{a1} utenfor 0..=%{a2}: blokken har %{a3} spor à %{a4} bytes'
+cli.macro.slot_stays_on_the_board_until: '  sporet %{a0} blir på kortet til en senere skriving overskriver sidene'
+cli.macro.slot_with_byte_s: spor %{a0} med %{a1} byte(r) — %{a2}
+cli.macro.slot_with_wire_byte_s: spor %{a0} med %{a1} trådbyte(r)
+cli.macro.text: '--text: %{a0}'
+cli.macro.text_2: '  tekst: %{a0}'
+cli.macro.text_names_slot_but_set_asks: --text navngir spor %{a0}, men --set ber om %{a1}; begge må stemme overens
+cli.macro.text_only_works_together_with_set: --text gjelder bare sammen med --set N
+cli.macro.the_frames_come_from_the_codec: '  %{a0}: rammene kommer fra kodeken (base_1ce4de03.pretty.js:718-731), ikke fra et opptak på dette kortet'
+cli.macro.the_local_model_the_slot_to: '  den lokale modellen %{a0} sporet; for å slette på ekte, skriv en ny makro på plassen'
+cli.macro.verdict_slot_confirmed_by_read_back: 'dom: spor %{a0} bekreftet ved tilbakelesing (%{a1} byte(r), %{a2} side(r))'
+cli.macro.was_none: hadde ingen
+cli.macro.write_frames_nothing_was_sent_to: '  skriverammer: %{a0} — ingenting ble sendt til kortet'
+cli.magnetic.0x65_frames_page_s_to_send: '0x65-rammer: %{a0} side(r) å sende av %{a1} feltet bruker%{a2}'
+cli.magnetic.0xe5_came_back_echo_the_board: 0xE5 kom tilbake som EKKO (kortet returnerte selve forespørselen); det har ikke den magnetiske blokken eller er døvt, ingenting ble skrevet
+cli.magnetic.backup: 'sikkerhetskopi: %{a0}'
+cli.magnetic.backup_bytes_magnetic_region: 'sikkerhetskopi: %{a0} (%{a1} bytes, region magnetic)'
+cli.magnetic.backup_has_no_captured_magnetic_region: sikkerhetskopien %{a0} har ikke den felte magnetic-regionen (skjema %{a1}); felt med `epomaker magnetic set` eller `epomaker backup` før gjenoppretting
+cli.magnetic.base: 'basis : %{a0}'
+cli.magnetic.board: 'kort: %{a0} %{a1}'
+cli.magnetic.board_read: avlesning fra kortet
+cli.magnetic.cannot_open_the_hid_of_run: 'kan ikke åpne HID-en for %{a0}: %{a1}; kjør med EPOMAKER_SIM=1 for å øve veien i simulert backend'
+cli.magnetic.dry_run_nothing_was_sent_use: 'dry-run: ingenting ble sendt; bruk `epomaker magnetic set ... --yes` for å skrive'
+cli.magnetic.dry_run_nothing_written_use_yes: 'dry-run: ingenting ble skrevet; bruk --yes for å gjenopprette magnetic-regionen i %{a0}'
+cli.magnetic.dry_run_read_done_nothing_written: 'dry-run: lesing gjort, ingenting skrevet; gjenta med --yes for å skrive (sikkerhetskopien går til %{a0})'
+cli.magnetic.error_the_write_was_not_completed: 'feil: %{a0}; skrivingen ble ikke fullført i %{a1}'
+cli.magnetic.field_came_back_empty_in_the: feltet %{a0} kom tomt i lesingen (0x0000/0xFFFF på alle %{a1} tastene); ingen basis å skrive over
+cli.magnetic.file: fil %{a0}
+cli.magnetic.get_0xe5_sub_page: 'GET 0xE5 sub %{a0} side %{a1}: %{a2}'
+cli.magnetic.is_not_a_finite_millimetre_number: '`%{a0}` er ikke et endelig millimetertall'
+cli.magnetic.is_not_a_millimetre_value_use: '`%{a0}` er ikke en millimeterverdi (bruk 1.20 eller 1.20mm)'
+cli.magnetic.key: tast %{a0} (%{a1})
+cli.magnetic.key_expects_a_key_index_got: --key forventer en tastindeks, fikk `%{a0}`
+cli.magnetic.key_is_not_in_this_block: tast %{a0} står ikke i denne blokken (0..%{a1})
+cli.magnetic.key_is_outside_the_model_s: tast %{a0} er utenfor modellens %{a1} taster
+cli.magnetic.key_n_is_required_the_block: '--key N er obligatorisk: blokken er per tast'
+cli.magnetic.key_s: +%{a0} tast(er)
+cli.magnetic.key_was_not_read_on_this: tast %{a0} ble ikke lest på dette kortet (vakt 0xFFFF/0x0000) og planen har ikke råverdien å sende på nytt; avvist i stedet for å skrive 0 — angi verdien eksplisitt
+cli.magnetic.magnetic_block_keys_2_bytes_per: 'magnetisk blokk: %{a0} taster, 2 bytes per tast, presisjon %{a1} (1 count = %{a2} mm, ×%{a3})'
+cli.magnetic.magnetic_plan_key_model_keys_precision: 'plan for magnetic — tast %{a0} (modell: %{a1} taster, presisjon %{a2} ×%{a3})'
+cli.magnetic.magnetic_region_write_s_verified: 'magnetic-region: %{a0} skriving(er), %{a1} kontrollert(e)'
+cli.magnetic.no_change_pass_travel_lift_rt: 'ingen endring: angi --travel, --lift, --rt-press, --rt-lift eller --dynamic'
+cli.magnetic.nothing_the_key_came_back_with: intet (tasten kom tilbake uten verdi)
+cli.magnetic.nothing_to_change_key_already_has: 'intet å endre: tast %{a0} har allerede disse verdiene; ingen ramme sendt'
+cli.magnetic.opcode_is_not_set_multi_magnetism: opcode %{a0} er ikke SET_MULTI_MAGNETISM
+cli.magnetic.pass_at_least_one_field_travel: 'angi minst ett felt: --travel, --lift, --rt-press, --rt-lift eller --dynamic'
+cli.magnetic.precision_unknown_use_0_01_0: '--precision ukjent: `%{a0}`; bruk 0.01, 0.005 eller 0.001'
+cli.magnetic.read_across_pages_of_64_bytes: 'lest i %{a0} sider à 64 bytes: %{a1}'
+cli.magnetic.refused_no_plan_was_built_and: 'avvist: %{a0}; ingen plan ble bygget og ingen ramme ville blitt sendt'
+cli.magnetic.refused_the_baseline_0xe5_read_failed: 'avvist: basislesingen 0xE5 feilet (%{a0}); ingen plan ble bygget og ingen ramme ville blitt sendt'
+cli.magnetic.refused_the_baseline_file_does_not: 'avvist: basisfilen %{a0} finnes ikke; uten basis bygges ingen plan'
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: 'Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}'
+cli.magnetic.sent_frame_s_0x65_across_page: sendte %{a0} 0x65-ramme(r) i %{a1} side(r)
+cli.magnetic.set_0x65_sub_page: 'SET 0x65 sub %{a0} side %{a1}: %{a2}'
+cli.magnetic.state_before_epomaker_magnetic_set: tilstand før `epomaker magnetic set`
+cli.magnetic.sub: ' (sub %{a0}: %{a1})'
+cli.magnetic.sub_does_not_exist_in_this: sub %{a0} finnes ikke i denne modellen
+cli.magnetic.summary_of_keys_with_value_without: 'sammendrag: %{a0} av %{a1} taster med verdi; %{a2} uten verdi; %{a3} med vakt for upopularisert tast (—)'
+cli.magnetic.the_0xe5_read_decoded_all_128: 0xE5-lesingen dekodet alle 128 tastene uten verdi (tom blokk); skriving over det ville slettet tastenes aktiveringspunkt
+cli.magnetic.the_0xe5_read_returned_no_page: 0xE5-lesingen returnerte ingen side fra dette kortet
+cli.magnetic.the_field_frame_would_differ_from: feltets %{a0}-ramme ville avvike fra avlest utenfor tast %{a1}; avvist i stedet for å skrive over avlest blokk
+cli.magnetic.the_measured_magnetic_block_is_gen2: den målte magnetiske blokken er gen2s (0xE5/0x65); %{a0} (%{a1}) snakker ikke den kommandoen — ingen ramme ble sendt
+cli.magnetic.the_read_baseline_does_not_have: avlest basis har ikke feltet %{a0} (blobben dekker ikke den suben)
+cli.magnetic.the_read_baseline_does_not_have_2: avlest basis har ikke feltet %{a0} ved sammenligning
+cli.magnetic.this_board_declares_no_magnetic_axis: dette kortet (%{a0} %{a1}) erklærer ingen magnetisk akse (capability rapid_trigger/magnetic_axis mangler i katalogen); ingen ramme ble sendt
+cli.magnetic.this_board_s_0xe5_block_does: 0xE5-blokken på dette kortet fører ikke %{a0} (leverandøren skriver den suben, men leser den ikke); uten gjennomlesing ingen måte å kontrollere på, så ingenting ble skrevet
+cli.magnetic.timeout_the_board_did_not_answer: 'timeout: kortet svarte ikke på 0xE5'
+cli.magnetic.unknown_magnetic_subcommand: 'ukjent magnetic-underkommando: `%{a0}`
+
+
+  %{a1}'
+cli.magnetic.unread: — ikke lest
+cli.magnetic.verdict_applied_key_confirmed_on_re: 'dom: brukt — tast %{a0} kontrollert i tilbakelesingen (%{a1} skrevet(e) side(r))'
+cli.magnetic.verdict_divergent_key_expected_mm_read: 'dom: avvikende — tast %{a0} %{a1} forventet %{a2} mm, lest %{a3}; tastaturet kan være i en annen tilstand'
+cli.magnetic.verdict_failure_the_re_read_showed: 'dom: FEIL — tilbakelesingen viste %{a0} tast(er) utenfor planen endret: %{a1}; planen var ment å bare røre tast %{a2} (%{a3} sendte side(r))'
+cli.magnetic.verdict_timeout_the_block_re_read: 'dom: timeout — tilbakelesingen av blokken feilet (%{a0}); %{a1} side(r) ble sendt og tilstanden kunne ikke kontrolleres'
+cli.main.accept: 'accept  : %{a0}'
+cli.main.allowed_read: 'tillatt lesing: %{a0}'
+cli.main.apply_applied_write_s_page_s: 'apply brukt: %{a0} skriving(er), %{a1} kontrollert(e) side(r), %{a2} spor'
+cli.main.apply_requires_keymap_layer_index_value: apply krever --keymap LAG:INDEKS:VERDI (f.eks. base:12:hid:04)
+cli.main.backup_requires_out_path: backup krever --out PATH
+cli.main.backup_written_to: sikkerhetskopi skrevet til %{a0}
+cli.main.battery: 'battery : %{a0}%'
+cli.main.board_backup: 'kortets sikkerhetskopi: %{a0} (%{a1})'
+cli.main.candidate: '  kandidat         : %{a0} [%{a1}]'
+cli.main.candidate_2: 'kandidat: %{a0}'
+cli.main.candidate_does_not_exist_the_codec: 'candidate %{a0} finnes ikke: kodekens plan har %{a1} ramme(r); se --list-candidates'
+cli.main.candidate_frame_s_probe_one_with: '%{a0} kandidatramme(r); sonder én med --candidate N'
+cli.main.candidate_is_not_a_number_numbering: 'candidate: %{a0} er ikke et tall (nummereringen begynner på 1)'
+cli.main.cannot_enumerate_hid: 'kan ikke oppregne HID: %{a0}'
+cli.main.cannot_enumerate_hid_2: 'kan ikke oppregne HID: %{a0}'
+cli.main.cannot_open_device: 'kan ikke åpne enheten: %{a0}'
+cli.main.capabilities: '  capabilities      : %{a0}%{a1}%{a2}'
+cli.main.command_name_s_with_more_than: '%{a0} kommandonavn med mer enn én opcode'
+cli.main.commands: '  %{a0} %{a1} kommandoer %{a2}'
+cli.main.config_collection_iface_usage: '  config collection : iface %{a0} usage %{a1}/%{a2}'
+cli.main.config_collection_not_advertised_by_this: '  config collection : ikke annonsert av denne enheten'
+cli.main.copy_for_apply_at: kopi til apply i %{a0}
+cli.main.could_not_write: 'kunne ikke skrive %{a0}: %{a1}'
+cli.main.deaf: 'DØV: %{a0}'
+cli.main.direct_identify_failed_trying_relay_flow: direkte identify feilet (%{a0}), prøver relay-flyten
+cli.main.dry_run_nothing_read_or_written: 'dry-run: ingenting ble lest eller skrevet; uten --plan går sikkerhetskopien av dette kortet til %{a0}'
+cli.main.dry_run_nothing_written_use_yes: 'dry-run: ingenting ble skrevet; bruk --yes for å bruke i %{a0}'
+cli.main.entries: '
+
+  %{a0} (%{a1} oppføringer, %{a2}:%{a3})'
+cli.main.epomaker_sim_family_does_not_match: EPOMAKER_SIM_FAMILY=%{a0} stemmer ikke med kortets familie (%{a1})
+cli.main.hid_interface_s_matched_the_registry: '
+
+  %{a0} HID-grensesnitt matchet registeret'
+cli.main.hidapi_init_failed: 'initialisering av hidapi feilet: %{a0}'
+cli.main.identify_echo_of_the_request_itself: 'identify: ekko av selve forespørselen — kortet svarte ikke på 0x8F'
+cli.main.identify_the_reply_is_the_echo: 'identify: svaret er ekko av forespørselen — ingen identitet'
+cli.main.identity: 'identitet: %{a0} %{a1} [%{a2}]'
+cli.main.in: '%{a0} i %{a1} = %{a2} (%{a3})'
+cli.main.included: inkludert
+cli.main.interrupted: 'AVBRUTT: %{a0}'
+cli.main.is_it_speaks_neither_yc500_nor: '%{a0} er %{a1}: snakker verken yc500 eller gen2'
+cli.main.json_written_to: json skrevet til %{a0}
+cli.main.known_device_s_attached: '
+
+  %{a0} kjente tilkoblede enhet(er)'
+cli.main.lighting_included: ', belysning inkludert'
+cli.main.loose_frame_0x: 'løs ramme: 0x%{a0} %{a1}'
+cli.main.more_than_one_board_connected_pass: mer enn ett kort tilkoblet (%{a0}); angi VID PID eksplisitt
+cli.main.named_command_table_s_entries: '%{a0} navngitte kommandotabell(er), %{a1} oppføringer'
+cli.main.need_vid_and_pid_e_g: VID og PID kreves, f.eks. `epomaker identify 3151 5038`
+cli.main.no_get_commands_in_the_embedded: ingen GET-kommandoer i de innebygde kommandotabellene
+cli.main.no_known_board_connected_pass_vid: intet kjent kort tilkoblet; angi VID PID eksplisitt
+cli.main.no_opcode_really_answered: ingen opcode svarte på ekte
+cli.main.no_vendor_collection_trying_relay_flow: uten leverandørsamling, prøver relay-flyten
+cli.main.not_supported: ikke støttet
+cli.main.note_undocumented_layout_only_the_fields: 'notat            : udokumentert layout; bare feltene merket ovenfor er begrunnet, resten forblir ukjent'
+cli.main.of_records: '
+
+  %{a0} av %{a1} poster'
+cli.main.opcodes: 'opcodes: %{a0}'
+cli.main.opcodes_frame_and_candidate_are_exclusive: --opcodes, --frame og --candidate er gjensidig utelukkende; velg bare én
+cli.main.open: 'open: %{a0}'
+cli.main.path_region_per_key_lighting_in: 'vei: region (%{a0} — per_key_lighting %{a1} i filen)'
+cli.main.path_royuan_page_legacy_no_per: 'vei: ROYUAN-side (gammel — ingen per_key_lighting)'
+cli.main.payload: 'payload : %{a0}'
+cli.main.payload_2: 'payload         : %{a0}'
+cli.main.per_region_apply_applied_write_s: 'apply per region brukt: %{a0} skriving(er), %{a1} kontrollert(e) region(er)'
+cli.main.per_region_backup_written_to_regions: 'sikkerhetskopi per region skrevet til %{a0} (%{a1}: %{a2} regioner, %{a3} støttet)'
+cli.main.per_region_restore_write_s_region: 'gjenoppretting per region (%{a0}): %{a1} skriving(er), %{a2} region(er) med bevis%{a3}'
+cli.main.probe_sweep_waiting_up_to_ms: 'probe-sweep: venter på 0x8F i opptil %{a0} ms før sondering av %{a1} ramme(r)'
+cli.main.profile_invalid: '--profile ugyldig: %{a0}'
+cli.main.profiles: ', %{a0} profiler'
+cli.main.protocol_variants: '%{a0} protokollvarianter'
+cli.main.records_in_the_vendor_registry: '%{a0} poster i leverandørens register'
+cli.main.refused: 'avvist: %{a0}'
+cli.main.refused_outside_the_read_allowlist_nothing: 'avvist: %{a0} — utenfor leseallowlisten; ingenting ble sendt til kortet'
+cli.main.registered_unsupported: ', registrerte ikke-støttede: %{a0}'
+cli.main.relay_identify_failed: 'relay identify feilet: %{a0}'
+cli.main.reply: 'svar: %{a0}'
+cli.main.request: 'forespørsel : %{a0}'
+cli.main.restore_applied_write_s_page_s: 'gjenoppretting brukt: %{a0} skriving(er), %{a1} kontrollert(e) side(r)%{a2}'
+cli.main.session_end_0x02: session end (0x02) -> %{a0}
+cli.main.session_end_0x02_no_reply: 'session end (0x02) uten svar: %{a0}'
+cli.main.session_start_0x01: session start (0x01) -> %{a0}
+cli.main.session_start_0x01_no_reply: 'session start (0x01) uten svar: %{a0}'
+cli.main.status: 'status  : %{a0}'
+cli.main.status_failed: 'status feilet: %{a0}'
+cli.main.stop_on_deaf_and_resume_after: '--stop-on-deaf og --resume-after-timeout motsier hverandre: den ene stopper ved døvhet, den andre venter på at kortet kommer tilbake; velg én'
+cli.main.stopped_at_0x_save_the_json: '  stoppet ved 0x%{a0}; lagre JSON-en, sett kabelen på plass igjen og sonder på nytt (eller bruk --resume-after-timeout)'
+cli.main.summary_pages_slots_profiles_lighting: 'sammendrag: %{a0} sider, %{a1} spor, %{a2} profiler, belysning %{a3}%{a4}%{a5}'
+cli.main.summary_probe_s_answer_s_echo: 'sammendrag: %{a0} sonde(r), %{a1} svar, %{a2} ekko, %{a3} timeout(er), %{a4} avvist(e), %{a5} gjenopptatt(e)'
+cli.main.target: 'target  : %{a0}'
+cli.main.the_hid_transport_of_family_is: familiens %{a0} HID-transport er ennå ikke implementert i denne crate-en; kjør med EPOMAKER_SIM=1 for å øve veien i simulert backend
+cli.main.unknown_subcommand_use_variants_variants_collisions: 'ukjent underkommando: %{a0}
+
+
+  bruk: variants | variants collisions | variants resolve <variant> <NAME>'
+cli.main.unsupported_in_this_family: '  ikke støttet i denne familien: %{a0}'
+cli.main.use_epomaker_variants_collisions_for_the: '
+
+  bruk `epomaker variants collisions` for navnkollisjonene'
+cli.main.value_hex_is_required_e_g: --value HEX er obligatorisk (f.eks. 00000a00)
+cli.main.verdict_device_reply: 'dom: svar fra enheten'
+cli.main.verdict_echo_of_the_request_itself: 'dom: EKKO av selve forespørselen — enheten svarte ikke'
+cli.main.warning_frame_byte_7_is_0x: 'advarsel: rammens byte 7 er 0x%{a0}, men sjekksummen for byte 0..=6 er 0x%{a1}: kortet returnerer eget ekko og resultatet ser ut som «ikke støttet»'
+cli.main.watch: 'watch: %{a0}'
+cli.main.watch_cannot_connect_to: 'watch: kan ikke koble til %{a0}: %{a1}'
+cli.main.watch_could_not_send_watch_subscribe: 'watch: kunne ikke sende watch.subscribe: %{a0}'
+cli.main.watch_event_s_stopping_due_to: 'watch: %{a0} hendelse(r); avslutter på grunn av --count'
+cli.main.watch_stream_interrupted: 'watch: strøm avbrutt: %{a0}'
+cli.main.watch_xdg_runtime_dir_is_not: 'watch: XDG_RUNTIME_DIR er ikke satt; angi --socket PATH'
+cli.mouse.0x_1_frame: '  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 ramme'
+cli.mouse.0x_the_board_returned_the_request: '0x%{a0} %{a1}: kortet returnerte selve forespørselen (ekko) — i denne familien er det «kommando ikke forstått», og en verdi 0 gir byte identiske med forespørselen, som hidraw ikke skiller; ingenting ble sendt på nytt'
+cli.mouse.always_fire_s: always-fire := %{a0} s
+cli.mouse.angle_tune: angle-tune := %{a0}°
+cli.mouse.angle_tune_before: 'angle-tune før: %{a0}°'
+cli.mouse.angle_tune_before_undetermined: 'angle-tune før: ubestemt — %{a0}'
+cli.mouse.angle_tune_is_not_a_number: 'angle-tune: %{a0} er ikke et tall'
+cli.mouse.angle_tune_outside_90_90_degrees: 'angle-tune: %{a0} utenfor -90..=90 grader'
+cli.mouse.before: '%{a0} før: %{a1}'
+cli.mouse.before_after_1_frame_each_the: '     før/etter: %{a0} (1 ramme hver, justeringens blokk)'
+cli.mouse.before_undetermined: '%{a0} før: ubestemt — %{a1}'
+cli.mouse.button: 'knapp %{a0}: %{a1} → %{a2}'
+cli.mouse.button_appears_more_than_once_use: knappen %{a0} vises mer enn én gang; bruk én tilordning per knapp
+cli.mouse.button_is_not_a_number: knapp %{a0} er ikke et tall
+cli.mouse.button_map_of_profile_16_buttons: 'knappkart for profil %{a0} (16 knapper, SET_BUTTON 0x00):'
+cli.mouse.button_outside_0_15_the_mouse: 'knapp %{a0} utenfor 0..=15: museblokken har 16 taster'
+cli.mouse.button_remapping: 'knappeommapping: %{a0}'
+cli.mouse.button_set_button_0x00_frame: '  knapp %{a0}: %{a1} — SET_BUTTON 0x00, ramme %{a2}'
+cli.mouse.cadence_ms_before_1_frame_ms: '  rytme : %{a0} ms før, 1 ramme, %{a1} ms etter, les tilbake og sammenlign'
+cli.mouse.cadence_ms_before_1_frame_ms_2: '  rytme : %{a0} ms før, 1 ramme, %{a1} ms etter, les blokken tilbake og sammenlign'
+cli.mouse.codec_ch585: 'codec CH585: %{a0}'
+cli.mouse.debounce_ms: debounce := %{a0} ms
+cli.mouse.does_not_fit_in_the_wire: '%{a0}: %{a1} får ikke plass i trådens 16 bit (maksimum %{a2})'
+cli.mouse.dpi: dpi := %{a0}
+cli.mouse.dpi_above_dpi_max: dpi %{a0} over --dpi-max %{a1}
+cli.mouse.dpi_before: 'dpi før: %{a0}'
+cli.mouse.dpi_below_dpi_min: dpi %{a0} under --dpi-min %{a1}
+cli.mouse.dpi_expects_1_comma_separated_values: dpi forventer 1..=%{a0} kommaseparerte verdier; fikk %{a1}
+cli.mouse.dpi_is_not_a_multiple_of: dpi %{a0} er ikke et multiplum av --dpi-step %{a1}
+cli.mouse.dpi_is_not_a_number: 'dpi: %{a0} er ikke et tall'
+cli.mouse.dpi_min_0_the_sensor_minimum: '--dpi-min 0: sensorens minimum er minst 1 DPI'
+cli.mouse.dpi_min_greater_than_dpi_max: '--dpi-min %{a0} større enn --dpi-max %{a1}: området ville blitt tomt'
+cli.mouse.dpi_step_0_divides_nothing: --dpi-step 0 deler ingenting
+cli.mouse.dry_run_plan_sends_nothing_without: 'dry-run: ingenting sendes av --plan; uten --set leser og skriver kommandoen ut'
+cli.mouse.dry_run_plan_sends_nothing_without_2: 'dry-run: ingenting sendes av --plan; uten --set leser og skriver kommandoen ut kartet'
+cli.mouse.error_family_unknown_use_ch585_gen2: 'feil: --family ukjent: `%{a0}`; bruk ch585, gen2 eller yc500'
+cli.mouse.expected_key_value_got_use_debounce: forventet NØKKEL=VERDI, fikk %{a0}; bruk debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid
+cli.mouse.expected_n_function_got_e_g: forventet N=FUNKSJON, fikk %{a0}; f.eks. 3=forward, 5=dpi+, 7=disabled
+cli.mouse.get_all_buttons: '  GET_ALL_BUTTONS              %{a0}'
+cli.mouse.get_reads_and_set_writes_pick: '--get leser og --set skriver: velg én per kall, så rapporten ikke blander'
+cli.mouse.hz: '%{a0} Hz'
+cli.mouse.index_mm: indeks %{a0} (%{a1} mm)
+cli.mouse.index_outside_the_table: indeks %{a0} (utenfor tabellen for %{a1})
+cli.mouse.is_neither_on_nor_off: '%{a0}: %{a1} er verken på eller av'
+cli.mouse.key_response: key-response := %{a0}
+cli.mouse.key_response_is_neither_stable_nor: 'key-response: %{a0} er verken stable eller extreme'
+cli.mouse.led_before: 'led før: %{a0}'
+cli.mouse.led_before_undetermined: 'led før: ubestemt — %{a0}'
+cli.mouse.led_before_undetermined_without_the_current: 'led før: ubestemt — %{a0}; uten gjeldende felter kan en delvis justering ikke bevare resten (angi MODUS,HASTIGHET,LYSSTYRKE,RGB)'
+cli.mouse.lift_off_before: 'lift-off før: %{a0}'
+cli.mouse.lift_off_before_undetermined: 'lift-off før: ubestemt — %{a0}'
+cli.mouse.lift_off_index: lift-off := indeks %{a0}
+cli.mouse.lift_off_index_outside_0_2: 'lift-off: indeks %{a0} utenfor 0..=2 (leverandøren godtar [0,1,2])'
+cli.mouse.lift_off_is_not_a_number: 'lift-off: %{a0} er ikke et tall'
+cli.mouse.lift_off_is_not_an_index: 'lift-off: %{a0} er ikke en indeks'
+cli.mouse.lift_off_mm_exists_in_no: 'lift-off: %{a0} mm finnes i ingen tabell (1, 2, 3 og 0.7 mm)'
+cli.mouse.map_after: 'kart etter:'
+cli.mouse.map_before: 'kart før:'
+cli.mouse.mode_speed_brightness_colour_option: '%{a0} modus %{a1} hastighet %{a2} lysstyrke %{a3} farge #%{a4} valg %{a5}'
+cli.mouse.ms: '%{a0} ms'
+cli.mouse.outside_255: '%{a0}: %{a1} utenfor %{a2}..=255'
+cli.mouse.plan_1_get_all_buttons_0x81: 'plan: 1 GET_ALL_BUTTONS 0x81 (blokk på 16 knapper, 1 ramme, %{a0} ms venting)'
+cli.mouse.plan_mouse_button_s_1_frame: 'plan: %{a0} museknapp(er), 1 SET_BUTTON 0x00-ramme hver'
+cli.mouse.plan_mouse_configuration_write_s_one: 'plan: %{a0} skriving(er) av musekonfigurasjon, én ramme hver'
+cli.mouse.plan_read_only_gets_one_frame: 'plan: kun lesing (%{a0} GET, én ramme hver, %{a1} ms mellom dem)'
+cli.mouse.polling_hz: polling := %{a0} Hz
+cli.mouse.polling_hz_is_not_in_the: 'polling: %{a0} Hz står ikke i leverandørens tabell (125, 250, 500, 1000, 2000, 4000, 8000)'
+cli.mouse.polling_is_not_a_hz_number: 'polling: %{a0} er ikke et Hz-tall'
+cli.mouse.profile: profile := %{a0}
+cli.mouse.profile_2: profile %{a0}
+cli.mouse.profile_is_not_a_number: profil %{a0} er ikke et tall
+cli.mouse.profile_outside_0_frame_byte_1: 'profil %{a0} utenfor 0..=%{a1}: rammens byte 1 adresserer ikke lenger'
+cli.mouse.profile_requires_a_number_0_7: --profile krever et tall (0..=7)
+cli.mouse.read_back: 'tilbakelesing: %{a0} %{a1}'
+cli.mouse.read_back_angle_tune: 'tilbakelesing: angle-tune %{a0}°'
+cli.mouse.read_back_angle_tune_undetermined_the: 'tilbakelesing: angle-tune ubestemt — %{a0}; målet er 0, som har samme byte som forespørselen, så kontrollen blir svak'
+cli.mouse.read_back_lift_off: 'tilbakelesing: lift-off %{a0}'
+cli.mouse.read_back_motion_sync: 'tilbakelesing: motion-sync %{a0}'
+cli.mouse.read_back_polling_hz: 'tilbakelesing: polling %{a0} Hz'
+cli.mouse.read_back_profile: 'tilbakelesing: profile %{a0}'
+cli.mouse.read_back_undetermined_the_target_is: 'tilbakelesing: ubestemt — %{a0}; målet er 0, som har samme byte som forespørselen, så kontrollen blir svak'
+cli.mouse.read_back_undetermined_the_target_is_2: 'tilbakelesing: %{a0} ubestemt — %{a1}; målet er 0, som har samme byte som forespørselen, så kontrollen blir svak'
+cli.mouse.receiver_led_brightness: receiver-led lysstyrke
+cli.mouse.receiver_led_colour_is_not_hexadecimal: 'receiver-led: farge %{a0} er ikke heksadesimal'
+cli.mouse.receiver_led_colour_is_not_rrggbb: 'receiver-led: farge %{a0} er ikke RRGGBB'
+cli.mouse.receiver_led_expects_mode_speed_brightness: receiver-led forventer MODUS,HASTIGHET,LYSSTYRKE,RGB (f.eks. 3,2,4,ff8000), på eller av
+cli.mouse.receiver_led_mode: receiver-led modus
+cli.mouse.receiver_led_speed: receiver-led hastighet
+cli.mouse.refused: '%{a0}: avvist — %{a1}'
+cli.mouse.requires_a_number: '%{a0} krever et tall'
+cli.mouse.requires_a_number_0_65535: '%{a0} krever et tall (0..=65535)'
+cli.mouse.s: '%{a0} s'
+cli.mouse.sensor_read_with_no_byte_decoder: sensoravlesning uten byte-dekoder
+cli.mouse.sensor_requires_a_name: --sensor krever et navn
+cli.mouse.set_requires_key_value_e_g: --set krever NØKKEL=VERDI (f.eks. --set debounce=4)
+cli.mouse.set_requires_n_function_e_g: --set krever N=FUNKSJON (f.eks. --set 4=forward)
+cli.mouse.stage_s_current: '%{a0} trinn, gjeldende %{a1} — %{a2}'
+cli.mouse.text: '%{a0} := %{a1}'
+cli.mouse.the_bytes_come_from_the_vendor: '  %{a0}: bytene kommer fra leverandørens keymapper (re/vendor/bundle.pretty.js:80451), ikke fra et opptak på dette kortet'
+cli.mouse.the_frames_come_from_the_codec: '  %{a0}: rammene kommer fra kodeken (re/vendor/bundle.pretty.js), ikke fra et opptak på dette kortet'
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: 'ukjent sensor: %{a0}; bruk paw3395, paw3399, paw3950, paw3311 eller s205'
+cli.mouse.unknown_setting_see_the_mouse_help: 'ukjent justering: %{a0}; se muse-hjelpen'
+cli.mouse.verdict_button_s_confirmed_by_read: 'dom: %{a0} knappe(r) bekreftet ved lesing'
+cli.mouse.verdict_confirmed_by_read_back: 'dom: %{a0} bekreftet ved tilbakelesing'
+cli.mouse.wheel_release_ms: wheel-release := %{a0} ms
+cli.pan1080.catalogue_lines_in_this_pair_use: '  %{a0} kataloglinjer i dette paret; bruk --device-id for én'
+cli.pan1080.codec_pan1080_codec_commands_with_a: 'codec: pan1080-codec, %{a0} kommandoer med sendebygger, %{a1} avvist (%{a2})'
+cli.pan1080.model: '  modell: %{a0} %{a1} %{a2}'
+cli.pan1080.pan1080_has_more_than_one_family: 'pan1080: %{a0}:%{a1} har mer enn én familie i katalogen (%{a2}); angi --device-id med productNum for Pan1080-linjen'
+cli.pan1080.pan1080_is_in_the_catalogue_but: 'pan1080: %{a0}:%{a1} står i katalogen, men er ikke Pan1080 (familier: %{a2})'
+cli.pan1080.pan1080_is_not_in_the_catalogue: 'pan1080: %{a0}:%{a1} står ikke i katalogen; ingenting ble åpnet'
+cli.pan1080.pan1080_needs_a_catalogue_productnum: 'pan1080: %{a0} trenger et productNum fra katalogen
+
+  %{a1}'
+cli.pan1080.pan1080_pan1080_family: pan1080 %{a0}:%{a1}  familie Pan1080 (%{a2})
+cli.pan1080.pan1080_with_productnum_is_not_in: 'pan1080: %{a0}:%{a1} med productNum %{a2} står ikke i katalogen; ingenting ble åpnet'
+cli.pan1080.plan_only_no_device_was_opened: 'kun plan: ingen enhet ble åpnet og ingen ramme gikk ut; Pan1080 har ingen reversibel skrivevei i dette arbeidsområdet'
+cli.pan1080.productnum: productNum %{a0}
+cli.pan1080.productnum_2: productNum -
+cli.pan1080.read_plan_gets_no_frame_was: 'leseplan: %{a0} GET-er, ingen ramme ble sendt'
+cli.perkey.bench_probe_slot: 'benksonde: spor %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.check_re_reading_the_pages_bytes: '  kontroll: leser de %{a0} sidene på nytt (%{a1} bytes)'
+cli.perkey.colour_out_of_range_expected_rrggbb: 'farge %{a0} utenfor området: forventet RRGGBB med seks heksadesimale siffer (f.eks. ff0000), fikk %{a1}'
+cli.perkey.did_not_open: 'åpnet ikke %{a0}:%{a1}: %{a2}'
+cli.perkey.diff_another_changed_keys: '  diff      : … flere %{a0} endrede taster'
+cli.perkey.diff_no_byte_changes: '  diff      : ingen byte endrer seg'
+cli.perkey.diff_slot_bytes: '  diff spor %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}'
+cli.perkey.echo_label: ekko
+cli.perkey.empty_slot_use_a_number_or: 'tomt spor: bruk et tall eller navnet på en tast'
+cli.perkey.expected_slot_key_rrggbb_e_g: forventet SLOT|KEY=RRGGBB (f.eks. 6=ff0000 eller Q=ff0000), fikk %{a0}
+cli.perkey.file: 'fil %{a0}: %{a1}'
+cli.perkey.file_bytes: 'fil: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})'
+cli.perkey.file_bytes_2: 'fil: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})'
+cli.perkey.file_layer_bytes_expected_the_file: 'fil %{a0}: %{a1} lagbytes, forventet %{a2} — filen er ikke en --out fra dette laget eller er avkuttet'
+cli.perkey.first_line_is_not: første linje er ikke %{a0}
+cli.perkey.get_set_restore_and_one_key: '--get, --set, --restore og --one-key-probe er gjensidig utelukkende: velg én per kall'
+cli.perkey.header_declares_bytes_expected: hodet erklærer bytes=%{a0}, forventet %{a1}
+cli.perkey.header_is_not_utf_8_text: hodet er ikke UTF-8-tekst
+cli.perkey.invalid: ', UGYLDIG'
+cli.perkey.json_only_works_with_get: --json gjelder bare med --get
+cli.perkey.key_is_not_in_the_he65: tast %{a0} står ikke i den målte tabellen for HE65 V2; godatte navn er etikettene i led_map (A, Q, ShiftLeft, Space, ArrowUp …)
+cli.perkey.key_slot: 'tast: spor %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.no_header_separator_absent: uten hode %{a0} (skillelinje --- mangler)
+cli.perkey.no_verify_the_layer_was_not: 'uten --verify: laget ble ikke lest tilbake (skrivingen er uten bevis i denne kjøringen)'
+cli.perkey.one_key_probe_writes_to_the: '--one-key-probe skriver til laget (leser, endrer en trippel, skriver, leser tilbake og gjenoppretter): krever --yes'
+cli.perkey.opcode_divergence: avvik i opcode
+cli.perkey.opcode_save_custom_layer_0x_layer: '  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (lag 0), %{a1} sider à %{a2} (den siste med %{a3})'
+cli.perkey.out_only_works_with_get_it: '--out gjelder bare med --get: det er filen som lagrer lest lag'
+cli.perkey.page_payload_bytes_checksum_0x: '  side %{a0}  : %{a1}  (nyttelast %{a2} bytes, sjekksum 0x%{a3}%{a4})'
+cli.perkey.per_key_layer_keys_bytes: lag per tast — %{a0}:%{a1}, %{a2}, %{a3} taster × %{a4} bytes (%{a5})
+cli.perkey.per_key_layer_read_failed_the: 'lesing av lag per tast feilet (%{a0}): kortet returnerte %{a1} bytes, forventet %{a2}; ingenting ble funnet opp. %{a3}'
+cli.perkey.per_key_layer_read_failed_the_2: 'lesing av lag per tast feilet (%{a0}): %{a1}. Laget ble ikke funnet opp; %{a2}'
+cli.perkey.per_key_layer_write_failed: 'skriving av lag per tast feilet: %{a0}'
+cli.perkey.plan_one_write_and_the_restore: 'plan: én skriving og gjenopprettingen i samme kjøring'
+cli.perkey.plan_rewrite_the_layer_from_the: 'plan: skriv laget på nytt fra filen'
+cli.perkey.plan_save_custom_layer_one_triple: 'plan: SAVE_CUSTOM_LAYER, én endret trippel'
+cli.perkey.probe_failed: 'sonde: FEILET — %{a0}'
+cli.perkey.read_back_diverged_at_byte_wanted: 'tilbakelesing avvek ved byte %{a0}: forespurt %{a1}, lest %{a2}'
+cli.perkey.read_back_diverges_at_byte_wanted: '  tilbakelesing avviker ved byte %{a0}: forespurt %{a1}, lest %{a2}'
+cli.perkey.read_back_failed: '  tilbakelesing feilet: %{a0}'
+cli.perkey.read_back_failed_2: 'tilbakelesing feilet: %{a0}'
+cli.perkey.read_back_has_a_different_size: '  tilbakelesing har annen størrelse enn målet'
+cli.perkey.read_back_identical_to_the_target: '  tilbakelesing: identisk med målet, byte for byte'
+cli.perkey.read_back_the_new_triple_is: '  tilbakelesing: den nye trippelen står i laget, byte for byte'
+cli.perkey.read_back_with_a_different_size: tilbakelesing med annen størrelse enn målet
+cli.perkey.restore_failed_the_re_read_is: '  gjenoppretting: FEILET — tilbakelesingen er ikke snapshotet'
+cli.perkey.restore_failed_to_write: '  gjenoppretting: FEILET ved skriving — %{a0}'
+cli.perkey.restore_ok_the_snapshot_came_back: '  gjenoppretting: ok — snapshotet kom tilbake og ble lest tilbake byte for byte'
+cli.perkey.restore_undetermined_the_re_read_failed: '  gjenoppretting: ubestemt — tilbakelesingen feilet: %{a0}'
+cli.perkey.restoring_rewriting_the_byte_snapshot: '  gjenoppretter: skriver snapshotet på %{a0} bytes på nytt'
+cli.perkey.slot_does_not_exist_in_the: spor %{a0} finnes ikke i den målte tabellen for HE65 V2; sporene uten tast (matrisens hull) kan ikke adresseres med navn
+cli.perkey.slot_key_r_g_b_hex: 'spor  tast          r  g  b   hex
+
+  '
+cli.perkey.slot_the_layer_has_triples_0: 'spor %{a0}: laget har %{a1} trippler (0..%{a2})'
+cli.perkey.the_board_answered_another_opcode_nothing: kortet svarte med en annen opcode; ingenting ble sendt og ingen plan finnes. Kontroller familie og protokollvariant (v1/v2) i en ny økt — uten automatisk omtilkobling
+cli.perkey.the_file_is_from_family_and: filen er fra familien %{a0} og kortet snakker %{a1}; ingenting ble skrevet
+cli.perkey.the_per_key_colour_channel_did: fargekanalen per tast svarte ikke i denne økten; ingenting ble sendt og denne kommandoen kobler ikke om eller sender på nytt — gjenta lesingen i en ny økt hvis du vil bekrefte
+cli.perkey.the_read_did_not_arrive_nothing: lesingen kom ikke fram; ingenting ble sendt. Kontroller om et annet program holder HID-en og prøv i en ny økt — uten automatisk omtilkobling
+cli.perkey.transport_label: transport
+cli.perkey.unknown_date: ukjent dato
+cli.perkey.unknown_family: ukjent familie
+cli.perkey.unknown_origin: ukjent opprinnelse
+cli.perkey.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]'
+cli.perkey.valid: ', gyldig'
+cli.perkey.verdict_failed_no_read_back_and: 'dom: feilet — uten tilbakelesing og uten bekreftet gjenoppretting'
+cli.perkey.verdict_failed_the_layer_does_not: 'dom: feilet — laget stemmer ikke og gjenopprettingen ble ikke bekreftet'
+cli.perkey.verdict_failed_the_probe_did_not: 'dom: feilet — sonden stemte ikke og gjenopprettingen ble ikke bekreftet'
+cli.perkey.verdict_ok_the_key_changed_was: 'dom: ok — tasten endret seg, ble lest tilbake og laget gikk tilbake til de opprinnelige %{a0} bytene'
+cli.perkey.verdict_ok_the_written_layer_is: 'dom: ok — skrevet lag er det forespurte'
+cli.perkey.verdict_probe_failed_but_the_layer: 'dom: feilet på sonden, men laget ble gjenopprettet og kontrollert'
+cli.perkey.verdict_restored_the_original_bytes_came: 'dom: gjenopprettet — de opprinnelige bytene kom tilbake og ble lest på nytt'
+cli.perkey.verify_checks_a_write_use_it: '--verify kontrollerer en skriving: bruk sammen med --set eller --restore'
+cli.perkey.write: 'skriving: %{a0}'
+cli.perkey.write_frames_sent: 'skriving: %{a0} rammer sendt'
+cli.probe.0x_came_back_as_echo_deafness: '0x%{a0} kom tilbake som ekko: tegn på døvhet; %{a1}'
+cli.probe.0x_did_not_answer: '0x%{a0} svarte ikke: %{a1}'
+cli.probe.0x_did_not_answer_and_0x8f: '0x%{a0} svarte ikke og 0x8F kom ikke tilbake på %{a1} ms: %{a2}'
+cli.probe.deaf_message: 'døvt kort (board is deaf): intet svar — trekk ut og sett kabelen på plass igjen før du fortsetter (replug before continuing)'
+cli.probe.echo_of_the_request_itself: ekko av selve forespørselen
+cli.probe.empty_frame: tom ramme
+cli.probe.empty_opcode_list: tom opcode-liste
+cli.probe.frame_has_bytes_the_maximum_is: rammen har %{a0} bytes; maksimum er %{a1}
+cli.probe.initial_liveness_check_reply_attempt_s: svar på innledende livstestsjekk (%{a0} forsøk)
+cli.probe.invalid_byte: 'ugyldig byte: %{a0}'
+cli.probe.invalid_byte_two_digit_hex_e: 'ugyldig byte: %{a0} (tosifret hex, f.eks. e5 07 00)'
+cli.probe.invalid_opcode_hex_from_0_to: 'ugyldig opcode: %{a0} (hex fra 0 til ff)'
+cli.probe.liveness_check_after_the_0x_timeout: 'livstestsjekk etter timeout på 0x%{a0} (%{a1} forsøk): %{a2}'
+cli.probe.not_on_the_read_allowlist_nothing: står ikke på leseallowlisten; ingenting ble sendt
+cli.probe.still_silent: fortsatt stille
+cli.probe.the_board_came_back: kortet kom tilbake
+cli.probe.the_board_did_not_answer_0x8f: kortet svarte ikke på 0x8F i tide; ingen annen opcode ble sendt
+cli.profile.0x_not_supported_on_this_board: '0x%{a0} %{a1}: ikke støttet på dette kortet (eller verdien er 0) — kortet returnerte selve forespørselen (ekko), og et svar med verdi 0 har nøyaktig samme byte som forespørselen, som hidraw ikke skiller; HE65 V2 måler det ekkoet for 0x89 (KBOPTION) og 0x8C (farge per tast), og målte 0x84 (GET_PROFILE) på samme måte. Ingenting ble sendt på nytt'
+cli.profile.active_profile: 'aktiv profil: %{a0}'
+cli.profile.cadence_ms_before_1_frame_ms: 'rytme : %{a0} ms før, 1 ramme, %{a1} ms etter, les tilbake og sammenlign'
+cli.profile.cannot_open_the_hid_of: 'kan ikke åpne HID-en for %{a0}:%{a1}: %{a2}'
+cli.profile.get_autoos_outside_the_layout: 'GET_AUTOOS utenfor layouten: %{a0}'
+cli.profile.get_debounce_outside_the_layout: 'GET_DEBOUNCE utenfor layouten: %{a0}'
+cli.profile.get_profile_outside_the_layout: 'GET_PROFILE utenfor layouten: %{a0}'
+cli.profile.get_sleeptime_outside_the_layout: 'GET_SLEEPTIME utenfor layouten: %{a0}'
+cli.profile.plan_path_tried_to_read_0x: planveien prøvde å lese 0x%{a0} uten åpen enhet
+cli.profile.plan_path_tried_to_write_0x: planveien prøvde å skrive 0x%{a0} uten åpen enhet
+cli.profile.plan_profile_change_1_write_frame: 'plan: bytte av profil (%{a0}), 1 skriveramme'
+cli.profile.plan_with_no_set_there_is: 'plan: uten --set finnes ingen skriving; bare GET_PROFILE 0x%{a0} (1 ramme, %{a1} ms venting)'
+cli.profile.profile: profil %{a0}
+cli.profile.profile_before: 'profil før: %{a0}'
+cli.profile.profile_before_undetermined: 'profil før: ubestemt — %{a0}'
+cli.profile.read_1_get_profile_0x_the: '  lesing 1 : GET_PROFILE 0x%{a0} — før-verdien (1 ramme)'
+cli.profile.read_2_get_profile_0x_the: '  lesing 2 : GET_PROFILE 0x%{a0} — kontrollen (1 ramme)'
+cli.profile.read_back_does_not_match_on: 'tilbakelesing stemmer ikke i %{a0}: forventet %{a1}, lest %{a2}; kortet svarte, men firmwaren endret seg ikke (ingenting ble sendt på nytt)'
+cli.profile.read_back_profile: 'tilbakelesing: profil %{a0}'
+cli.profile.set_is_not_a_profile_number: --set %{a0} er ikke et profilnummer (0..=%{a1})
+cli.profile.the_frame_comes_from_the_codec: '  %{a0}: rammen kommer fra kodeken (base_1ce4de03.pretty.js:167-171), ikke fra et opptak på dette kortet'
+cli.profile.verdict_the_profile_changed_in_the: 'dom: profilen endret seg i firmwaren'
+cli.profile.write_set_profile_0x_with_profile: '  skriving : SET_PROFILE 0x%{a0} med profil %{a1} — 1 ramme'
+cli.profile_ops.byte: byte %{a0} = %{a1}
+cli.profile_ops.cadence_10_ms_before_each_frame: '  rytme    : 10 ms før hver ramme, %{a0} ms etter den siste'
+cli.profile_ops.check_0x8a_reads_of_profile_compared: '  kontroll: %{a0} 0x8A-lesinger av profil %{a1} sammenlignet byte for byte'
+cli.profile_ops.check_the_file_reopens_through_the: 'kontroll: filen åpnes på nytt gjennom via-registry-parseren med samme USB, samme matrise og samme spor som den offisielle layouten'
+cli.profile_ops.embedded_json: 'innebygd JSON: %{a0}'
+cli.profile_ops.exported: 'eksportert  : %{a0} %{a1}:%{a2} -> %{a3}'
+cli.profile_ops.family_does_not_apply_to_via: '--family %{a0} gjelder ikke for via-export: bruk via (de ti QMK-kortene)'
+cli.profile_ops.format_layers_x_matrix_keys_per: 'format     : %{a0} lag, matrise %{a1}x%{a2}, %{a3} taster per lag, %{a4} reports'
+cli.profile_ops.from_and_to_are_the_same: '--from %{a0} og --to %{a1} er samme profil: ingen kopiering'
+cli.profile_ops.from_n_is_not_a_profile: --from N er ikke et profilnummer
+cli.profile_ops.from_n_is_required: '--from N er obligatorisk
+
+
+  %{a0}'
+cli.profile_ops.gen2_bulk_did_not_encode_the: 'gen2 bulk kodet ikke laget: %{a0}'
+cli.profile_ops.geometry_layers_x_28_b_reports: 'geometri   : %{a0} lag, %{a1}x%{a2}, %{a3} reports à 28 B'
+cli.profile_ops.hid: 'HID %{a0}:%{a1}: %{a2}'
+cli.profile_ops.invalid_official_definition: 'ugyldig offisiell definisjon: %{a0}'
+cli.profile_ops.is_not_among_via_registry_s: '%{a0}:%{a1} står ikke blant de ti QMK/VIA-kortene i via-registry: %{a2}'
+cli.profile_ops.landing_ms_between_the_last_read: '  landing    : %{a0} ms mellom siste lesing og første skriving; intet fra målprofilen leses før'
+cli.profile_ops.no_interface_on_usage_page: intet grensesnitt på usage page %{a0}/%{a1}
+cli.profile_ops.note_was_not_opened_in_the: 'notat       : ble ikke åpnet i VIA-programmet på denne benken; keymapet kommer fra kortet, definisjonen er leverandørens offisielle'
+cli.profile_ops.out_file_json_is_required: '--out FILE.json er obligatorisk
+
+
+  %{a0}'
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: 'plan: profile-copy (gen2), ingenting ble sendt'
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: 'profile-copy dekker bare gen2: %{a0} overfører 504 av lagets 512 bytes, så spor 126 og 127 på målet ville forblitt udefinerte — ingenting ble lest eller skrevet'
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: 'profil %{a0}/%{a1} utenfor 0..=%{a2}: gen2 adresserer %{a3} profiler'
+cli.profile_ops.protocol: 'protokoll  : %{a0}'
+cli.profile_ops.read_1_8: '  lesing 1/8: %{a0}'
+cli.profile_ops.serialisation: 'serialisering: %{a0}'
+cli.profile_ops.short_via_reply_bytes_minimum_32: 'kort VIA-svar: %{a0} bytes (minimum 32)'
+cli.profile_ops.source_profile_0x8a_reads_b_ms: '  opprinnelse: profil %{a0} — %{a1} 0x8A-lesinger (%{a2} B, %{a3} ms mellom sider)'
+cli.profile_ops.source_profile_read_b_pages_ms: 'opprinnelse: profil %{a0} lest (%{a1} B, %{a2} sider, %{a3} ms mellom dem)'
+cli.profile_ops.target_profile_0x0a_writes_56_b: '  mål       : profil %{a0} — %{a1} 0x0A-skrivinger (56 B per side, commit på den siste)'
+cli.profile_ops.target_profile_written_pages_in_s: 'mål       : profil %{a0} skrevet (%{a1} sider på %{a2} s)'
+cli.profile_ops.the_board_does_not_know_0xff: kortet kjenner ikke %{a0} (0xFF i svaret)
+cli.profile_ops.the_definition_is_not_an_object: definisjonen er ikke et objekt
+cli.profile_ops.the_export_did_not_preserve_the: eksporten bevarte ikke USB/matrisen i definisjonen
+cli.profile_ops.the_export_did_not_preserve_the_2: eksporten bevarte ikke sporene i den offisielle layouten
+cli.profile_ops.the_export_does_not_reopen: 'eksporten åpnes ikke på nytt: %{a0}'
+cli.profile_ops.the_frames_come_from_the_codec: '  %{a0}: rammene kommer fra kodeken (0x8a/0x0a, base_1ce4de03.pretty.js), ikke fra et opptak på denne benken'
+cli.profile_ops.to_m_is_not_a_profile: --to M er ikke et profilnummer
+cli.profile_ops.to_m_is_required: '--to M er obligatorisk
+
+
+  %{a0}'
+cli.profile_ops.unexpected_reply_to: 'uventet svar på %{a0}: %{a1}'
+cli.profile_ops.verdict_profile_is_byte_for_byte: 'dom        : profil %{a0} er byte for byte profilen %{a1} (%{a2} sammenlignet)'
+cli.profile_ops.write: '  skriving %{a0}/%{a1} : %{a2}'
+cli.profile_ops.write_1: '  skriving 1/%{a0} : %{a1}'
+cli.profile_ops.zero_layer_keymap_nothing_to_export: 'keymap med null lag: intet å eksportere'
+cli.read_plan.outside_the_read_allowlist_will_not: '  utenfor leseallowlisten (vil ikke bli sendt): %{a0}'
+cli.read_plan.page: page %{a0}
+cli.read_plan.read_plan_codec_read_plan_regions: 'leseplan: %{a0} (kodekens read_plan + regioner, %{a1}, %{a2} opcode(r))'
+cli.read_plan.read_plan_fixed_list_opcode_s: 'leseplan: %{a0} (fast liste, %{a1} opcode(r))'
+cli.read_plan.read_plan_regions_of_opcode_s: 'leseplan: %{a0} (regioner av %{a1}, %{a2} opcode(r))'
+cli.region.a_per_region_backup_cannot_be: man sammenligner ikke en region-sikkerhetskopi med en forseglet sikkerhetskopi
+cli.region.apply_with_no_check_on_the: 'apply uten kontroll i %{a0}: %{a1}; skriverammene gikk ut, men kortet lot seg ikke lese tilbake — kjør på nytt når det svarer'
+cli.region.backup_without_the_keymap_layers_region: sikkerhetskopi uten keymap_layers-regionen
+cli.region.before_the_apply: før apply
+cli.region.change_s_in_compared_region_s: '%{a0} endring(er) i %{a1} sammenlignede region(er)'
+cli.region.does_not_use_per_region_keymap: '%{a0} bruker ikke --keymap per region'
+cli.region.dry_run_with_no_backup: dry-run uten sikkerhetskopi
+cli.region.edit_at_runs_past_the_byte: redigering i %{a0}..%{a1} går forbi keymapet på %{a2} bytes
+cli.region.expects_bytes_per_key_got: '%{a0} forventer %{a1} bytes per tast, fikk %{a2}'
+cli.region.family_field: familie
+cli.region.index_outside_layer_0: indeks %{a0} utenfor lag %{a1} (0..%{a2})
+cli.region.invalid_hex_value: ugyldig hexverdi `%{a0}`
+cli.region.invalid_index: ugyldig indeks `%{a0}`
+cli.region.keymap_expects_layer_index_value_e: --keymap forventer LAG:INDEKS:VERDI (f.eks. base:12:hid:04), fikk `%{a0}`
+cli.region.layer_outside_the_matrix_0: lag %{a0} utenfor matrisen %{a1} (0..%{a2})
+cli.region.layer_outside_the_matrix_0_1: lag %{a0} utenfor matrisen %{a1} (0..1)
+cli.region.no_semantic_change: ingen semantisk endring
+cli.region.per_region_diff: 'diff per region (%{a0}):'
+cli.region.read_failure: LESEFEIL
+cli.region.ruilianwei_raw_expects_4_bytes_8: rå fra 睿联威 forventer 4 bytes (8 heksadesimale siffer)
+cli.region.slot_of_the_base_layer_is: sporet %{a0} i basislaget er Fn-tasten ([0x0A,0x01,0x00,0x00]); leverandøren tillater ikke ommapping av Fn (Fn按键无法修改)
+cli.region.state_before_the_restore: tilstand før gjenoppretting
+cli.region.text: '%{a0}: %{a1} — %{a2}'
+cli.region.the_backend_speaks_another_family_than: backenden snakker en annen familie enn kortet
+cli.region.unknown_layer_use_base_or_fn: ukjent lag `%{a0}`; bruk base eller fn
+cli.royuan_region.0x8c_came_back_echo_frame_byte: '0x8c kom tilbake som EKKO: ramme identisk med forespørselen byte for byte; kortet svarte ikke'
+cli.royuan_region.0x_came_back_echo_frame_identical: '0x%{a0} kom tilbake som EKKO: ramme identisk med forespørselen i begge sondene (nonce 0x%{a1} og 0x%{a2}); kortet svarer ikke på denne op-koden'
+cli.royuan_region.0x_came_back_echo_the_frame: '0x%{a0} kom tilbake som EKKO: rammen er identisk med forespørselen byte for byte; kortet svarte ikke'
+cli.royuan_region.0x_slot_page_came_back_as: 0x%{a0} spor %{a1} side %{a2} kom tilbake som ekko av forespørselen (%{a3}, fra %{a4} ms); kortet svarte ikke
+cli.royuan_region.1_new_attempt: 1 nytt forsøk
+cli.royuan_region.7_bytes_expected_received: 7 bytes forventet, %{a0} mottatt
+cli.royuan_region.addresses_profiles: '%{a0} adresserer %{a1} profiler'
+cli.royuan_region.bytes_expected_received: '%{a0} bytes forventet, %{a1} mottatt'
+cli.royuan_region.get_fn_0x90_echoes_on_the: 'GET_FN (0x90) ekkoer på HE65 V2: Fn-laget leses, feltes eller skrives ikke på gen2'
+cli.royuan_region.magnetic_block_of_bytes_is_not: magnetisk blokk på %{a0} bytes er ikke en sekvens av %{a1}-sider (tak %{a2} bytes); filen er ikke det dette kortet leser
+cli.royuan_region.new_attempts: '%{a0} nye forsøk'
+cli.royuan_region.profile_page: '%{a0} (profil %{a1}, side %{a2})'
+cli.royuan_region.slot: spor %{a0}
+cli.royuan_region.slot_of_the_fn_layer: spor %{a0} i Fn-laget
+cli.royuan_region.sub_page: '%{a0} (sub %{a1}, side %{a2})'
+cli.royuan_region.the_layer_has_bytes_this_slot: laget %{a0} har %{a1} bytes; dette sporet faller utenfor
+cli.royuan_region.the_layer_has_slots: laget har %{a0} spor
+cli.royuan_region.the_measured_magnetic_block_is_gen2: den målte magnetiske blokken er gen2s (0xE5/0x65)
+cli.screen.320x172_240x240_or_394x142: 320x172, 240x240 eller 394x142
+cli.screen.ack_ac_aa_aa_55_55: 'ack     : AC AA AA 55 55 — rengjøring bekreftet av panelet'
+cli.screen.ack_no_reply_the_clear_was: 'ack     : intet svar (%{a0}); rengjøringen ble ikke bekreftet'
+cli.screen.action_image: bilde
+cli.screen.animation: animasjon
+cli.screen.animation_requires_delay_ms_n_1: '--animation krever --delay-ms N (1..=255): 0 er merket for statisk bilde'
+cli.screen.brightness: lysstyrke
+cli.screen.brightness_is_not_a_number_0: --brightness %{a0} er ikke et tall (0..=100)
+cli.screen.brightness_outside_0: --brightness %{a0} utenfor 0..=%{a1}
+cli.screen.cadence_ms_between_pages_no_read: '  rytme           : %{a0} ms mellom sider, ingen lesing før skriving'
+cli.screen.clear: fjern
+cli.screen.clock: '  klokke          : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}'
+cli.screen.clock_2: klokke
+cli.screen.could_not_convert_the_system_clock: kunne ikke konvertere systemklokken til lokal tid
+cli.screen.delay_0_still_image: '  forsinkelse     : 0 (statisk bilde)'
+cli.screen.delay_ms_is_not_a_millisecond: --delay-ms %{a0} er ikke et millisekundtall
+cli.screen.delay_ms_outside_1_255_byte: 'forsinkelse %{a0} ms utenfor 1..=255: byte 3 er en u8 og 0 merker statisk bilde; ingenting ble sendt'
+cli.screen.delay_ms_per_frame: '  forsinkelse     : %{a0} ms per ramme'
+cli.screen.directory: '  katalog         : %{a0}'
+cli.screen.effect: effekt
+cli.screen.effect_is_not_a_byte_0: --effect %{a0} er ikke en byte (0..=255)
+cli.screen.effect_raw_byte_the_vendor_publishes: '  effekt          : %{a0} (rå byte: leverandøren publiserer ingen ordbok)'
+cli.screen.expected_ack_ac_aa_aa_55: '  forventet ack   : AC AA AA 55 55 etter rammen'
+cli.screen.file: '  fil             : %{a0}'
+cli.screen.format: '  format          : %{a0}'
+cli.screen.format_and_page_ms_only_work: --format og --page-ms gjelder bare for --image/--animation
+cli.screen.format_unknown_use_rgb565_or_rgb888: --format %{a0} ukjent; bruk rgb565 eller rgb888
+cli.screen.frame: '    ramme %{a0}   : %{a1}'
+cli.screen.frame_2: '  frame   : %{a0}'
+cli.screen.frame_b_pages: '  ramme           : %{a0} B, %{a1} sider'
+cli.screen.frame_page: ramme %{a0} · side %{a1}
+cli.screen.frames_b_each_delay_ms: '  rammer          : %{a0} (%{a1} B hver, forsinkelse %{a2} ms)'
+cli.screen.image: 'bilde %{a0}: %{a1}'
+cli.screen.inconsistent_plan_pages_computed_encoded: 'inkonsistent plan: %{a0} beregnede sider, %{a1} kodet'
+cli.screen.is_x_and_the_first_frame: '%{a0} er %{a1}x%{a2} og første ramme er %{a3}x%{a4}: alle rammer trenger samme geometri'
+cli.screen.language: språk
+cli.screen.language_code: '  språk           : %{a0} (kode %{a1})'
+cli.screen.language_unknown_use_zh_en_or: --language %{a0} ukjent; bruk zh, en eller ja
+cli.screen.no_image_file_in_the_directory: ingen bildefil i katalogen
+cli.screen.page_ms_is_not_a_millisecond: --page-ms %{a0} er ikke et millisekundtall
+cli.screen.page_ms_is_too_large_maximum: --page-ms %{a0} er for stor (maksimum 1000)
+cli.screen.panel_x: '  panel           : %{a0}x%{a1}'
+cli.screen.pick_one_action_per_call_image: 'velg én handling per kall: --image, --animation, --clock, --clear, --language, --brightness eller --effect'
+cli.screen.plan_frames_pages_of_b: 'plan: %{a0} rammer, %{a1} sider à %{a2} B'
+cli.screen.plan_one_write_frame: 'plan: %{a0} — én skriveramme'
+cli.screen.read_none_before_the_write: '  lesing : ingen før skriving'
+cli.screen.rgb565_0x25_2_b_pixel_big: rgb565 (0x25, 2 B/piksel, big-endian)
+cli.screen.rgb888_0x29_3_b_pixel_channel: rgb888 (0x29, 3 B/piksel, kanalrekkefølge ikke fastsatt)
+cli.screen.screen_animation_plan_nothing_sent: screen — animasjonsplan (ingenting ble sendt)
+cli.screen.screen_image_plan_nothing_sent: screen — bildeplan (ingenting ble sendt)
+cli.screen.sending_animation_of_frames_pages_per: 'sender: animasjon på %{a0} rammer, %{a1} sider per ramme, forsinkelse %{a2} ms'
+cli.screen.sending_image_x_pages_ms_between: 'sender: bilde %{a0}x%{a1}, %{a2} sider, %{a3} ms mellom sider'
+cli.screen.sent_0x27_language: 'sendt: 0x27 språk %{a0}'
+cli.screen.sent_0x28_with: 'sendt: 0x28 med %{a0}:%{a1}:%{a2}'
+cli.screen.sent_0x2b_effect: 'sendt: 0x2B effekt %{a0}'
+cli.screen.sent_0x2e_brightness: 'sendt: 0x2E lysstyrke %{a0}'
+cli.screen.sent_0xac_clear: 'sendt: 0xAC (fjern)'
+cli.screen.sent_pages_frames_in_s: 'sendt : %{a0} sider (%{a1} rammer) på %{a2} s'
+cli.screen.sent_pages_in_s: 'sendt : %{a0} sider på %{a1} s'
+cli.screen.system_clock_before_1970: 'systemklokke før 1970: %{a0}'
+cli.screen.target_hid_64_b_feature_report: '  mål : HID %{a0}:%{a1}, feature report på 64 B, report id 0'
+cli.screen.text: '  %{a0}: %{a1}'
+cli.screen.the_frame_comes_from_the_codec: '  %{a0}: rammen kommer fra kodeken (sonix-codec/src/screen.rs), ikke fra et opptak på denne benken'
+cli.screen.the_header_and_checksum_come_from: '  %{a0}: hodet og sjekksummen kommer fra kodeken, ikke fra et opptak'
+cli.screen.the_header_says_x_but_decoding: hodet sier %{a0}x%{a1}, men dekodingen ga %{a2}x%{a3}
+cli.screen.the_image_is_x_the_codec: bildet er %{a0}x%{a1}; kodekens kontrakt godtar bare %{a2} — ingenting ble sendt
+cli.screen.the_panel_replied_instead_of_ac: panelet svarte %{a0} i stedet for AC AA AA 55 55; rengjøringen ble ikke bekreftet
+cli.screen.too_many_frames_the_x_panel: 'for mange rammer: %{a0} (panelet %{a1}x%{a2} godtar maks %{a3}); ingenting ble sendt'
+cli.settings.autoos: autoos := %{a0}
+cli.settings.autoos_2: 'autoos   : %{a0}'
+cli.settings.autoos_3: autoos %{a0}
+cli.settings.autoos_before: 'autoos før: %{a0}'
+cli.settings.autoos_before_undetermined: 'autoos før: ubestemt — %{a0}'
+cli.settings.before_after_1_frame_each_never: '     før/etter: %{a0} (1 ramme hver, aldri keymapet)'
+cli.settings.debounce: debounce := %{a0}
+cli.settings.debounce_2: 'debounce : %{a0}'
+cli.settings.debounce_3: debounce %{a0}
+cli.settings.debounce_before: 'debounce før: %{a0}'
+cli.settings.debounce_before_undetermined: 'debounce før: ubestemt — %{a0}'
+cli.settings.expected_key_value_got_use_debounce: forventet NØKKEL=VERDI, fikk %{a0}; bruk debounce=5, sleeptime=120, autoos=1, kboption=00000000
+cli.settings.kboption: kboption := %{a0}
+cli.settings.kboption_anti_mistouch_and_wasd_are: 'kboption: anti-feiltrykk og wasd er 0 eller 1'
+cli.settings.kboption_before: 'kboption før: %{a0}'
+cli.settings.kboption_expects_10_hex_digits_5: 'kboption forventer 10 heksadesimale siffer (5 bytes: os, fn, anti, rt/25, wasd), fikk %{a0}'
+cli.settings.kboption_fn_anti_rt_ms_wasd: 'kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}'
+cli.settings.kboption_is_not_hexadecimal: 'kboption: %{a0} er ikke heksadesimal'
+cli.settings.kboption_rt_25_above_5_125: 'kboption: rt/25 = %{a0} over 5 (125 ms); leverandøren leser denne byten som 0 over det'
+cli.settings.kboption_system_byte_outside_0_3: 'kboption: systembyte %{a0} utenfor 0..=3 (0 win, 1 mac, 2 ios, 3 android)'
+cli.settings.plan_configuration_write_s_one_frame: 'plan: %{a0} innstillingsskriving(er) (%{a1}), én ramme hver'
+cli.settings.read_back_autoos: 'tilbakelesing: autoos %{a0}'
+cli.settings.read_back_debounce: 'tilbakelesing: debounce %{a0}'
+cli.settings.read_back_kboption: 'tilbakelesing: kboption %{a0}'
+cli.settings.read_back_sleeptime_min: 'tilbakelesing: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.set_requires_key_value_e_g: --set krever NØKKEL=VERDI (f.eks. --set debounce=5)
+cli.settings.sleeptime_before_min: 'sleeptime før: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.sleeptime_before_undetermined: 'sleeptime før: ubestemt — %{a0}'
+cli.settings.sleeptime_expected_1_or_4_numbers: 'sleeptime: forventet 1 eller 4 tall (f.eks. 120 eller 120,120,1680,1680), fikk %{a0}'
+cli.settings.sleeptime_is_not_a_number: 'sleeptime: %{a0} er ikke et tall'
+cli.settings.sleeptime_min: sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min
+cli.settings.sleeptime_min_2: 'sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.the_frames_come_from_the_codec: '  %{a0}: rammene kommer fra kodeken (base_1ce4de03.pretty.js), ikke fra et opptak på dette kortet'
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: 'ukjent justering: %{a0}; bruk debounce, sleeptime, autoos eller kboption'
+cli.settings.verdict_auto_os_confirmed_by_read: 'dom: auto-OS bekreftet ved lesing'
+cli.settings.verdict_debounce_confirmed_by_read_back: 'dom: debounce %{a0} bekreftet ved tilbakelesing'
+cli.settings.verdict_kboption_confirmed_by_read_back: 'dom: kboption bekreftet ved tilbakelesing'
+cli.settings.verdict_sleeptime_confirmed_by_read_back: 'dom: sleeptime bekreftet ved tilbakelesing'
+cli.slotwrite.dry_run_nothing_was_sent_use: 'dry-run: ingenting ble sendt; bruk --yes for å skrive i %{a0}:%{a1}'
+cli.slotwrite.identity: 'identitet: %{a0}'
+cli.slotwrite.read_back_slot: 'tilbakelesing: spor %{a0} = %{a1} (%{a2})'
+cli.slotwrite.restore_confirmed_by_read_back: gjenoppretting bekreftet ved tilbakelesing
+cli.slotwrite.restore_did_not_confirm_the_original: 'gjenoppretting bekreftet ikke originalen: forventet %{a0}, lest %{a1}'
+cli.slotwrite.restore_slot: 'gjenoppretting: spor %{a0} = %{a1}'
+cli.slotwrite.slot_profile_writes_with_frame: 'spor %{a0} profil %{a1}: skriver %{a2} med ramme %{a3}'
+cli.slotwrite.the_write_did_not_reach_the: skrivingen nådde ikke fram til firmwaren; sporet forblir likt
+cli.slotwrite.verdict_the_board_answered_but_the: 'dom: kortet svarte, men sporet endret seg ikke'
+cli.slotwrite.verdict_the_value_reached_the_firmware: 'dom: verdien nådde fram til firmwaren'
+cli.slotwrite.write_frame_sent: skriveramme sendt
+cli.stream.audio_device_is_not_in_the: lydenheten `%{a0}` står ikke på lydserverens liste (%{a1}); bruk --list-devices
+cli.stream.audio_enumeration_absent_pactl_is_not: 'lydoppregning mangler: `pactl` står ikke i PATH; Pulse/PipeWire-stakken eksponerer socketen, men CLI-en har intet listeverktøy og `epomaker-music` reeksporterer ikke introspeksjonen'
+cli.stream.audio_sources: 'lydkilder (%{a0}):'
+cli.stream.average_colour: 'gjennomsnittsfarge : %{a0}'
+cli.stream.backend: 'backend   : %{a0}'
+cli.stream.cannot_open_hid_vendor_collection_0xffff: 'kan ikke åpne HID %{a0}:%{a1} (leverandørsamling 0xffff/2): %{a2}'
+cli.stream.cannot_run_pactl: 'kan ikke kjøre `pactl`: %{a0}'
+cli.stream.cannot_start_audio_capture: 'kan ikke starte lydopptak: %{a0}'
+cli.stream.cannot_validate: 'kan ikke validere `%{a0}`: %{a1}'
+cli.stream.capture: 'opptak: %{a0}'
+cli.stream.cpu_at_c: 'CPU       : %{a0} % ved %{a1} °C'
+cli.stream.default_sink_monitor: standard sink-monitor [%{a0}]
+cli.stream.detected: '%{a0} (oppdaget)'
+cli.stream.device_with_no_value_use_a: --device uten verdi; bruk et kildenavn eller @DEFAULT_MONITOR@
+cli.stream.disk_gib_free_of_gib: 'disk       : %{a0} GiB ledig av %{a1} GiB'
+cli.stream.duration: 'varighet   : %{a0}'
+cli.stream.duration_invalid_use_seconds_greater_than: '--duration ugyldig: `%{a0}` (bruk sekunder, større enn null)'
+cli.stream.family: 'familie   : %{a0}'
+cli.stream.first_frame: 'første ramme: %{a0}'
+cli.stream.fps: '%{a0} fps'
+cli.stream.fps_invalid_use_a_number_greater: '--fps ugyldig: `%{a0}` (bruk et tall større enn null)'
+cli.stream.fps_nominal_capture_fps: '%{a0} fps (nominelt opptak %{a1} fps)'
+cli.stream.frame: 'frame     : %{a0}'
+cli.stream.frame_s_in_s_effective_rate: '%{a0} ramme(r) på %{a1} s — effektiv hesthet %{a2} fps'
+cli.stream.frame_s_in_s_rate_not: '%{a0} ramme(r) på %{a1} s — hesthet ikke målt (enkelt ramme)'
+cli.stream.gain_tilt_contrast_release_min_db: forsterkning %{a0}, tilt %{a1}, kontrast %{a2}, release %{a3}, min %{a4} dB, maks %{a5} dB, attack %{a6} rammer
+cli.stream.hid: 'HID %{a0}: %{a1}'
+cli.stream.hid_64_byte_feature_report_report: HID %{a0}, feature report på 64 bytes, report id 0
+cli.stream.hz_hop: '%{a0} (%{a1} Hz, hop %{a2})'
+cli.stream.interval_invalid_use_seconds_greater_than: '--interval ugyldig: `%{a0}` (bruk sekunder, større enn null)'
+cli.stream.invalid_0x22_frame: 'ugyldig 0x22-ramme: %{a0}'
+cli.stream.invalid_expected_a_number: '%{a0} ugyldig: `%{a1}` (forventet tall)'
+cli.stream.invalid_expected_an_integer: '%{a0} ugyldig: `%{a1}` (forventet heltall)'
+cli.stream.invalid_use_an_integer_0: '%{a0} ugyldig: `%{a1}` (bruk et heltall ≥ 0)'
+cli.stream.json: 'json: %{a0}'
+cli.stream.kernel_proc_hwmon_statvfs: 'kernel: /proc, hwmon, statvfs(%{a0})'
+cli.stream.label_the_frames_do_not_change: '%{a0} (etikett; rammene endrer seg ikke)'
+cli.stream.last_colour: 'siste farge: %{a0}'
+cli.stream.levels: 'nivåer    : %{a0}'
+cli.stream.monitor: 'monitor   : %{a0}'
+cli.stream.monitor_2: '  (monitor)'
+cli.stream.mount: 'montering : %{a0}'
+cli.stream.music: 'music: %{a0}'
+cli.stream.music_2: music %{a0}:%{a1} — %{a2}
+cli.stream.network_gib_sent_gib_received_since: 'nett     : %{a0} GiB sendt, %{a1} GiB mottatt (siden oppstart)'
+cli.stream.no_audio_on: 'ingen lyd på %{a0}: %{a1}'
+cli.stream.no_ceiling: intet tak
+cli.stream.no_ceiling_nominal_capture_fps: intet tak (nominelt opptak %{a0} fps)
+cli.stream.no_listed_source: ingen oppført kilde
+cli.stream.no_screen: 'uten skjerm: %{a0}'
+cli.stream.no_sensor_no_panel_metric_could: 'uten sensor: ingen panelmetrikk kunne leses (%{a0}); avviser sending av en 0x22-ramme med nuller'
+cli.stream.note_parameters_validated_in_the_vendor: 'notat      : parametere validert i leverandørens Configure; rammens kurve fortsetter å være målingen i epomaker-music'
+cli.stream.nothing_was_sent: '%{a0}: %{a1}; ingenting ble sendt'
+cli.stream.oled_panel: oled-panel %{a0}:%{a1} — %{a2}
+cli.stream.once_and_interval_contradict_each_other: '--once og --interval motsier hverandre: den ene måler én gang, den andre gjentar; velg én'
+cli.stream.outside_the_vendor_range_nothing_was: '%{a0} = %{a1} utenfor leverandørens område %{a2}..=%{a3}; ingenting ble fanget'
+cli.stream.pactl_list_short_sources_failed: '`pactl list short sources` feilet (%{a0}): %{a1}'
+cli.stream.plan_one_0x22_frame_per_measurement: 'plan     : én 0x22-ramme per måling; ingenting ble sendt (bruk --yes for å skrive)'
+cli.stream.plan_one_frame_per_capture_nothing: 'plan     : én ramme per opptak; ingenting ble sendt (bruk --yes for å skrive)'
+cli.stream.plan_one_frame_per_iteration_nothing: 'plan     : én ramme per iterasjon; ingenting ble sendt (bruk --yes for å skrive)'
+cli.stream.ram_gib_used_of_gib: 'RAM       : %{a0} GiB brukt av %{a1} GiB'
+cli.stream.rhythm: 'rytme     : %{a0}'
+cli.stream.screen_frame_with_bytes_expected: skjermramme med %{a0} bytes, forventet %{a1}
+cli.stream.screen_sync: screen-sync %{a0}:%{a1} — %{a2}
+cli.stream.sent_sink_confirmed: 'sendt   : %{a0} (sink bekreftet %{a1})'
+cli.stream.sink: 'sink      : %{a0}'
+cli.stream.target: 'mål      : %{a0}'
+cli.stream.target_fps: 'fps mål  : %{a0}'
+cli.stream.target_hid_64_b_feature_report: 'mål      : HID %{a0}:%{a1}, feature report på 64 B, report id 0'
+cli.stream.text: '%{a0} [%{a1}]'
+cli.stream.the_capture_ended_before_the_first: opptaket sluttet før første ramme
+cli.stream.the_sources_did_not_answer: kildene svarte ikke
+cli.stream.undeclared_frames_do_not_change_with: ikke erklært (rammene endrer seg ikke med familien)
+cli.stream.until_ctrl_c: til Ctrl-C
+cli.stream.warning_write_14_01_is_the: 'advarsel     : skriving %{a0} — 14 01 er rammen til iot_manager, ikke bekreftet på dette kortet'
+cli.stream.warning_write_52_59_0d_is: 'advarsel     : skriving %{a0} — 52 59 0D er rammen til iot_manager, ikke bekreftet på dette kortet'
+cli.stream.warning_write_the_0x22_frame_was: 'advarsel     : skriving %{a0} — 0x22-rammen ble aldri bekreftet på dette kortet'
+cli.usage.fn_read: 'usage: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]'
+cli.usage.lighting: 'usage: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]'
+cli.usage.macro: 'usage: epomaker macro VID PID [--list] [--show N] [--set N --text ''LINJE''] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]'
+cli.usage.mouse: 'usage: epomaker mouse VID PID [--get] [--set NØKKEL=VERDI ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NAVN] [--gap-ms N]'
+cli.usage.mouse_remap: 'usage: epomaker mouse remap VID PID [--get] [--set N=FUNKSJON ...] [--profile N] [--plan|--yes]'
+cli.usage.pan1080: 'usage: epomaker pan1080 VID PID [--device-id N]'
+cli.usage.profile: 'usage: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]'
+cli.usage.profile_copy: 'usage: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]'
+cli.usage.screen: 'usage: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]'
+cli.usage.settings: 'usage: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]'
+cli.usage.usage_epomaker_backup_vid_pid_out: 'usage: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]'
+cli.usage.usage_epomaker_diff_path_a_path: 'usage: epomaker diff PATH_A PATH_B'
+cli.usage.usage_epomaker_extras_vid_pid_info: 'usage: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]'
+cli.usage.usage_epomaker_keymap_read_vid_pid: 'usage: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]'
+cli.usage.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+
+  %{a0}'
+cli.usage.usage_epomaker_magnetic_restore_backup_path: 'usage: epomaker magnetic restore --backup PATH [VID PID] [--yes]'
+cli.usage.usage_epomaker_music_vid_pid_family: 'usage: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+
+  elller: epomaker music --list-devices [--json]'
+cli.usage.usage_epomaker_oled_panel_vid_pid: 'usage: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]'
+cli.usage.usage_epomaker_probe_sweep_vid_pid: 'usage: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]'
+cli.usage.usage_epomaker_raw_vid_pid_opcode: 'usage: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]'
+cli.usage.usage_epomaker_restore_path_plan_yes: 'usage: epomaker restore PATH [--plan|--yes] [VID PID]'
+cli.usage.usage_epomaker_screen_sync_vid_pid: 'usage: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]'
+cli.usage.usage_epomaker_sled_vid_pid_get: 'usage: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]'
+cli.usage.usage_epomaker_slot_write_vid_pid: 'usage: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]'
+cli.usage.usage_epomaker_variants_resolve_variant_command: 'usage: epomaker variants resolve <variant> <COMMAND_NAME>'
+cli.usage.usage_epomaker_vid_pid: 'usage: epomaker %{a0} VID PID [...]'
+cli.usage.usage_epomaker_wireless_status_vid_pid: 'usage: epomaker wireless status VID PID [--json]'
+cli.usage.via_export: 'usage: epomaker via-export VID PID --out FILE.json [--family via]'
+cli.usage.wireless_plan: 'usage: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]'
+cli.watch.subscribed_event_s_board_s: 'abonnert: %{a0} hendelse(r) [%{a1}], %{a2} kort%{a3}'
+cli.watch.subscription_refused: 'abonnement avvist: %{a0}'
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: 'Bluetooth-kanaler: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)'
+cli.wireless.command_set_connection_channel_does_not: 'kommando : SET_CONNECTION_CHANNEL finnes ikke i %{a0} (kanal %{a1} validert, men uten ramme)'
+cli.wireless.command_set_connection_channel_does_not_2: 'kommando : SET_CONNECTION_CHANNEL finnes ikke i %{a0} (paring/2.4G er også funksjon 0x0E)'
+cli.wireless.connection_as_a_key_function_tag: tilkobling som tastefunksjon (tag 0x0E) — ingenting ble sendt
+cli.wireless.connection_raw_byte_the_vendor_reads: 'tilkobling       : %{a0} (rå byte; leverandøren leser og tolker ikke)'
+cli.wireless.device_id_0x: 'device id     : %{a0} (0x%{a1})'
+cli.wireless.dry_run_nothing_was_sent: 'dry-run : ingenting ble sendt'
+cli.wireless.family_expects_gen2_yc500_got: --family forventer gen2|yc500, fikk %{a0}
+cli.wireless.firmware_major_minor: 'firmware      : %{a0} (major %{a1} / minor %{a2})'
+cli.wireless.frame_slot_write_profile_slot_commit: 'frame   : %{a0} (%{a1} slot write, profile %{a2}, slot %{a3}, %{a4}, commit)'
+cli.wireless.function: 'funksjon  : %{a0}'
+cli.wireless.layer_expects_base_fn_got: --layer forventer base|fn, fikk %{a0}
+cli.wireless.note_2_4g_dongle_status_is: 'notat          : status for 2.4G-dongelen er 0xF7 — `epomaker status VID PID`'
+cli.wireless.os_expects_win_mac_android_ios: --os forventer win|mac|android|ios, fikk %{a0}
+cli.wireless.pair_expects_24g_bt_got: --pair forventer 24g|bt, fikk %{a0}
+cli.wireless.plan_write_the_connection_function_into: 'plan   : skriv tilkoblingsfunksjonen inn i keymapet — slik bytter leverandøren linken'
+cli.wireless.raw_reply: 'rå svar : %{a0}'
+cli.wireless.reply_0x8f: 'svar 0x8F : %{a0}'
+cli.wireless.slot: 'slot    : %{a0}'
+cli.wireless.slot_mode_target: '  %{a0} slot %{a1} mode=%{a2} target=%{a3}'
+cli.wireless.target_expects_24g_wired_cycle_bt1: --target forventer 24g|wired|cycle|bt1..bt5, fikk %{a0}
+cli.wireless.unknown_wireless_subcommand: 'ukjent wireless-underkommando: %{a0}
+
+
+  %{a1}'
+cli.wireless.wireless_plan: 'wireless plan: %{a0}'
+cli.wireless.wireless_plan_requires_channel_n_pair: 'wireless plan krever --channel N, --pair 24g|bt eller --target ...
+
+  %{a0}'
+cli.wireless.wireless_status_0x8f_no_reply: 'wireless status: 0x8F uten svar: %{a0}'
+cli.wireless.wireless_status_0x8f_reply_outside_the: 'wireless status: svar utenfor 0x8F-layouten: %{a0}'
+cli.wireless.wireless_status_did_not_open: 'wireless status: åpnet ikke %{a0}:%{a1}: %{a2}'
+cli.wireless.wireless_status_the_board_returned_the: 'wireless status: kortet returnerte selve forespørselen 0x8F (ekko) — ingen status. På 2.4G via dongle, bruk `epomaker status` for 0xF7-rammen.'
+cli.write_path.applied: brukt
+cli.write_path.change_s_slot_s_macro_s: '%{a0} endring(er): %{a1} spor, %{a2} makro(er), %{a3} belysning, identitet %{a4}'
+cli.write_path.different: forskjellig
+cli.write_path.index_outside_the_layer_0_127: indeks %{a0} utenfor laget (0..127)
+cli.write_path.invalid_lighting_speed: 'ugyldig belysningshastighet: %{a0}'
+cli.write_path.invalid_value: ugyldig verdi `%{a0}`
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: '  belysning: skriver opcode %{a0} (modus %{a1}, lysstyrke %{a2}, farge %{a3}%{a4}%{a5})'
+cli.write_path.macro_expects_macro_mode_index: makro forventer makro:MODUS,INDEKS
+cli.write_path.no_byte_was_sent_without_yes: ingen byte ble sendt (uten --yes)
+cli.write_path.nothing_to_write: intet å skrive
+cli.write_path.profile_layer_slot_writes_opcode_bytes: '  profil %{a0} lag %{a1} spor %{a2} → %{a3}: skriver opcode %{a4} (bytes %{a5})'
+cli.write_path.profile_outside_the_protocol_0_7: profil %{a0} utenfor protokollen (0..7)
+cli.write_path.raw_expects_exactly_4_bytes: raw forventer nøyaktig 4 bytes
+cli.write_path.re_reads_with_opcode_to_check: '    leser %{a0} tilbake med opcode %{a1} for kontroll'
+cli.write_path.same: lik
+cli.write_path.slot_of_profile_is_the_fn: sporet %{a0} i profil %{a1} er Fn-tasten ([0x0A,0x01,0x00,0x00]); leverandøren tillater ikke ommapping av Fn (Fn按键无法修改)
+cli.write_path.the_re_read_file_is_not: tilbakelest fil er ikke skrevet sikkerhetskopi
+cli.write_path.write_opcodes_verify: 'skrive-opcodes: %{a0} | verifisering: %{a1}'
+cli.write_path.write_plan_write_s: 'Skriveplan (%{a0}): %{a1} skriving(er)'
+cli.data.unknown: ukjent
+cli.table.field: felt
+cli.table.value: verdi
+cli.table.origin: opprinnelse
+cli.table.write: skriving
+cli.table.key: tast
+cli.table.before: før
+cli.table.after: etter

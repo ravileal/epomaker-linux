@@ -1,0 +1,1187 @@
+_version: 1
+cli.advanced.combo: 'combo  : %{a0}'
+cli.advanced.counts: 'counts : %{a0}'
+cli.advanced.dks_make_break_mm: 'dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm'
+cli.advanced.dpi: 'dpi    : %{a0}'
+cli.advanced.dpi_expects_an_integer_value: dpi には整数値を指定してください
+cli.advanced.entry_bytes: 'entry  : %{a0} (%{a1} bytes)'
+cli.advanced.expected_a_byte_got: '1 バイトの値が必要です（指定値: `%{a0}`）'
+cli.advanced.expected_an_integer_got: '整数値が必要です（指定値: `%{a0}`）'
+cli.advanced.expected_millimetres_got: espera milímetros, veio `%{a0}`
+cli.advanced.expects_four_bytes_a_b_c: '%{a0} には 4 バイト a,b,c,d を指定してください'
+cli.advanced.levels: 'niveis : %{a0}'
+cli.advanced.os_unknown: '--os 不明: `%{a0}`'
+cli.advanced.range: 'faixa  : %{a0}..=%{a1}'
+cli.advanced.range_expects_min_max_got: --range espera MIN-MAX, veio `%{a0}`
+cli.advanced.range_expects_min_max_step: --range espera MIN-MAX:STEP
+cli.advanced.range_expects_min_max_step_got: --range espera MIN-MAX:STEP, veio `%{a0}`
+cli.advanced.range_mm_step: 'faixa  : %{a0}..=%{a1} mm, passo %{a2}'
+cli.advanced.slot: 'slot   : %{a0}'
+cli.advanced.step_override: 'passo  : %{a0} (%{a1} override)'
+cli.advanced.travel_expects_an_mm_value: travel expects an mm 値
+cli.advanced.travel_mm: 'travel : %{a0} mm'
+cli.advanced.unknown_advanced_subcommand: '不明 advanced subcommand: `%{a0}`'
+cli.advanced.unknown_sensor: '不明 sensor: `%{a0}`'
+cli.board.is_not_in_the_catalogue_nothing: '%{a0}:%{a1} はカタログにありません。何も開きませんでした'
+cli.board.no_reversible_family_in_the_catalogue: カタログに復元可能なファミリーがありません
+cli.board.uses_the_per_region_path_not: '%{a0} は領域ごとのパスを使用します（ROYUAN プロファイルではありません）'
+cli.cli.family_unknown_use_gen2_or_yc500: '--family が不明です: `%{a0}`。使用可能: gen2 または yc500'
+cli.cli.family_unknown_use_yc500_gen2_via: '--family が不明です: `%{a0}`。使用可能: yc500、gen2、via、ruilianwei'
+cli.cli.os_unknown_use_win_mac_android: '--os が不明です: `%{a0}`。使用可能: win、mac、android、ios'
+cli.cli.os_unknown_use_win_mac_ios: '--os が不明です: %{a0}。使用可能: win、mac、ios、android'
+cli.cli.unknown_argument: '不明 argument: %{a0}
+
+  %{a1}'
+cli.cli.unknown_flag: '不明 flag: %{a0}'
+cli.cli.unknown_subcommand: '不明 subcommand: %{a0}
+
+  %{a1}'
+cli.cli.unknown_subcommand_2: '不明 subcommand: `%{a0}`
+
+
+  %{a1}'
+cli.common.dry_run_nothing_was_sent: 'ドライラン: 何も送信されていません'
+cli.common.dry_run_nothing_was_sent_use: 'dry-run: 何も送信されていません。書き込むには --yes を使用してください'
+cli.common.frame: 'frame  : %{a0}'
+cli.common.frame_2: '  frame     : %{a0}'
+cli.common.frame_3: 'frame: %{a0}'
+cli.common.frame_4: '     frame: %{a0}'
+cli.common.no_keymap_is_read_before_the: '  書き込み前にキーマップは読み取りません'
+cli.common.off: desオン
+cli.common.on: オン
+cli.common.page: '  ページ %{a0}: %{a1}'
+cli.common.path_region: 'パス: region (%{a0})'
+cli.common.read_back: '再読み取り: %{a0}'
+cli.common.target: 'alvo: %{a0}'
+cli.common.text: '%{a0}: %{a1}'
+cli.common.unverified: ハードウェア未検証
+cli.data.unknown: 不明
+cli.effects.color_is_not_hex: 'color: %{a0} は 16 進数ではありません'
+cli.effects.color_is_not_rrggbb: 'color: %{a0} は RRGGBB 形式ではありません'
+cli.effects.effect_does_not_exist_in_side: 'effect %{a0} は %{a1} のサイドライトに存在しません（ID: %{a2}）'
+cli.effects.effects_ids: '
+
+  %{a0} — %{a1} エフェクトs, ids %{a2}
+
+  '
+cli.effects.error_get_reads_and_set_writes: 'エラー: --get は読み取り、--set は書き込みです。1 回の呼び出しでどちらか 1 つを指定してください'
+cli.effects.fixed_colour: fixed 色
+cli.effects.get_sledparam_outside_the_layout: 'GET_SLEDPARAM がレイアウト範囲外です: %{a0}'
+cli.effects.id_vendor_key_en_zh: '  id  vendor キー             EN                    ZH
+
+  '
+cli.effects.led_effects_of_the_mode_field: 'モードフィールドの LED エフェクト（SET_LEDPARAM 0x07）
+
+  '
+cli.effects.plan_side_light_change_1_write: '計画: サイドライト変更（%{a0}）、書き込み 1 フレーム'
+cli.effects.read_1_get_sledparam_0x88_the: '  読み取り 1 : GET_SLEDPARAM 0x88 — 変更前の状態（1 フレーム）'
+cli.effects.read_2_get_sledparam_0x88_the: '  読み取り 2 : GET_SLEDPARAM 0x88 — 確認（1 フレーム）'
+cli.effects.set_does_not_know_use_effect: '--set は %{a0} を認識しません。使用可能: effect、speed、brightness、option、dazzle、color'
+cli.effects.set_expects_key_value_got: '--set には KEY=VALUE が必要です（指定値: %{a0}）'
+cli.effects.set_needs_color_rrggbb_or_r: --set には color=RRGGBB（または r=、g=、b=）が必要です
+cli.effects.set_needs_effect_speed_and_brightness: --set には effect、speed、brightness が必要です
+cli.effects.side_light: 'luz lateral: %{a0}'
+cli.effects.side_light_before: 'luz lateral 変更前: %{a0}'
+cli.effects.side_light_set_sledparam_0x08_effects: "\n  サイドライト（SET_SLEDPARAM 0x08）— %{a0} 種類のエフェクト、ID %{a1}\n"
+cli.effects.side_light_speed_brightness_option_colour: side light %{a0} (%{a1} / %{a2}), 速度 %{a3}, 明るさ %{a4}, option %{a5}, %{a6}, 色 %{a7} %{a8} %{a9}
+cli.effects.speed_brightness_option_colour: '%{a0} (%{a1}), 速度 %{a2}, 明るさ %{a3}, option %{a4}, %{a5}, 色 %{a6} %{a7} %{a8}'
+cli.effects.unknown_family_use_gen2_yc500_all: '不明なファミリー: %{a0}（使用可能: gen2|yc500|all）'
+cli.effects.verdict_the_side_light_changed_in: '判定: サイドライトがファームウェア上で変更されました'
+cli.effects.write_set_sledparam_0x08: '  書き込み   : SET_SLEDPARAM 0x08 — %{a0}'
+cli.error.above_the_maximum: '%{a0}: %{a1} acima do máximo %{a2}'
+cli.error.error: 'エラー: %{a0}'
+cli.error.family_does_not_match_the_one: ファミリー %{a0} は、カタログがこの基板に対して宣言しているファミリー（%{a1}）と一致しません
+cli.error.gap_ms_is_not_a_number: '--gap-ms: %{a0} いいえ é um número'
+cli.error.hardware: 'hardware: %{a0}'
+cli.error.invalid_backup: '無効 バックアップ: %{a0}'
+cli.error.io_at: 'io em %{a0}: %{a1}'
+cli.error.is_not_a_hex_byte: '%{a0}: %{a1} は 16 進バイトではありません'
+cli.error.is_not_a_number: '%{a0}: %{a1} いいえ é um número'
+cli.error.operation_refused: 'operação recusada: %{a0}'
+cli.error.outside_0: '%{a0}: %{a1} fora de 0..=%{a2}'
+cli.error.requires_a_value: '%{a0} requires a 値'
+cli.error.speaks_neither_royuan_yc500_nor_gen2: '%{a0} は ROYUAN yc500 も gen2 も話しません。この書き込みパスでは対象にできません'
+cli.error.the_board_resolves_to_more_than: この基板は複数のファミリーに解決されます（%{a0}）。書き込み前に --family yc500|gen2|via|ruilianwei を指定してください
+cli.error.there_is_no_on_disk_backup: この基板のディスク上バックアップが %{a0} にありません。書き込み前に `epomaker backup` を実行してください
+cli.error.this_backup_is_from_but_the: このバックアップは %{a0} のものですが、接続中の基板は %{a1} です（%{a2} が異なります）。復元を拒否しました。何も書き込まれていません
+cli.error.unknown_command: '不明 command: %{a0}'
+cli.extras.0x_is_on_the_blocklist: '0x%{a0} %{a1} está na blocklist: %{a2}'
+cli.extras.ack_outside_the_layout: 'ack がレイアウト範囲外です: %{a0}'
+cli.extras.bitfield_is_not_hex: bitfield %{a0} いいえ é hex
+cli.extras.bytes_20_64_are_padding_yes: '  (bytes 20..64 are p追加ing; --yes sends)'
+cli.extras.colours: '--色s %{a0}: %{a1}'
+cli.extras.expected_on_off_or_1_0: '%{a0}: esperava on/off (ou 1/0), veio %{a1}'
+cli.extras.forecast_expected_temp_status: '--forecast %{a0}: esperava TEMP,STATUS'
+cli.extras.forecast_expects_temp_status_e_g: '--forecast espera TEMP,STATUS (ex.: 22,1)'
+cli.extras.forecast_status: --forecast status
+cli.extras.forecast_temp: --forecast temp
+cli.extras.frame_s_nothing_was_sent: '%{a0}: %{a1} frame(s), 何も送信されていません'
+cli.extras.frame_s_sent_not_verified_on: '%{a0}: %{a1} フレーム送信（ハードウェア未検証）'
+cli.extras.get_kboption_outside_the_layout: 'GET_KBOPTION がレイアウト範囲外です: %{a0}'
+cli.extras.get_report_outside_the_layout: 'GET_REPORT がレイアウト範囲外です: %{a0}'
+cli.extras.hex_with_odd_number_of_digits: '%{a0}: 16 進数の桁数が奇数です'
+cli.extras.invalid_pid: 無効 PID
+cli.extras.invalid_vid: 無効 VID
+cli.extras.is_not_hexadecimal: '%{a0} いいえ é hexadecimal'
+cli.extras.kbopt: 'kbopt: %{a0}'
+cli.extras.kbopt_bitfield: 'kbopt: bitfield %{a0}'
+cli.extras.kbopt_reply_outside_the_layout: 'kbopt: 応答がレイアウト範囲外です: %{a0}'
+cli.extras.kboption_0x06_0x86_is_the_yc500: kboption 0x06/0x86 は yc500 のビットフィールドです。gen2 ではオプションは `settings` にあります
+cli.extras.kboption_channel_bitfield_mac_win_lock: 'kboption : channel %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}'
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: 'kboption --set には BITFIELD,FNMATRIX,POWERSAVE を指定してください（例: C4,1,1）'
+cli.extras.kind_is_not_16_or_24: '--kind: %{a0} いいえ é 16 nem 24'
+cli.extras.macro_legacy_empty_blob: 'macro-legacy: --blob vazio'
+cli.extras.macro_legacy_is_yc500_base_class: macro-legacy は yc500 基底クラスの 0x0B です。gen2 では `epomaker macro` により SET_MACRO は既に 0x0B です
+cli.extras.macro_legacy_slot_n_blob_hex: macro-legacy --slot N --blob HEX
+cli.extras.magnetism_pick_at_least_one_of: 'magnetism: --stream、--cal-min、--cal-max、--mode のいずれかを 1 つ以上指定してください'
+cli.extras.mled: 'mled : %{a0}'
+cli.extras.mled_reply_outside_the_layout: 'mled : 応答がレイアウト範囲外です: %{a0}'
+cli.extras.mode: 'モード : %{a0}'
+cli.extras.mode_is_not_comfort_sensitive_gaming: '--mode: %{a0} は comfort、sensitive、gaming、custom のいずれでもありません'
+cli.extras.mode_reply_outside_the_layout: 'mode : 応答がレイアウト範囲外です: %{a0}'
+cli.extras.not_reported: いいえ reportado
+cli.extras.oled: 'oled : %{a0}'
+cli.extras.oled_flash: 'oled : %{a0} (flash %{a1})'
+cli.extras.oled_reply_outside_the_layout: 'oled : 応答がレイアウト範囲外です: %{a0}'
+cli.extras.rate: 'rate : %{a0}'
+cli.extras.rate_reply_outside_the_layout: 'rate : 応答がレイアウト範囲外です: %{a0}'
+cli.extras.rate_unknown_index: 'rate : 不明 index'
+cli.extras.reply_first_20_bytes: '  resposta (20 primeiros bytes): %{a0}'
+cli.extras.report_rate_index: 'report-rate: %{a0} (índice %{a1})'
+cli.extras.report_rate_is_not_a_known: 'report-rate: %{a0} は既知のレートではありません（8000/4000/2000/1000/500/250/125）'
+cli.extras.report_rate_unknown_index_for_this: 'report-rate: このファミリーでは不明なインデックスです（ベンダーは空を返します）'
+cli.extras.screen_read_0x_ack_reply_payload: 'screen-read 0x%{a0}: ack %{a1} — 応答ペイロードはデコードされていません（バンドルにレイアウトがありません）'
+cli.extras.screen_read_width_and_height_are: 'screen-read: --width と --height は必須です'
+cli.extras.set_key_magnetism_mode_0x1d: SET_KEY_MAGNETISM_MODE 0x1D = %{a0}
+cli.extras.set_magnetism_cal_0x1c: SET_MAGNETISM_CAL 0x1C = %{a0}
+cli.extras.set_magnetism_maximum_calibration_0x1e: SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}
+cli.extras.set_magnetism_repor_0x1b: SET_MAGNETISM_REPOR 0x1B = %{a0}
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: SET_OLEDWEATHER 0x2A は yc500 用です。gen2 にはこのコマンドがありません
+cli.extras.sku_set_n_company_titanhub: sku --set N --company TITANHUB
+cli.extras.sync_color_colours_path_is_required: 'sync-color: --colours PATH は必須です（RGB トリプル、最大 384 バイト）'
+cli.extras.the_vendor_only_sends_set_sku: '%{a0}（ベンダーは company == "%{a1}" の場合にのみ SET_SKU を送信します。--company %{a2} を指定してください）'
+cli.extras.warning_0x1c_0x1e_start_the_calibration: '警告: 0x1C/0x1E はキャリブレーションスイープを開始します（ベンダーでは 2 秒）。スイープ中はキーのトラベルが使用できません'
+cli.extras.weather_give_at_least_one_forecast: 'weather: --forecast TEMP,STATUS を少なくとも 1 つ指定してください'
+cli.fields.band_profiles: band %{a0}, proファイルs %{a1}
+cli.fields.brightness_speed: 明るさ %{a0}, 速度 %{a1}
+cli.fields.does_not_land_on_step: '%{a0}=%{a1} はステップ %{a2}（%{a3}）に一致しません'
+cli.fields.duplicate_range_in_the_record_two: レコード内で範囲が重複しています（同じフィールドに 2 つのブロックがあります）
+cli.fields.epomaker_lighting_set_mode_0_brightness: epomaker lighting %{a0} %{a1} --set モード=0,明るさ=%{a2}
+cli.fields.epomaker_magnetic_plan_key: epomaker magnetic plan %{a0} %{a1} --キー %{a2} %{a3} %{a4}
+cli.fields.epomaker_magnetic_plan_key_dead_zone: epomaker magnetic plan %{a0} %{a1} --キー %{a2} --dead-zone %{a3}
+cli.fields.epomaker_magnetic_plan_key_lift: epomaker magnetic plan %{a0} %{a1} --キー %{a2} --lift %{a3}
+cli.fields.epomaker_magnetic_plan_key_travel: epomaker magnetic plan %{a0} %{a1} --キー %{a2} --travel %{a3}
+cli.fields.epomaker_mouse_set_dpi: epomaker マウス %{a0} %{a1} --set dpi=%{a2}
+cli.fields.epomaker_settings_set_debounce: epomaker 設定 %{a0} %{a1} --set debounce=%{a2}
+cli.fields.epomaker_settings_set_sleeptime: epomaker 設定 %{a0} %{a1} --set sleeptime=%{a2}
+cli.fields.field_with_no_cli_write_see: 'CLI から書き込めないフィールドです: `%{a0}`。表の `書き込み` 列を参照してください'
+cli.fields.fnlayer_does_not_fit_in_layers: fnLayer %{a0} は %{a1} レイヤーに収まりません
+cli.fields.inherited_step: passo herdado
+cli.fields.invalid_vid_pid: '無効 VID/PID: %{a0} %{a1}'
+cli.fields.ios: ios %{a0}
+cli.fields.key_expects_a_key_index: --キー expects a キー index
+cli.fields.key_n_is_required_for_a: --キー N is required for a per-キー field
+cli.fields.key_n_is_required_for_deadzone: deadzone には --key N が必要です
+cli.fields.key_n_is_required_for_lift: --キー N is required for lift
+cli.fields.key_n_is_required_for_travel: --キー N is required for travel
+cli.fields.mac: mac %{a0}
+cli.fields.min_max: min %{a0} > max %{a1} (%{a2})
+cli.fields.min_max_step_default: min %{a0}, max %{a1}, step %{a2}, 既定 %{a3}
+cli.fields.mode_layers: モード %{a0}, レイヤーs [%{a1}]
+cli.fields.model_max_dpi: モードl %{a0}, max DPI %{a1}
+cli.fields.models_match_pick_a_more_specific: "%{a0} モードls match %{a1}; pick a more specific 名前:\n  %{a2}"
+cli.fields.no: いいえ
+cli.fields.no_model_matched: no モードl matched %{a0}
+cli.fields.no_range_of_its_own: 固有の範囲なし
+cli.fields.null_absent_from_the_vendor: null（ベンダー提供なし）
+cli.fields.null_the_vendor_record_for_productnum: '
+
+  null = %{a0}（productNum %{a1}）のベンダーレコードでは、このフィールドが null として公開されています。
+
+  ゼロではありません。ベンダーが公開していないデータです。
+
+  '
+cli.fields.out: FORA %{a0} %{a1}
+cli.fields.outside: '%{a0}=%{a1} fora de %{a2} (%{a3})'
+cli.fields.plan_dry_run_nothing_written_epomaker: "plan (ドライラン, nothing written): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             range: %{a3} Hz — モードl 値 (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: 'plan (ドライラン, nothing written): %{a0}
+
+  range: %{a1} — %{a2} inside, step ok (%{a3})'
+cli.fields.press_range_mm_ends_at_mm: press_range_mm は %{a0} mm で終わります。ベンダー UI の範囲 %{a1} を超えています
+cli.fields.productnum_fields_with_value_null_from: '%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} フィールド（値あり %{a5}、ベンダー null %{a6}）
+
+  '
+cli.fields.range_not_declared: faixa いいえ declarada
+cli.fields.range_problem_s: '%{a0} problema(s) de faixa'
+cli.fields.ranges_ok_declared_vendor_envelope_respected: '%{a0}: 範囲 OK（宣言 %{a1} 件、ベンダーの範囲内）'
+cli.fields.reportrate_is_not_among_the_model: reportRate=%{a0} はモデルの値（%{a1} Hz）に含まれていません
+cli.fields.screen_size_has_a_zero_side: screen.size の一辺がゼロです
+cli.fields.screen_size_publishes_only_one_side: screen.size は片方の辺（width/height）のみを公開しています
+cli.fields.set_expects_field_value: --set espera CAMPO=VALOR
+cli.fields.set_expects_field_value_got: --set espera CAMPO=VALOR, veio `%{a0}`
+cli.fields.stages_step: '%{a0} estágios, %{a1}..%{a2}, passo %{a3}'
+cli.fields.step: '%{a0}..=%{a1} (passo %{a2})'
+cli.fields.step_is_not_positive: passo %{a0} いいえ é positivo (%{a1})
+cli.fields.step_mm: passo %{a0} mm
+cli.fields.supported_press_lift: suportado=%{a0} press %{a1}, lift %{a2}, %{a3}
+cli.fields.this_model_s_record_declares_no: このモデルのレコードには `%{a0}` の範囲が宣言されていません。値を検証できません
+cli.fields.this_model_s_record_does_not: このモデルのレコードは reportRate を公開していません。検証する範囲がありません
+cli.fields.too_many_selectors: 'seletor demais: %{a0}'
+cli.fields.unknown_flag: '不明 flag: %{a0}
+
+
+  %{a1}'
+cli.fields.unnamed: <un名前d>
+cli.fields.value_of_is_not_a_number: '%{a0} の値が数値ではありません: `%{a1}`'
+cli.fields.win: win %{a0}
+cli.fnread.0x90_get_fn_page_the_board: '0x90 GET_FN ページ %{a0}: 基板が要求そのものを返しました（エコー）。このページに読み取る Fn レイヤーはありません'
+cli.fnread.0x90_get_fn_the_pages_came: '0x90 GET_FN: %{a0} ページが要求そのものとして返ってきました。何も書き込まれておらず、表示する Fn レイヤーはありません'
+cli.fnread.all_pages_came_back_as_echo: '%{a0} ページすべてがエコーで返りました。この基板には 0x90 の背後に Fn レイヤーがありません（またはフレームがシールされていません）'
+cli.fnread.bound_slot_s_in_pages_of: '%{a0} slot(s) ligado(s) em %{a1} ページs de 64 bytes (%{a2} slots)'
+cli.fnread.combo: combo %{a0} + %{a1}
+cli.fnread.consumer_0x: consumer 0x%{a0}
+cli.fnread.dry_run_plan_does_not_open: 'dry-run: --plan はデバイスを開きません'
+cli.fnread.fn_layer_family_profile_os: Fn レイヤー — family %{a0}, proファイル %{a1}, os %{a2} (%{a3}), %{a4}
+cli.fnread.hid: HID %{a0}
+cli.fnread.macro_mode: macro %{a0} (モード %{a1})
+cli.fnread.mds_group_key: mds group %{a0} キー %{a1}
+cli.fnread.mouse_button: botão de マウス %{a0}
+cli.fnread.no_function: 機能なし
+cli.fnread.page: ページ %{a0}
+cli.fnread.page_echo_of_the_request_itself: 'ページ %{a0}: 要求そのもののエコー — 基板はこのページで 0x90 に応答しなかったため、デコードする slot がありません'
+cli.fnread.pages: '%{a0} ページs'
+cli.fnread.plan_read_the_fn_layer_0x90: '計画: Fn レイヤー（0x90）を読み取ります — %{a0} ページ、各 1 読み取りフレーム、書き込みなし'
+cli.fnread.raw: cru %{a0}
+cli.fnread.slot: '  slot %{a0}  [%{a1}]  %{a2}'
+cli.fnread.snapkey_group_key: snapキー group %{a0} キー %{a1}
+cli.fnread.special: especial %{a0}
+cli.fnread.the_frame_is_what_the_codec: '  %{a0}: フレームは codec が組み立てるものです（base_1ce4de03.pretty.js:1336-1345）。バイト 7 がシールされていることで、HE65 V2 はエコーではなく応答します'
+cli.fnread.there_are_echoed_page_s_in: '  （この読み取りにはエコーのページがあります）'
+cli.fnread.transparent_falls_to_base: transparent (fすべてs to base)
+cli.fnread.warning_of_page_s_came_back: '警告: %{a1} ページ中 %{a0} ページがエコーで返りました'
+cli.help.advanced: "epomaker advanced — combo、DKS、travel、DPI の dry-run（HID なし）\n\nUSAGE:\n    epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]\n                                   [--slot N] [--os win|mac|android|ios]\n        2～3 キーの combo slot を組み立てます。K1..K3 は HID 名または 10 進数。\n    epomaker advanced dks MAKE_BREAK:MAKE_TIME:BREAK_TIME:BREAK_TIME [--family F] [...]\n        DKS（dynamic keystroke）の 4 バイトを組み立てます。値はミリメートル単位。\n    epomaker advanced travel MM [--json] [--family F] [--model-step N]\n        単一キー用の gen2 フレーム 0x1D を組み立てます。\n        travel 値は mm。範囲 0.10..=3.30、ステップ 0.005、上限 3.3。モデル固有の\n        ステップがある場合は --model-step で指定します。\n    epomaker advanced dpi N [--json] [--range MIN-MAX:STEP]\n\ncombo/dks/travel は 4 バイト slot と、SET_KEYMATRIX フレーム（gen2 は 0x0A、\nyc500 は 0x13）の 16 バイトを表示します。profile/slot/os でヘッダーが変わります。\n       SET_MAGNETIC_AXIS_DKS_DATA の 16 バイトを表示します。\ntravel は mm 単位の値。範囲 0.10..=3.30、ステップ 0.005、全体上限 3.3。モデルが\n       独自のステップを持つ場合は --model-step で指定します。\ndpi    レジストリの範囲（最大 52000）とセンサーごとのステップ（PAW3955/PAW3311/...）。\n       --range で dpiStepRanges の上書きが可能です。\n\n数値は 0x 形式も使用できます。デバイスには何も送信しません。"
+cli.help.effects: "epomaker effects — ベンダーのエフェクトテーブル（ファミリー別）\n\nUSAGE:\n    epomaker effects [gen2|yc500|all]\n\n引数なしの場合は両方のファミリーを一覧表示します。各エフェクトについて、ワイヤー ID、\nベンダーキー、英語ラベル、日本語/中国語ラベルを表示します。サイドライトは専用テーブルがあるため\n別枠で表示されます。ランダムカラーはコマンドとしては表示されません。SET_LEDPARAM 自体の\ndazzle/rainbow ニブルであり、opcode ではないためです。"
+cli.help.extras: "epomaker extras — ROYUAN Wave B コマンド（gen2 / yc500）\n\nUSAGE:\n    epomaker extras VID PID [--family F] <subcommand> [flags]\n\n読み取り（GET を送信。--yes 不要）:\n    info\n        GETOLED_VERSION 0xAD、GETMLED_VERSION 0xAE。yc500 では\n        GET_KEY_MAGNETISM_MODE 0x9D も対象（gen2 には 0x1D/0x9D がありません）。\n    report-rate [--get]\n        GET_REPORT 0x83（gen2）/ 0x84（yc500）。インデックスはバイト 2。\n    kboption [--get]\n        yc500 の GET_KBOPTION 0x86（ビットフィールド、3 バイト）。gen2 では `settings` を使用。\n    screen-read --kind 16|24 --frame N --total N --delay N --width W --height H\n                [--channel N] [--yes]\n        GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 を組み立てて送信し、\n        ack と生バッファを表示します。応答ペイロードのレイアウトはバンドルにありません。\n        デコードされるのは ack（byte 1 == 1）のみです。\n\n書き込み（16 進で計画を表示。送信は --yes。--plan が --yes より優先）:\n    magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]\n              [--mode comfort|sensitive|gaming|custom]\n        SET_MAGNETISM_REPOR 0x1B、SET_MAGNETISM_CAL 0x1C、\n        SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E（両ファミリー）と\n        SET_KEY_MAGNETISM_MODE 0x1D（yc500）。0x1C/0x1E は実際にキャリブレーションを行い、\n        ファームウェアが 2 秒間スイープします。\n    kboption --set BITFIELD,FN,PS [--channel N]\n        yc500 の SET_KBOPTION 0x06。8 フラグのビットフィールド（16 進）。\n    report-rate --set HZ [--channel N]\n        SET_REPORT 0x03（gen2）/ 0x04（yc500）。yc500 では 250 Hz は存在しません。\n    gif --frame N --frames N --delay MS [--colours PATH]\n        SET_USERGIF 0x12 + start（gen2）または 0x18 + 0x19（yc500）。--colours は\n        RGB トリプルのバイナリファイル。上限は 384 バイト（128 キー）。\n    weather --forecast T,STATUS [--forecast ...] [--night]\n        SET_OLEDWEATHER 0x2A（yc500）。予報は最大 3 件。\n    sku --set N --company NOME\n        SET_SKU 0x50（gen2）。--company TITANHUB の場合のみ（ベンダーのゲート条件）。\n    sync-color --colours PATH\n        sendSyncColor 0x0F（gen2）。56 バイトのページ。\n    macro-legacy --slot N --blob HEX\n        yc500 基底クラスの SET_MACRO 0x0B（具象クラスは 0x16 を使用）。\n\n新規コマンドは reset、erase、bootloader、flash を送信しません。これらの opcode は\nブロックリストにあり、フレームを組み立てる代わりに理由を表示します。"
+cli.help.fields: "epomaker fields — ベンダーレジストリの 34 フィールド（モデル別）\n\nUSAGE:\n    epomaker fields [MODEL] [--json] [--check]\n    epomaker fields [MODEL] --set FIELD=VALUE [--key N]\n\nMODEL    名前の一部（`HE65`）、productNum（`3417`）、または `VID PID`。\n         省略時の既定は `HE65 V2`。\n--json   フィールドごとに 1 行の JSON（値、出所、状態）。\n--check  宣言された範囲（min<=max、step>0、値が範囲内）とベンダーの envelope を検証。\n         不正があれば終了コード 1。\n--set    フィールドの範囲に対して値を検証し、書き込みサブコマンドの dry-run 計画を表示します\n         （何も送信しません）。キー単位フィールド（travel、lift、dead-zone、rt-*）では --key N が必須です。\n\nベンダーレジストリが `null` として公開しているフィールドは\n`null（ベンダー提供なし）` と表示されます。そのモデルについてベンダーが公開していないデータであり、\nゼロには変換されず、こちらのコードで補完もしません。"
+cli.help.fn_read: "epomaker fn-read — Fn レイヤー（0x90）を読み取り、デコード済み slot を表示\n\nUSAGE:\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan] [--gap-ms N]\n\ngen2 の要求はシール済みです: [0x90, os, profile, 0xFF, page, 0, 0, checksum]。\nHE65 V2 の既定値では `90 00 00 ff 00 00 00 70`（win、プロファイル 0、センチネル、ページ 0）になります。\nシステムバイトは enum の code() ではありません。ベンダーは win 0、mac 1、ios 2、android 3 を使用します\n（`_解码fnSys`、base_1ce4de03.pretty.js:1322）。\n\n--page なし: 64 バイトの 8 ページを 1 回ずつ読み取り、間に --gap-ms（既定 40）を挟み、\n512 バイト（4 バイト slot × 128）に連結します。割り当て済みの slot のみ表示し、概要も出します。\n--page N（0..=7）: そのページだけを表示し、16 slot をそのまま表示します。\n\n要求とバイト単位で同一のページはエコーです。8 ページすべてがエコーなら、この基板には 0x90 の背後に\nFn レイヤーがないためコマンドは中断します（終了コード 3）。一部だけなら、どのページかを警告し、\n残りをデコードします。\n\n--plan は 8 ページ分の要求を 16 進で表示し、デバイスを開きません。\n--family F（gen2|yc500）: yc500 の要求は [0x90, profile, page] で、システムバイトと 0xFF センチネルはありません。\n\n書き込みは行いません。このコマンドは GET のみ送信します。"
+cli.help.keycode: "epomaker keycode — ファームウェア keycode + ベンダー拡張キー（dry-run、HID なし）\n\nUSAGE:\n    epomaker keycode list [--category C] [--advanced] [--json]\n    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]\n                               [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker keycode advanced [--json]\n\nカテゴリ: hid、system、consumer、mouse、firmware。\n\n    list       各 keycode をカテゴリ、tag、バイト列、数値とともに表示します。\n               --category で 1 カテゴリに絞り込み。--advanced はテーブルではなく拡張キーの\n               バリアントを一覧表示。--functions は keycode ではないベンダー機能テーブル名（type 22）を一覧表示します。\n    show       NAME（正規名またはエイリアス、大文字小文字/空白は無視）または拡張キー SPEC を解決し、\n               slot の 4 バイトと 1 slot 書き込みフレームを表示します。フレームは表示のみで、\n               このコマンドはデバイスを開きません。\n    advanced   拡張キーのバリアントを、バイト列・フィールド・ベンダーページ付きで一覧表示します。\n\nkeycode ではない機能テーブル名（type 22、`index.beauty.js:10404`）:\n    枪械切换加            [16 01 00 00]   remap gun+\n    枪械切换减            [16 02 00 00]   remap gun-\n    枪械切换(循环)        [16 03 00 00]   remap gun-loop\n`show` はこれらの名前を受け付け、出所付きで slot を表示しますが、キーボードフレームは組み立てません。\nバインド先はボタン→マウス機能です（`epomaker mouse remap … --set N=gun+`）。\n\n拡張キー SPEC（数値は 0x も可）:\n    dks:LAYER:TARGET:MS   DKS（ダブルタップ/ホールド） layer 0-3、MS 10-1000\n    mt:LAYER:TARGET:MS    MT（hold/tap）             layer 0-3、MS 10-1000\n    tgl:LAYER             TGL（レイヤー切替）         layer 0-3\n    fn-lock               Fn Lock                    [0a 0d 00 00]\n    restore-key           Restore Key / Reset        [0a 02 00 00]\n    system-key:CODE       System Key                 0x81-0x83\n    extended:USAGE        拡張キー（HID）            0x04-0xE7\n\ngen2 のフレームは `0x0A`（1 slot の SET_KEYMATRIX）、yc500 は `0x13` です。\n不明な名前や範囲外の値は終了コード 1 で終了します。\n\n`mouse` カテゴリには `0x14` グループ（DPI Loop、DPI +、DPI -）が含まれます。これらのバイト列は\nマウス側 SET_BUTTON の本体であり、キーマップ slot ではありません。`show` は `wire:` 行で警告し、\nフレームの所有者は `ch585_codec::buttons::ButtonFunction` です。"
+cli.help.lighting: "epomaker lighting — SET_LEDPARAM（モード、速度、明るさ、色）の読み書き\n\nUSAGE:\n    epomaker lighting VID PID [--get] \\\n        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\\n        [--plan|--yes] [--family F]\n\n--set なし: GET_LEDPARAM（0x87）を 1 フレーム読み取り、モード・速度・明るさ・色を表示します。\nHE65 V2 の実測では 04 02 04 08 ff ff ff が返ります。\n\n--set あり: SET_LEDPARAM（0x07）を 1 フレーム書き込みます。フィールド:\n    mode=N       gen2 は 0..=25、yc500 は 0..=24 または 66（0 消灯、4 ウェーブ、\n                 8 キーシャドウ、20 Music Follow 3、66 ユーザーカラーなど）\n                 ファミリーのテーブル外の ID はフレーム前に拒否されます\n    speed=N      ホスト側スケール 0..=4。ワイヤー上は反転（gen2 は 4-N、yc500 は 5-N）\n    brightness=N 0..=255\n    r=H g=H b=H  16 進。ffffff は fafafa として送信され、白として返ります\n    flags=N      任意、0..=15。7 は色固定、8 はレインボー（既定 7）\n    option=N     任意、0..=15（モードのニブル: 方向、USERPIC slot）\n書き込み前に 10 ms スリープ、送信後に 100 ms スリープして再読み取り・比較します。\n--yes がない場合は何も送信しません。--plan が --yes より優先されます。キーマップは読み取りません。\n\nエコーで返る opcode は「この基板では未対応」と測定理由付きで報告され、再送しません\n（HE65 V2: 0x89 と 0x8C）。\n\n--family F（yc500|gen2）は 3151:5030 のような曖昧な USB ペアを解決します。\n書き込みはハードウェア未検証です。フレームは codec 由来であり、この基板でのキャプチャではありません。"
+cli.help.macro: "epomaker macro — codec のテキストモデルによるキーボードマクロ\n\nUSAGE:\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINE'] [--delete N]\n                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]\n                           [--gap-ms N] [--family F]\n\n読み取り:\n    --list        50 slot それぞれのページ 0 を読み取ります。内容のある slot は残りのページも読み取り、\n                  マクロごとに 1 行の概要を表示します\n    --show N      slot N の 4 ページと、デコード済みマクロをテキストで表示します\n\n書き込み:\n    --set N --text 'macro(N) name=\"Combo\" repeat=1: press(A) delay(50) release(A)'\n                  slot N を書き込みます。行は codec の形式（`--show` が表示するものと同じ）で、\n                  インデックスは N と一致する必要があります。slot は 256 バイト、ブロックは 50 slot です。\n                  使用ページごとに 1 フレーム（最大 5）、gen2 ヘッダーは [0x0B, slot, page, 56, last, 0, 0]。\n                  最初の前に 10 ms、各送信後に 100 ms スリープします（応答待ちはしません）。\n                  再読み取りしてバイト単位で比較します。\n    --delete N    ローカルモデルからマクロを削除します。消去フレームは存在しません。\n                  ベンダーはローカル削除のみで、このコマンドもその旨を表示します。\n                  何も送信されず、slot は後続の書き込みで上書きされるまで基板上に残ります。\n\n--yes がない場合、書き込みは計画を 16 進で表示してデバイスを開きません。--plan が --yes より優先されます。\n--profile N（0..=7）は読み取るマクロブロックのプロファイルです。\n--os は Fn 読み取り要求のシステムバイトを選びます（ここでは要求にのみ影響）。\n--gap-ms（既定 40）は同一マクロ内の読み取り間隔です。\n\n--family F（gen2|yc500）はページヘッダーを選択します。gen2 は [0x0B, slot, page, 56, last, 0, 0]、\nyc500 は [0x0B, slot, 0, 1, page, 0, 0] です。\n\n書き込みはハードウェア未検証です。フレームは codec（base_1ce4de03.pretty.js:718-731、\nycbase_f756a515.pretty.js:44-55）由来であり、この基板でのキャプチャではありません。"
+cli.help.magnetic: "epomaker magnetic — キー単位の磁気軸ブロック（0xE5/0x65）\n\nUSAGE:\n    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]\n                           [--family gen2]\n        ブロック（0xE5）を読み取り、キーごとにアクチュエーションポイント（mm）と\n        モデルが持つその他のフィールドを表示します。使用した精度とキー数も報告します。\n\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                           [--backup PATH] [--precision P] [--family gen2]\n        書き込みなしで計画を表示します。mm 単位の前後、生の値（counts = mm × precision）、\n        変更されるページの 0x65 フレーム（16 進）、総ページ数を出します。\n        基準は常に読み取りです。今行った 0xE5 の読み取り（read-only）、または意図的に指定した\n        --backup PATH の blob です。どちらを使ったかを計画に表示します。\n        読み取り失敗または空は拒否されます（計画なし、フレームなし）。空の基準はもう使いません。\n\n    epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]\n                          [--precision P] [--family gen2] --yes\n        ブロック（0xE5）を読み取り、バックアップ（magnetic 領域）を保存してから、\n        変更されるページだけを送信します。対象キーのバイトだけが読み取り値と異なります。\n        各転送の前に 10 ms、ページ間に 5 ms、最後の後に 100 ms 待ちます。\n        ブロックを再読み取りして対象を確認します。対象外のキーが 1 つでも変わっていれば、\n        判定は FAIL となり、一覧付きで非ゼロ終了します。\n        --yes がない場合は読み取り計画だけを表示し（何も書き込まず）、終了コード 2 です。\n        ここでの --backup はバックアップ先です。基準は常に読み取りであり、ファイルではありません。\n\n    epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]\n        領域ごとの restore マシンでファイルの magnetic 領域を復元します。\n        --yes がない場合は計画を表示します。\n\n値には mm 接尾辞を付けられます（1.20mm）。範囲: travel、lift、rt-press、rt-lift、dynamic は\n0.10..=4.00 mm。dead zone は 0xE5 では読み取れないため拒否されます。"
+cli.help.main: "epomaker — EPOMAKER / ROYUAN キーボードツール\n\nUSAGE:\n    epomaker catalog [family]     組み込みデバイスレジストリを一覧表示\n    epomaker families             OEM プロトコルスタック別のデバイス数を表示\n    epomaker fields [MODEL] [--json] [--check]\n                                  ベンダーレジストリの 34 フィールドをモデル別に表示。\n                                  値・出所・書き込み用 dry-run コマンドを出力。\n                                  null は null のまま表示（ゼロにしない）\n    epomaker discover             HID を列挙し、既知モデルを解決\n    epomaker protocol             名前付きコマンドテーブルを表示\n    epomaker scan                 HID デバイスを列挙して解決\n    epomaker identify [VID PID]   基板を識別（無線時は relay フロー）\n    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]\n                                  フレームを送信し、応答全体を表示。\n                                  自分自身のエコーだけのフレームも判別\n    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]\n                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]\n                        [--family F|--catalogue] [--plan-only] [--candidate N]\n                        [--frame HEX] [--list-candidates] [--resume-after-timeout]\n                        [--resume-wait-ms N]\n                                  読み取り専用フレームのスイープ。opcode 一覧は、\n                                  基板が gen2 なら royuan-codec の read_plan、\n                                  それ以外は領域モデル、--family 未指定かつ USB ペア不明なら\n                                  カタログの固定リストから作成。--opcodes はこの 3 つを上書き、\n                                  --catalogue は固定リストを強制。--plan-only は HID に触れず計画を表示。\n                                  --list-candidates は codec の各フレームを番号付き表示、\n                                  --candidate N はその 1 つをプローブ、--frame HEX は任意の読み取りバイト列をプローブ。\n                                  --resume-after-timeout はタイムアウト後に 0x8F の再応答を待ってから続行。\n    epomaker watch [--socket PATH] [--json] [--count N]\n                                  epomakerd の watch.subscribe を購読し、snapshot と各イベントを\n                                  Ctrl-C（または N 件）まで表示\n    epomaker status [VID PID]     2.4G レシーバーの状態フレームを読み取り\n    epomaker keycode list [--category C] [--json]\n    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]\n                               [--os win|mac|android|ios] [--json]\n                                  ベンダーのファームウェア keycode テーブルと、1 slot の dry-run フレーム\n                                  （HID なし）。不明な名前や範囲外の値は拒否\n\n    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]\n                                  各領域をキャプチャしてバックアップを書き込み\n    epomaker diff PATH_A PATH_B   2 つのバックアップ間の意味的差分\n    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]\n                                  restore 計画を表示。--yes で適用\n    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]\n                   [--plan|--yes] [VID PID] [--family F]\n                                  キーを再割り当て。--yes なしは dry-run\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n                                  アクティブプロファイルを読み取り（GET_PROFILE）、\n                                  または 1 フレームで切り替え（SET_PROFILE）\n    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n                                  プロファイル間でベースキーマップをコピー\n                                  （8 読み取り、10 書き込み、バイト単位確認）\n    epomaker via-export VID PID --out FILE.json [--family via]\n                                  QMK/VIA 基板の動的キーマップを読み取り、\n                                  VIA で読める JSON を定義付きで書き出し\n    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]\n                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]\n                                  debounce、スリープタイマー、auto-OS、KBOPTION ブロックを\n                                  1 設定ずつ読み書き\n    epomaker lighting VID PID [--get]\n                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]\n                    [--plan|--yes] [--family F]\n                                  SET_LEDPARAM（モード、速度、明るさ、色）を 1 フレームで読み書き\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n                                  キー単位カラーのレイヤー。LOAD_CUSTOM_LAYER（0x8C）は\n                                  7 ページ（126 × 3 バイト）を正確に読み取り、HE65 V2 テーブルにある\n                                  slot を名前付きで表示。--set は SAVE_CUSTOM_LAYER（0x0C）フレームを\n                                  opcode・ページ数・checksum・読み取り直後のレイヤーとの差分付きで計画し、\n                                  --yes 付きでのみ書き込み。--verify は 7 ページを再読み取りし、\n                                  不一致時はメモリ上のスナップショットを復元。--restore は --out ファイルから再書き込み。\n                                  --one-key-probe は読み取り/書き込み/再読み取り/復元を 1 回で実行。\n                                  すべての書き込みは事前の全読み取りが前提。--yes なしの書き込みはありません。\n    epomaker effects [gen2|yc500|all]\n                                  ベンダーのモード/サイドライトテーブル。\n                                  ファミリーごとのワイヤー ID、ベンダーキー、英語/中国語ラベル\n    epomaker sled VID PID [--get]\n                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]\n                          [,dazzle=0|1][,color=RRGGBB]]\n                    [--plan|--yes] [--family F]\n                                  SET_SLEDPARAM（サイドライト）を、そのファミリーのエフェクトテーブルで\n                                  1 フレーム読み書き\n    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|\n                        sync-color|screen-read|macro-legacy> [--plan|--yes]\n                                  Wave B: 磁気ブロック（0x1B/0x1C/0x1E/0x1D）、\n                                  パネルバージョン（0xAD/0xAE）、yc500 ビットフィールド（0x06/0x86）、\n                                  レポートレート（0x03/0x83、0x04/0x84）、キー単位 GIF、OLED 天気、SKU、\n                                  sync-color、フレーム読み取り。--yes なしは計画と 16 進表示。\n                                  ブロックリストは何より先に確認されます。\n    epomaker wireless channels [--json]\n                                  5 つの Bluetooth チャンネルと 2.4G / wired / cycle / pairing の宛先、\n                                  および 0x0E のバイト列\n    epomaker wireless status VID PID [--json]\n                                  0x8F を読み取り（GET のみ）、接続バイトを生で表示。\n                                  ベンダーはこれを読み取るだけで解釈しません\n    epomaker wireless plan --channel 1..5 | --pair 24g|bt\n                           | --target 24g|wired|cycle|bt1..bt5\n                           [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|ios|android] [--family gen2|yc500]\n                                  チャンネル切替フレームはありません。0x0E slot と slot write フレームを表示（dry-run）\n    epomaker magnetic read [VID PID] [--key N] [--json]\n                          [--precision 0.01|0.005|0.001]\n                                  0xE5 磁気ブロックをキー単位で読み取り。モデルが持つ各フィールドを mm で表示\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                          [--backup PATH] [--precision P]\n                                  書き込みなしの計画を表示。前後（mm）、ワイヤー上の生カウント、\n                                  変更ページの 0x65 フレーム（16 進）、総ページ数。\n                                  基準は常に読み取り（生の 0xE5 ブロック、または明示した --backup の blob）。\n                                  読み取り失敗/空は拒否（計画なし、フレームなし）\n    epomaker magnetic set [VID PID] --key N --travel MM ... --yes\n                                  ブロックをキャプチャし、最初のフレーム前に magnetic 領域のバックアップを保存。\n                                  その後、変更ページのみを書き込み（前 10 ms、ページ間 5 ms、後 100 ms）、\n                                  再読み取りしてキー単位で比較。--yes なしは計画のみで終了コード 2\n    epomaker magnetic restore --backup PATH [VID PID] [--yes]\n                                  領域ごとの restore パスで magnetic 領域を復元\n                                  （Restored/FillerNormalized/Unverifiable/Skipped）\n    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N\n                                  combo/DKS/travel/DPI の dry-run。バイト列を組み立てて表示するだけで、HID は開かない\n    epomaker pan1080 VID PID [--device-id N]\n                                  Pan1080 マウスをカタログで解決し、pan1080-codec の読み取り計画を表示。\n                                  何も開かず何も送信しない（書き込みパスなし）\n    epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAME] [--gap-ms N]\n                                  DPI ステージ、ポーリングレート、キー応答、motion sync、角度調整、\n                                  always fire、lift-off、debounce、ホイールリリース、直線補正、ripple、\n                                  kill mode、レシーバー LED、onboard プロファイルを 1 変更 1 フレームで読み書き\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINE']\n                           [--delete N] [--plan|--yes] [--profile N] [--family F]\n                                  codec のテキストモデルでマクロを一覧/表示/書き込み/削除。\n                                  --delete はローカルのみ（ベンダーに消去フレームはない）\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan]\n                                  シール済み 0x90 フレームで Fn レイヤーを読み取り、デコード済み slot を表示\n    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                           [--gain N] [--tilt N] [--contrast N] [--release N]\n                           [--min-db N] [--max-db N] [--attack-frames N]\n                           [--plan|--yes] [--json]\n    epomaker music --list-devices [--json]\n                                  sink monitor をキャプチャしてリズムフレーム（52 59 0D、64 B）を\n                                  --duration まで送信。--list-devices は Pulse/PipeWire ソースを一覧表示。\n                                  --yes なしでは最初のフレームを表示するだけで書き込まない\n    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                                 [--plan|--yes]\n                                  画面をキャプチャして平均色に縮約し、14\
+  \ 01 フレームを送信。\n                                  portal/X11 バックエンドと実効レートを報告\n    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                                [--plan|--yes] [--json]\n                                  CPU/RAM/ディスク/ネットワーク/温度を 0x22 パネルフレームに載せて送信。\n                                  --once は 1 回測定して終了\n    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                          [--plan|--yes]\n    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]\n    epomaker screen VID PID --clock|--clear|--language zh|en|ja\n                          |--brightness N|--effect N [--plan|--yes]\n                                  画像またはアニメーションを 0x25/0x29 パネルチャネルへ送信、\n                                  またはパネルコマンドを送信。--plan は先頭と末尾のページを 16 進で表示\n    epomaker regions              ファミリー別の領域マトリクス（対応/非対応の理由）\n\n--plan は常に --yes より優先されます。各領域と各 opcode を表示し、何も書き込みません。\n--family F はカタログが曖昧なときにファミリーを上書きします:\n  yc500 | gen2 | via | ruilianwei。指定がなく、基板が複数ファミリーに解決される場合は、\n  読み取り/書き込みの前に拒否されます。\n\nprobe-sweep は書き込みを一切送信しません。読み取り許可リストのみ受け付け、計画は\nroyuan-codec の read_plan（gen2）または領域モデルから組み立てられ、送信前に同じ許可リストで\nフィルタされます（該当なしなら終了コード 2）。最初のプローブ前に --wait-ms まで 0x8F の応答を待ち、\nフレーム間に --gap-ms スリープします。--out はスイープが中断しても JSON マップを書き出します。\nタイムアウト時は計画を停止し、基板が無応答であることとケーブル抜き差しを指示し、JSON に状態\n（deaf、deafAt、deafMessage）を記録します（終了コード 3）。\n--resume-after-timeout は --resume-wait-ms（既定: --wait-ms）待機し、0x8F が再応答した場合のみ続行します。\n--stop-on-deaf はエコー署名（自分のフレームがそのまま返る。HE65 V2 が GET 連打後に見せる挙動）でも中断します。\n--stop-on-deaf と --resume-after-timeout は排他です。\nフレームは計画の代わりに選べます。--candidate N（全件は --list-candidates）または --frame e5 07 00\n（任意の 0xAA 付き読み取りフレーム。opcode で判定）。\n\n書き込みは --yes なしでは絶対に行われません。すべての書き込みパスは、接続中の基板に対応する\nディスク上バックアップを要求し、送信する正確な opcode を表示します。\n--keymap VALUE の形式: hid:04、consumer:00E9、macro:1,3、raw:0A010000。\nbackup、diff、restore、apply は 4 ファミリーすべてで領域モデルを使用します（ROYUAN を含む）。\nキャプチャされる集合は 6 領域で、per_key_lighting もその 1 つです。\n旧 ROYUAN ページパスは --legacy-pages（または EPOMAKER_LEGACY_PAGES=1）の背後で引き続き利用可能ですが、\nキー単位の色はキャプチャしません。コマンドはどちらのパスを使ったかを表示します。\nVID/PID は 16 進（3151）または 0x 接頭辞付き形式を受け付けます。"
+cli.help.mouse: "epomaker mouse — CH585 マウスの各設定を個別に読み書き\n\nUSAGE:\n    epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAME] [--gap-ms N]\n\n読み取り（--get、または未指定）: 設定ごとに 1 GET、各 1 フレーム。間に --gap-ms を挟み、読み取った値を表示:\n    dpi        GET_SENSOR_DPI  0x90 [profile]   （8 ステージ）\n    polling    GET_POLLING_RATE 0x88\n    keyresp    GET_KEY_RESPONSE 0x8C\n    motion     GET_MOTION_SYNC  0x94\n    angle      GET_ANGLE_TUNE   0x98\n    alwaysfire GET_DOWNCOUNT    0x8B\n    lift       GET_LIFT_CUTOFF  0x91\n    debounce   GET_DEBOUNCE     0x84\n    wheel      GET_WHEEL_RELEASE_TIME 0x85\n    line       GET_LINE_CORRECTION 0x92\n    ripple     GET_RIPPLE_CONTROL  0x93\n    killmode   GET_FPS_20000    0x95\n    led        GET_RECEIVER_LED 0x99\n    profile    GET_PROFILE      0x82\n\n書き込み（--set、各 1 フレーム）:\n    --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — リストがステージになります\n                                （1..=8）。現在の slot は残っていれば維持\n    --set polling=1000          SET_POLLING_RATE 0x08（125..8000）\n    --set key-response=extreme  SET_KEY_RESPONSE 0x0C（extreme|stable）\n    --set motion-sync=on        SET_MOTION_SYNC 0x14（on|off）\n    --set angle-tune=-15        SET_ANGLE_TUNE 0x18（-90..=90）\n    --set always-fire=120       SET_DOWNCOUNT 0x0B（秒、1..=255）\n    --set lift-off=1            SET_LIFT_CUTOFF 0x11（センサーインデックス 0..=2）\n    --set debounce=4            SET_DEBOUNCE 0x04（1..=255 ms）\n    --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05（1..=255 ms）\n    --set line-correction=on    SET_LINE_CORRECTION 0x12（on|off）\n    --set ripple=on             SET_RIPPLE_CONTROL 0x13（on|off）\n    --set kill-mode=on          SET_FPS_20000 0x15（on|off。同じフレーム）\n    --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19（mode,speed,\n                                brightness,RGB。LED を点灯）\n    --set receiver-led=off      SET_RECEIVER_LED 0x19（バイト 8 = 1）\n    --set profile=1             SET_PROFILE 0x02（onboard プロファイル 0..=7）\n\n各書き込み: 事前に値を読み取り（1 フレーム、同じブロックの GET）、フレームを 16 進表示、\n10 ms スリープ、送信、100 ms スリープ、同じブロックを再読み取りして比較。\n--yes がない場合は何も送信しません。--plan が --yes より優先されます。\n\n--dpi-min N（既定 50）、--dpi-max N（既定 12000）、--dpi-step N（既定 50）は\nこのコマンドが使う範囲です。3 つともコマンドライン由来で、モデルからは取りません\n（カタログは参照しません）。上限はワイヤーが知る範囲（16 ビット）です。\n`--set dpi=` の各ステージは、フレーム前にこの範囲とステップで検証されます。\n`--dpi-min` が `--dpi-max` より大きい、step が 0、値が u16 に収まらない場合は\n型付きの使用エラーとなり、HID に触れずに終了します。\n--sensor NAME（既定 paw3395、paw3399、paw3950、paw3311、s205）は lift-off テーブルを選び、\nセンサーが宣言していない値を拒否します。\n\n--set polling はテーブル全体（125..8000 Hz）を受け付けます。8K 非対応モデルは再読み取りで\n別のレートを返し、コマンドは中断します。確認が判断します。\n--family F は曖昧な USB ペア（ch585|gen2|yc500）の検証だけに使われます。フレームは変わりません。\n\n書き込みはハードウェア未検証です。フレームは codec（re/vendor/bundle.pretty.js:73819-73822、\n75700-76230）由来であり、キャプチャではありません。"
+cli.help.mouse_remap: "epomaker mouse remap — マウスの 16 ボタンを再割り当て（画面 改键设置）\n\nUSAGE:\n    epomaker mouse remap VID PID [--get] [--set N=FUNCTION ...] [--profile N] [--plan|--yes]\n\n--set なしの場合、現在のマップを読み取って表示します（GET_ALL_BUTTONS 0x81、1 フレーム）。\n--set ありの場合、既定は計画です。--yes がない限りフレームは送信されません。--plan が --yes より優先されます。\n変更された各ボタンは SET_BUTTON 0x00 を 1 回送信し、ベンダーの間隔（前 10 ms、1 フレーム、後 100 ms）に従います。\n最後にブロック全体を再読み取りし、各ボタンを比較します。不一致があれば再送せず中断します。\n\nFUNCTION（画面 改键设置 のもの。bundle.pretty.js:80451-80575）:\n    left|esquerdo        左ボタン                     01 00 F0 00\n    right|direito        右ボタン                     01 00 F1 00\n    middle|meio          中ボタン（クリック）         01 00 F2 00\n    back|voltar          戻る                         01 00 F3 00\n    forward|avançar      進む                         01 00 F4 00\n    scroll-up            ホイール上                   01 00 F5 01\n    scroll-down          ホイール下                   01 00 F5 FF\n    dpi                  DPI サイクル                 14 00 00 00\n    dpi+ | dpi-          DPI 増 / DPI 減              14 00 01|02 00\n    profile              プロファイルサイクル         08 00 03 00\n    profile+ | profile-  プロファイル増 / 減          08 00 01|02 00\n    disabled             ボタン無効化                 00 00 00 00\n    key:COD              1 キー（HID、1..255）        00 00 COD 00\n    shortcut:C1,C2       最大 3 コードのショートカット 00 C1 C2 C3\n    macro:ID[:MODE]      マクロ（MODE = repeat|always|release）\n    media:COD            メディアキー（16 ビット）\n    system:COD           生のシステムコード（16 ビット）\n    fire:TARGET[:MS[:N]] 連射キー（対象 0x04..0xF2）\n    recoil:WEAPON[:MODE] リコイル（武器 0..=15）      16 04|06|07 WEAPON 00\n                        （MODE = sensitive|hold|toggle。既定 sensitive）\n    gun+ | gun-          武器切替（キー）             16 01 | 16 02 00 00\n    gun-loop             武器切替（ループ）           16 03 00 00\n\nグループ 22 の 4 行（`recoil`、`gun+`、`gun-`、`gun-loop`）は keycode ではありません。\nベンダーはこれらをボタン機能として保存し、byte 1 = method、byte 2 = weapon です\n（`re/analysis/js/index.beauty.js:10401-10406` および `:98927`）。\nこれらは `other.hasRecoilControl` を持つモデルの 改键设置 画面にのみ表示されます。\nリコイル非対応の基板ではフレームは組み立てられますが、ファームウェア側に応答先がありません。\n\n例:\n    epomaker mouse remap 3151 5030\n    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back\n    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes"
+cli.help.music: "epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                       [--gain N] [--tilt N] [--contrast N] [--release N]\n                       [--min-db N] [--max-db N] [--attack-frames N]\n                       [--plan|--yes] [--json]\nepomaker music --list-devices [--json]\n\nsink monitor をキャプチャし（Pulse/PipeWire は libpulse-simple、または parec）、\n2048 サンプルを hop 1024 で解析して、64 バイトのリズムフレーム\n（52 59 0d 00 ...）を反復ごとに送信します。--duration または Ctrl-C まで続きます。\n\n  --family F        レポート内のファミリーラベル（yc500|gen2|via|ruilianwei）\n  --duration S      合計時間（秒）。既定: Ctrl-C まで\n  --device SINK     Pulse ソース。既定: @DEFAULT_MONITOR@（現在の sink monitor）\n  --list-devices    サウンドサーバーが公開するソースを一覧表示して終了\n  --fps N           1 秒あたりのフレーム上限（既定: 上限なし、約 46.9 fps）\n  --gain N          1..20（既定 10）\n  --tilt N          0..2（既定 0.5）\n  --contrast N      0.5..4（既定 2）\n  --release N       0.5..0.99（既定 0.85）\n  --min-db N        -80..-20（既定 -60）\n  --max-db N        -20..20（既定 0）\n  --attack-frames N 1..20、整数（既定 5）\n  --plan            HID を開かずに最初のフレームと設定を表示\n  --yes             HID を開いてフレームを書き込み\n  --json            最終結果を 1 行 JSON で出力\n\n上記 7 つの範囲と既定値は、ベンダーのリズムサービス Configure\n（rhythm_analysis.RhythmAnalysisService）のもので、バンドルの\ncrates/epomaker-daemon/src/music.rs で確認済みです。範囲外の値は HID を開く前に\n型付きエラーで拒否されます。フレーム自体は引き続きベンダーデーモンの測定カーブ\n（epomaker-music）を使用します。これらのパラメータは公開・検証済みの設定面であり、\n別のアナライザではありません。\n\n--yes がない場合は何も書き込まれません。1 フレームをキャプチャして 16 進表示し、終了します。\nハードウェア未検証: 52 59 0D フレームは iot_manager パス由来で、HE65 V2 3151:5030 では未確認です。"
+cli.help.oled_panel: "epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                            [--plan|--yes] [--json]\n\nCPU、RAM、ディスク、ネットワーク、カーネル温度を読み取り、システム OLED パネルの\n0x22 フレームを組み立てて送信します。--once は 1 回測定して終了、--interval は Ctrl-C まで繰り返します。\n\n  --family F     レポート内のファミリーラベル（yc500|gen2|via|ruilianwei）\n  --mount PATH   statvfs で測定するマウントポイント（既定: /）\n  --once         1 回測定して終了（--interval 未指定時の既定）\n  --interval S   測定間隔（秒）。Ctrl-C まで繰り返し\n  --plan         HID を開かずにパネル内容とフレームを表示\n  --yes          HID を開いてフレームを書き込み\n  --json         1 行 JSON で要約を出力\n\n--yes がない場合は何も書き込まれません。すべてのソースの読み取りに失敗した場合は、\nゼロ埋めパネルを送る代わりに明確なメッセージで中断します。\nハードウェア未検証: 0x22 フレームは HE65 V2 3151:5030 では未確認です。"
+cli.help.perkey: "epomaker light perkey — キー単位カラーのレイヤー（0x8C 読み取り、0x0C 書き込み、126×3）\n\nUSAGE:\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n\n--get は LOAD_CUSTOM_LAYER（0x8C）の 7 ページを正確に読み取り、126 個のトリプルを表示します。\nHE65 V2 の測定済みテーブルに存在する slot はキー名付きで表示されます。\n--out は 378 バイトと出所（vid:pid、ファミリー、日時）をファイルに保存します。\n--json は同じ情報を JSON で表示します。\n\n--set は SAVE_CUSTOM_LAYER（0x0C）フレームを組み立て、opcode・ページ数・checksum・\n読み取ったレイヤーとの差分をバイト単位で表示します。--yes がない場合は何も送信しません。\n書き込みはまずレイヤー全体を読み取って（スナップショット）、7 ページを送信し、--verify があれば\n7 ページを再読み取りしてバイト単位で比較します。不一致時はメモリ上のスナップショットを復元し、\n再読み取りして最終判定（ok / restored / failed）を示します。\n\n--restore FILE は --out ファイルのバイトでレイヤーを書き直し、サイズ（378）とファミリーを検証し、\n常に 7 ページの再読み取りで確認します。\n\n--one-key-probe はベンチテストを 1 回の実行で行います。読み取り、そのトリプルだけ変更、書き込み、\n再読み取り、比較、元のバイトへの復元まで行います。どこかで失敗した場合は復元を試みて報告します。\n手動の 2 回目コマンドは不要です。--yes が必要です。\n\nSLOT はレイヤーのインデックス 0..125（0x.. も可）ですが、測定済みテーブルにある場合のみ受け付けます。\nKEY はキー名（Q、ShiftLeft、Space、ArrowUp など）で、led_map で解決されます。\nRRGGBB は 6 桁の 16 進数です。\n\n型付き拒否: サイズ不正（またはヘッダーなし）のファイル、テーブル外の slot/キー、範囲外の色、\n失敗した読み取り（レイヤーは補完しません）。--yes なしの書き込みはありません。\n--one-key-probe を --yes なしで実行すると、基板を開く前に拒否されます。\n書き込みはハードウェア未検証です。フレームは codec 由来です。\n\n応答しない読み取り: 失敗種別を示します。echo（0x8C フレームが要求と同一で返る。2026-12-05 に\n実機 HE65 V2 で測定）または opcode 不一致（別の opcode で応答）。この場合は書き込みません。\n--get --json では失敗は {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\": false} として出ます。\n次の手順は、新しいセッションで読み取りを繰り返すことです（自動再接続はしません）。\nこのファームウェアではキー単位カラーのチャネルが応答しなかったため、計画も書き込みも提供できません。"
+cli.help.profile: "epomaker profile — アクティブプロファイルの読み取りと 1 フレームでの切り替え\n\nUSAGE:\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n\n--set なし: GET_PROFILE（gen2 は 0x84、yc500 は 0x85）でアクティブプロファイルを読み取り、番号を表示します。\n1 フレームのみです。\n\n--set N あり: SET_PROFILE（gen2 は 0x04、yc500 は 0x05）でプロファイルを切り替えます。\n1 フレームのみ: 10 ms スリープ、送信、100 ms スリープ、0x84 を再読み取りして比較。\n--yes がない場合は計画を 16 進で表示し、デバイスを開きません。--plan が --yes より優先されます。\n書き込み前にキーマップは読み取りません。\n\n--family F（yc500|gen2）は曖昧な USB ペアを解決します。3151:5030 はカタログで両ファミリーに対応するため、\nHE65 V2 では --family gen2 が必要です。\n\n書き込みはハードウェア未検証です。フレームは codec（base_1ce4de03.pretty.js:167-171）由来であり、\nこの基板でのキャプチャではありません。"
+cli.help.profile_copy: "epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n\ngen2 でプロファイル N のベースキーマップ（128 slot）をプロファイル M にコピーします。\n\n  1. 元プロファイルの 0x8A 読み取りを 8 回（ページ間 30 ms、512 B）。\n  2. 300 ms の待機。読み取りバーストを終えてから書き込みに入ります。\n  3. 宛先プロファイルへ 56 B の 0x0A 書き込みを 10 回（最後に commit）。\n  4. 宛先の 0x8A 読み取りを 8 回行い、元とバイト単位で比較。\n\n書き込み前に宛先プロファイルは一切読み取りません。--yes がない場合、コマンドは計画を 16 進で表示し\n（最初と最後の書き込みフレームのヘッダー）、フレーム数と「ハードウェア未検証」ラベルを出します。\n--plan が --yes より優先され、デバイスは開きません。\n\n--from/--to: gen2 では 0..=3（4 プロファイル）。yc500 は拒否されます。レイヤー 512 バイトのうち\n504 バイトしか送信しないため、宛先の slot 126 と 127 が未定義になるためです。\n\n--family F（yc500|gen2）は、フレーム送信前に曖昧な USB ペアを解決します。"
+cli.help.screen: "epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                        [--plan|--yes]\nepomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]\n                        [--page-ms N] [--plan|--yes]\nepomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N\n                        |--effect N [--plan|--yes]\n\nアプリの画像/OLED チャネル（0x25 RGB565、0x29 RGB888、0x27 言語、0x28 時計、0x2B エフェクト、\n0x2E 明るさ、0xAC クリア）を 64 バイト feature report で扱います。\n`screen-sync`（キーボードの 14 01 フレームで平均色を送る）とは別のパスです。\n\n画像  --image PATH\n  パネルサイズはファイルの寸法から決まります。codec のプリセット（320x172、240x240、394x142）\n  のみ受け付けます。それ以外のサイズは HID を開く前に型付きエラーで拒否されます。\n  画像は RGB565（2 B/px、big-endian）または RGB888（3 B/px、チャネル順はベンダー成果物で未確定）\n  に変換されます。アップロードはレイヤー 1 を使用します。\n\n  --format rgb565|rgb888  ペイロード形式（既定: rgb565）\n  --page-ms N             ページ間の待機（既定: 5 ms）\n\nアニメーション  --animation DIR --delay-ms N\n  ディレクトリ内の画像ファイルを名前順に並べ、ヘッダーのフレーム 0,1,2... にします\n  （frameCount = 総数、delay = 各 N）。すべて同じサイズである必要があり、総数はパネル上限\n  （320x172 なら 50）を超えられません。--delay-ms は必須で 1..=255 です。0 は静止画マークです。\n\n単純コマンド\n  --clock           0x28 フレームでシステム時刻を送信（ローカル時刻）\n  --clear           0xAC で画面をクリアし、AC AA AA 55 55 の ack を確認\n  --language L      zh | en | ja（0x27）\n  --brightness N    0..=100（0x2E）\n  --effect N        0..=255、生バイト。ベンダーは語彙を公開していません（0x2B）\n\n--plan は計画を 16 進で表示し、デバイスを開きません。--plan が --yes より優先されます。\n--yes がない場合は何も送信しません。ハードウェア未検証: フレームは codec 由来であり、\nこのベンチでのキャプチャではありません。画像パスは書き込み前に何も読み取りません（読み取りバーストなし）。"
+cli.help.screen_sync: "epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                             [--plan|--yes]\n\n画面をキャプチャし（Wayland セッションでは ScreenCast ポータル、それ以外は X11 MIT-SHM）、\n平均色に縮約して 64 バイトの画面色フレーム（14 01 RR GG BB ...）を反復ごとに 1 回送信します。\n--duration または Ctrl-C まで続きます。使用したバックエンドと実効レートを報告します。\n\n  --monitor N    モニターインデックス。0 = プライマリ（既定）\n  --fps N        1 秒あたりのフレーム上限（既定: 10）\n  --duration S   合計時間（秒）。既定: Ctrl-C まで\n  --plan         HID を開かずに色・フレーム・バックエンドを表示\n  --yes          HID を開いてフレームを書き込み\n\n--yes がない場合は何も書き込まれません。ハードウェア未検証: 0x0114 ワード\n（バイト 14 01）とチェックサムは iot_manager パス由来で、HE65 V2 3151:5030 では未確認です。"
+cli.help.settings: "epomaker settings — 設定項目を個別に読み書き\n\nUSAGE:\n    epomaker settings VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                              [--family F]\n\n読み取り（--get、または未指定）: 設定ごとに 1 GET、各 1 フレーム、読み取った値を表示:\n    debounce  GET_DEBOUNCE  0x86（gen2）/ 0x91（yc500）\n    sleeptime GET_SLEEPTIME 0x91（gen2）/ 0x92（yc500）\n    autoos    GET_AUTOOS    0x97\n    kboption  GET_KBOPTION  0x89（gen2）/ 0x86（yc500）\n\n書き込み（--set、フラグごとに 1 つ、各 1 フレーム）:\n    --set debounce=N          SET_DEBOUNCE  0x06（gen2）/ 0x11（yc500）\n    --set sleeptime=N         SET_SLEEPTIME 0x11。4 つのタイマーすべてに N を設定\n    --set sleeptime=a,b,c,d   同上。BT/2.4G/BT スリープ/2.4G スリープを分単位で指定\n    --set autoos=0|1          SET_AUTOOS    0x17\n    --set kboption=HEX        SET_KBOPTION  0x09。5 バイト: os、fn、anti、rt/25、wasd\n                              （gen2 のみ。yc500 には setter がありません）\n--debounce=N、--sleeptime=N、--autoos=N、--kboption=HEX の形式も同じです。\n\n各書き込み: 変更前を表示、フレームを 16 進表示、10 ms スリープ、送信、100 ms スリープ、\n同じブロックを再読み取りして比較。--yes がない場合は何も送信しません。--plan が --yes より優先されます。\n書き込み前にキーマップは読み取りません。\n\nエコーで返る opcode は「この基板では未対応」と測定理由付きで報告され、再送しません\n（HE65 V2: 0x89 と 0x8C）。それに依存する書き込みは行われません。未対応の読み取りがあれば終了コード 3 です。\n\n--family F（yc500|gen2）は 3151:5030 のような曖昧な USB ペアを解決します。\n書き込みはハードウェア未検証です。フレームは codec（base_1ce4de03.pretty.js:179-196、1230-1233、1432-1437）\n由来であり、キャプチャではありません。"
+cli.help.sled: "epomaker sled — サイドライト（SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88）\n\nUSAGE:\n    epomaker sled VID PID [--get] \\\n        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\\n              [,color=RRGGBB]] [--plan|--yes] [--family F]\n\neffect はベンダーキー（LightBreath）、英語ラベル（Dynamic Breathing）、中国語ラベル（呼吸）、\nおよびファミリーのワイヤー ID を受け付けます。gen2 は {0,1,2,3,4,5,6,14,15}、yc500 は {0,1,2,3,4,5,20,21,22} を使用します。\n他方のファミリーにしか存在しないエフェクトは、理由付きで拒否されます（再マップはしません）。\n\nサイドライトの速度はリテラル値です（実用上 1..4、反転なし）。\n--yes がない場合は何も送信しません。--plan が --yes より優先されます。\n書き込み = 1 フレーム + 再読み取り比較。ハードウェア未検証としてマークされます。"
+cli.help.via_export: "epomaker via-export VID PID --out FILE.json [--family via]\n\nカタログ内の 10 個の QMK/VIA 基板のうち 1 つから動的キーマップを読み取り、VIA で開ける JSON を書き出します。\n\n  * 公式定義を同梱（via-registry と同じ、ベンダーのものとバイト単位で同一）:\n    name、vendorId、productId、matrix、layouts.keymap、keycodes など。\n  * `version: 1`、`layout_options: 0`、`layers: N`（N は基板の 0x11 から取得）。\n  * `keymap`: N レイヤー。公式レイアウトの物理 slot ごとに 1 エントリ、KLE が公開する順序。\n\n読み取り: 0x01（プロトコルバージョン。最小値 9 を確認）、0x11（レイヤー数）、\n0x12 キーマップブロック（1 report あたり 28 B）。デバイスへの書き込みはありません。\n出力ファイルに --yes は不要です。\n\n--family via は確認として受け付けます。省略時は via-registry 内の USB ペアで基板を解決します。\n10 基板に含まれないペアは、モデル一覧付きで拒否されます。"
+cli.help.wireless: "epomaker wireless — キーマップ機能（tag 0x0E）による 2.4G/Bluetooth 接続\n\nUSAGE:\n    epomaker wireless channels [--json]\n                                  5 つの Bluetooth チャンネルと固定宛先、\n                                  および slot に入る 4 バイトを表示\n    epomaker wireless status VID PID [--json]\n                                  0x8F を読み取り、接続バイトを生で表示\n    epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|android|ios] [--family gen2|yc500] [--json]\n    epomaker wireless plan --pair 24g|bt [...]        （同上）\n    epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   （同上）\n\ngen2/yc500 にはチャンネル切替フレームはありません。計画は 0x0E 機能をキーマップに書き込みます。\n`plan` は何も送信しません。slot と slot write フレーム（gen2 は 0x0A、yc500 は 0x13）を表示し、\nwriteflow が適用できるようにします。\n\n`status` は GET のみです。2.4G ドングルの 0xF7 は別コマンド（`epomaker status`）です。"
+cli.identify.device_id_0x: 'デバイス id       : %{a0} (0x%{a1})'
+cli.identify.device_id_unknown: 'デバイス id       : 不明'
+cli.identify.identify_opcode_does_not_echo_the: 'identify opcode : %{a0}（リクエストをエコーしません — 代替レイアウトを受け入れ）'
+cli.identify.identify_opcode_echoes_the_request: 'identify opcode : %{a0} (ecoa o pedido)'
+cli.identify.internal_id_0x_u16_le_in: 'internal id     : %{a0}（0x%{a1}）— バイト 0-1 の u16 LE'
+cli.identify.remaining_fields_no_non_zero_byte: '残りのフィールド: デコード済み以外に非ゼロバイトはありません'
+cli.identify.remaining_fields_unknown: 'remaining fields: 不明 (%{a0})'
+cli.keycode.advanced_variant_s: '
+
+  %{a0} variante(s) avançada(s)'
+cli.keycode.aliases: 'aliases:  %{a0}'
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: 'binding:  マウスボタン — `epomaker mouse remap VID PID --set N=%{a0}`'
+cli.keycode.button_function_s_they_are_not: '
+
+  %{a0} 個のボタン機能: これらはキーコードではなく、%{a1} テーブルには入りません'
+cli.keycode.category: 'category: %{a0} (%{a1})'
+cli.keycode.detail: 'detail:   %{a0}'
+cli.keycode.dry_run_frame: 'ドライラン:  frame %{a0}'
+cli.keycode.dry_run_no_keymap_frame_built: 'dry-run:  キーマップフレームは組み立てられません。slot 全体は remap（SET_BUTTON 0x00）に入り、0x0A/0x13 には入りません'
+cli.keycode.expects_one_byte_0_255_got: '%{a0} には 1 バイト（0-255）が必要です。指定値: `%{a1}`'
+cli.keycode.family: 'family:   %{a0}'
+cli.keycode.invalid_sample: '無効 `%{a0}` sample: %{a1}'
+cli.keycode.keycode_s: '
+
+  %{a0} キーcode(s)'
+cli.keycode.kind: 'kind:     %{a0}'
+cli.keycode.kind_not_a_keycode: 'kind:     %{a0} — キーコードではありません'
+cli.keycode.name: '名前:     %{a0}'
+cli.keycode.show_requires_a_name_or_a: show には NAME または SPEC が必要です
+cli.keycode.slot_method: 'slot:     [%{a0}]  método %{a1}'
+cli.keycode.slot_value: 'slot:     [%{a0}]  値 %{a1}'
+cli.keycode.slot_vendor_page: 'slot:     [%{a0}]  ページ do vendor %{a1}'
+cli.keycode.source: 'source:   %{a0}'
+cli.keycode.unknown_category_use_hid_system_consumer: '不明なカテゴリ: `%{a0}`。使用可能: hid、system、consumer、mouse、firmware'
+cli.keycode.wire: 'wire:     %{a0}'
+cli.kmread.page_came_back_as_echo_the: ページ %{a0} がエコーで返りました。基板が応答していません（ケーブルの抜き差しが必要な場合があります）
+cli.kmread.profile_son_pages_bytes: 'proファイル %{a0} son %{a1}: %{a2} pages, %{a3} bytes'
+cli.kmread.slot: '  slot %{a0} = %{a1}  %{a2}'
+cli.kmread.slot_led: '  slot %{a0} = %{a1}  %{a2}  led %{a3}'
+cli.lighting.get_ledparam_outside_the_layout: 'GET_LEDPARAM がレイアウト範囲外です: %{a0}'
+cli.lighting.get_reads_and_set_writes_pick: --get は読み取り、--set は書き込みです。1 回の呼び出しでどちらか 1 つを指定してください
+cli.lighting.lighting: 'iluminação: %{a0}'
+cli.lighting.lighting_before: 'iluminação 変更前: %{a0}'
+cli.lighting.mode_speed_4_brightness_colour_flags: モード %{a0} (%{a1}), 速度 %{a2}/4, 明るさ %{a3}, 色 %{a4}%{a5}, flags %{a6}
+cli.lighting.plan_lighting_change_1_write_frame: '計画: ライティング変更（%{a0}）、書き込み 1 フレーム'
+cli.lighting.read_1_get_ledparam_0x_the: '  読み取り 1 : GET_LEDPARAM 0x%{a0} — 変更前の状態（1 フレーム）'
+cli.lighting.read_2_get_ledparam_0x_the: '  読み取り 2 : GET_LEDPARAM 0x%{a0} — 確認（1 フレーム）'
+cli.lighting.set_does_not_know_use_mode: '--set は %{a0} を認識しません。使用可能: mode、speed、brightness、r、g、b（任意で flags、option）'
+cli.lighting.set_expects_comma_separated_key_value: '--set にはカンマ区切りの KEY=VALUE を指定してください。指定値: %{a0}'
+cli.lighting.set_needs_all_three_colour_components: '--set needs すべて three 色 components: r=H, g=H, b=H'
+cli.lighting.set_needs_mode_speed_and_brightness: --set には mode、speed、brightness（および r、g、b）が必要です
+cli.lighting.speed: '速度: %{a0}'
+cli.lighting.the_frame_comes_from_the_codec: '  %{a0}: フレームは codec（led.rs、SET_LEDPARAM）由来であり、この基板でのキャプチャではありません'
+cli.lighting.verdict_the_lighting_changed_in_the: '判定: ライティングがファームウェア上で変更されました'
+cli.lighting.white_travels_as_fa_fa_fa: （白。fa fa fa として送信されます）
+cli.lighting.write_set_ledparam_0x: '  書き込み   : SET_LEDPARAM 0x%{a0} — %{a1}'
+cli.macro.0x8b_get_macro_the_board_returned: '0x8b GET_MACRO: 基板が要求そのものを返しました（エコー）。応答がないため、読み取りも書き込みも行われていません。再試行する前にケーブルを挿し直してください'
+cli.macro.all_bytes_zero: すべて bytes zero
+cli.macro.bytes: '  bytes: %{a0}'
+cli.macro.cadence_ms_before_the_first_1: '  間隔: 最初の前に %{a0} ms、ページごとに 1 フレーム、各送信後に %{a1} ms（応答待ちなし）'
+cli.macro.delete_slot_the_vendor_only_deletes: 'slot %{a0} を削除: ベンダーはローカル削除のみです。消去フレームは存在しません'
+cli.macro.dry_run_plan_only_confirms_there: 'dry-run: --plan は送信するものがないことを確認するだけです'
+cli.macro.erased_flash_bytes_0x00_0xff: flash apagada, bytes 0x00/0xff
+cli.macro.example_frame: '  frame exemplo: %{a0}'
+cli.macro.frame: 'frame %{a0}: %{a1}'
+cli.macro.freed: 解放
+cli.macro.is_not_a_slot_number: '%{a0}: %{a1} いいえ é um número de slot'
+cli.macro.keys: '  キーs: %{a0}'
+cli.macro.last: ', 最後'
+cli.macro.list_show_set_and_delete_are: --list、--show、--set、--delete は排他的です。1 つだけ指定してください
+cli.macro.macro: Macro %{a0}
+cli.macro.macro_pick_list_show_n_set: 'macro: pick --list, --show N, --set N --text ''…'' or --削除 N'
+cli.macro.no_occupied_slot_among_the_block: なし slot ocupado nos %{a0} slots do bloco
+cli.macro.occupied_slot_s_of: '%{a0} slot(s) ocupado(s) de %{a1}'
+cli.macro.page_opcode_0x_slot_bytes: '  ページ %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bytes%{a4}'
+cli.macro.plan_list_reads_page_0_of: '計画: --list は %{a0} 個の slot のページ 0 を読み取り（各 1 フレーム）、残りのページは内容のある slot のみ読み取ります。書き込みはありません'
+cli.macro.plan_macro_in_slot_page_s: 'plano: macro no slot %{a0} (%{a1}), %{a2} ページ(s) de 1 frame cada'
+cli.macro.plan_show_reads_the_pages_of: 'plano: --show %{a0} lê as %{a1} ページs do slot %{a0} (frames 0x8B), nada é escrito'
+cli.macro.profile_is_not_a_number: --profile %{a0} は数値ではありません
+cli.macro.profile_outside_0_7: proファイル %{a0} outside 0..=7
+cli.macro.repeat_event_s_wire_byte_s: '  repeat %{a0} — イベント %{a1} 件、ワイヤー上 %{a2} バイト（書き込み: 最大 %{a3} ページ、各 %{a4} バイト）'
+cli.macro.set_requires_text_macro_n_with: --set にはマクロ全体を含む --text 'macro(N) …' が必要です
+cli.macro.size_slot_bytes_event_s_repeat: '  tamanho: %{a0}/%{a1} bytes do slot — %{a2} evento(s), repeat %{a3}'
+cli.macro.slot: 'slot %{a0}: %{a1}'
+cli.macro.slot_before: 'slot %{a0} 変更前: %{a1}'
+cli.macro.slot_before_empty: 'slot %{a0} 変更前: vazio'
+cli.macro.slot_before_unreadable_the_write_does: 'slot %{a0} 変更前: ilegível — a gravação いいえ acontece'
+cli.macro.slot_empty: 'slot %{a0}: vazio (%{a1})'
+cli.macro.slot_event_s_byte_s_repeat: 'slot %{a0}: %{a1} evento(s), %{a2} byte(s), repeat %{a3} — %{a4}'
+cli.macro.slot_outside_0_the_block_has: '%{a0}: slot %{a1} fora de 0..=%{a2}: o bloco tem %{a3} slots de %{a4} bytes'
+cli.macro.slot_stays_on_the_board_until: '  slot %{a0} は、後続の書き込みでページが上書きされるまで基板上に残ります'
+cli.macro.slot_with_byte_s: slot %{a0}（%{a1} バイト）— %{a2}
+cli.macro.slot_with_wire_byte_s: slot %{a0}（ワイヤー上 %{a1} バイト）
+cli.macro.text: '--text: %{a0}'
+cli.macro.text_2: '  texto: %{a0}'
+cli.macro.text_names_slot_but_set_asks: --text は slot %{a0} を指定していますが、--set は %{a1} を要求しています。両者は一致する必要があります
+cli.macro.text_only_works_together_with_set: --text は --set N と併用した場合のみ有効です
+cli.macro.the_frames_come_from_the_codec: '  %{a0}: フレームは codec（base_1ce4de03.pretty.js:718-731）由来であり、この基板でのキャプチャではありません'
+cli.macro.the_local_model_the_slot_to: '  ローカルモデルは slot を%{a0}します。本当に消去するには、新しいマクロを上書きしてください'
+cli.macro.verdict_slot_confirmed_by_read_back: '判定: slot %{a0} を読み戻しで確認しました（%{a1} バイト、%{a2} ページ）'
+cli.macro.was_none: was なし
+cli.macro.write_frames_nothing_was_sent_to: '  書き込みフレーム: %{a0} — 基板には何も送信されていません'
+cli.magnetic.0x65_frames_page_s_to_send: '0x65 フレーム: フィールドが使用する %{a1} ページ中 %{a0} ページを送信%{a2}'
+cli.magnetic.0xe5_came_back_echo_the_board: 0xE5 がエコーで返りました（基板が要求そのものを返しました）。磁気ブロックがないか応答していません。何も書き込まれていません
+cli.magnetic.backup: 'バックアップ: %{a0}'
+cli.magnetic.backup_bytes_magnetic_region: 'バックアップ: %{a0} (%{a1} bytes, magnetic region)'
+cli.magnetic.backup_has_no_captured_magnetic_region: バックアップ %{a0} には magnetic 領域がキャプチャされていません（schema %{a1}）。復元前に `epomaker magnetic set` または `epomaker backup` でキャプチャしてください
+cli.magnetic.base: 'base  : %{a0}'
+cli.magnetic.board: '基板: %{a0} %{a1}'
+cli.magnetic.board_read: 基板の読み取り
+cli.magnetic.cannot_open_the_hid_of_run: '%{a0} の HID を開けません: %{a1}。シミュレートされたバックエンドでこのパスを試すには EPOMAKER_SIM=1 で実行してください'
+cli.magnetic.dry_run_nothing_was_sent_use: 'dry-run: 何も送信されていません。書き込むには `epomaker magnetic set ... --yes` を使用してください'
+cli.magnetic.dry_run_nothing_written_use_yes: 'dry-run: 何も書き込まれていません。%{a0} の磁気領域を復元するには --yes を使用してください'
+cli.magnetic.dry_run_read_done_nothing_written: 'dry-run: 読み取りは完了しましたが、何も書き込まれていません。書き込むには --yes を付けて再実行してください（バックアップ先: %{a0}）'
+cli.magnetic.error_the_write_was_not_completed: 'エラー: %{a0}。%{a1} への書き込みは完了しませんでした'
+cli.magnetic.field_came_back_empty_in_the: フィールド %{a0} は読み取りで空でした（%{a1} 個すべてのキーで 0x0000/0xFFFF）。上書きする基準値がありません
+cli.magnetic.file: ファイル %{a0}
+cli.magnetic.get_0xe5_sub_page: 'GET 0xE5 sub %{a0} ページ %{a1}: %{a2}'
+cli.magnetic.is_not_a_finite_millimetre_number: '`%{a0}` は有限のミリメートル数ではありません'
+cli.magnetic.is_not_a_millimetre_value_use: '`%{a0}` はミリメートル値ではありません（1.20 または 1.20mm を使用してください）'
+cli.magnetic.key: キー %{a0} (%{a1})
+cli.magnetic.key_expects_a_key_index_got: --キー expects a キー index, got `%{a0}`
+cli.magnetic.key_is_not_in_this_block: キー %{a0} はこのブロック内にありません（0..%{a1}）
+cli.magnetic.key_is_outside_the_model_s: キー %{a0} はモデルの %{a1} 個のキー範囲外です
+cli.magnetic.key_n_is_required_the_block: --key N が必要です。このブロックはキー単位です
+cli.magnetic.key_s: +%{a0} キー(s)
+cli.magnetic.key_was_not_read_on_this: キー %{a0} はこの基板で読み取れませんでした（0xFFFF/0x0000 センチネル）。再送する生の値がプランにないため、0 を書き込む代わりに拒否しました。値を明示的に指定してください
+cli.magnetic.magnetic_block_keys_2_bytes_per: 'magnetic block: %{a0} キーs, 2 bytes per キー, precision %{a1} (1 count = %{a2} mm, ×%{a3})'
+cli.magnetic.magnetic_plan_key_model_keys_precision: 'magnetic plan — キー %{a0} (モードl: %{a1} キーs, precision %{a2} ×%{a3})'
+cli.magnetic.magnetic_region_write_s_verified: 'região magnetic: %{a0} 書き込み(s), %{a1} conferida(s)'
+cli.magnetic.no_change_pass_travel_lift_rt: 'なしa mudança: passe --travel, --lift, --rt-press, --rt-lift ou --dynamic'
+cli.magnetic.nothing_the_key_came_back_with: なし（キーに値が返りませんでした）
+cli.magnetic.nothing_to_change_key_already_has: '変更なし: キー %{a0} は既にこれらの値です。フレームは送信されませんでした'
+cli.magnetic.opcode_is_not_set_multi_magnetism: opcode %{a0} は SET_MULTI_MAGNETISM ではありません
+cli.magnetic.pass_at_least_one_field_travel: '少なくとも 1 つのフィールドを指定してください: --travel、--lift、--rt-press、--rt-lift、--dynamic'
+cli.magnetic.precision_unknown_use_0_01_0: '--precision が不明です: `%{a0}`。使用可能: 0.01、0.005、0.001'
+cli.magnetic.read_across_pages_of_64_bytes: 'lido em %{a0} ページs de 64 bytes: %{a1}'
+cli.magnetic.refused_no_plan_was_built_and: '拒否: %{a0}。プランは作成されず、フレームも送信されませんでした'
+cli.magnetic.refused_the_baseline_0xe5_read_failed: '拒否: 基準となる 0xE5 の読み取りに失敗しました（%{a0}）。プランは作成されず、フレームも送信されませんでした'
+cli.magnetic.refused_the_baseline_file_does_not: '拒否: 基準ファイル %{a0} が存在しません。基準がないためプランは作成されません'
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: '復元d: %{a0}  Fillerいいえrmalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}'
+cli.magnetic.sent_frame_s_0x65_across_page: enviados %{a0} frame(s) 0x65 em %{a1} ページ(s)
+cli.magnetic.set_0x65_sub_page: 'SET 0x65 sub %{a0} ページ %{a1}: %{a2}'
+cli.magnetic.state_before_epomaker_magnetic_set: estado 変更前 de `epomaker magnetic set`
+cli.magnetic.sub: ' (sub %{a0}: %{a1})'
+cli.magnetic.sub_does_not_exist_in_this: sub %{a0} はこのモデルに存在しません
+cli.magnetic.summary_of_keys_with_value_without: '概要: %{a1} 個中 %{a0} 個のキーに値あり、%{a2} 個は値なし、%{a3} 個は未配置キーのセンチネル（—）'
+cli.magnetic.the_0xe5_read_decoded_all_128: 0xE5 の読み取りで 128 個すべてのキーが値なし（空ブロック）とデコードされました。これを上書きするとキーのアクチュエーションポイントが消去されます
+cli.magnetic.the_0xe5_read_returned_no_page: 0xE5 の読み取りでこの基板からページが返りませんでした
+cli.magnetic.the_field_frame_would_differ_from: フィールド %{a0} のフレームが、キー %{a1} 以外で読み取り値と異なります。読み取ったブロックを上書きする代わりに拒否しました
+cli.magnetic.the_measured_magnetic_block_is_gen2: 測定済みの磁気ブロックは gen2（0xE5/0x65）のものです。%{a0}（%{a1}）はこのコマンドを扱えません。フレームは送信されませんでした
+cli.magnetic.the_read_baseline_does_not_have: 読み取った基準にフィールド %{a0} がありません（blob がこの sub をカバーしていません）
+cli.magnetic.the_read_baseline_does_not_have_2: 比較時に、読み取った基準にフィールド %{a0} がありません
+cli.magnetic.this_board_declares_no_magnetic_axis: この基板（%{a0} %{a1}）は磁気軸を宣言していません（カタログに rapid_trigger/magnetic_axis capability がありません）。フレームは送信されませんでした
+cli.magnetic.this_board_s_0xe5_block_does: この基板の 0xE5 ブロックは %{a0} を保持していません（ベンダーはこの sub を書き込みますが読み取りません）。再読み取りで確認できないため、何も書き込まれていません
+cli.magnetic.timeout_the_board_did_not_answer: 'タイムアウト: 基板が 0xE5 に応答しませんでした'
+cli.magnetic.unknown_magnetic_subcommand: '不明 magnetic subcommand: `%{a0}`
+
+
+  %{a1}'
+cli.magnetic.unread: — いいえ lida
+cli.magnetic.verdict_applied_key_confirmed_on_re: '判定: 適用済み — キー %{a0} を再読み取りで確認しました（%{a1} ページ書き込み）'
+cli.magnetic.verdict_divergent_key_expected_mm_read: '判定: 不一致 — キー %{a0} %{a1} の期待値は %{a2} mm、読み取り値は %{a3} です。キーボードが別の状態にある可能性があります'
+cli.magnetic.verdict_failure_the_re_read_showed: '判定: 失敗 — 再読み取りで、プラン外の %{a0} 個のキーが変更されていました: %{a1}。プランではキー %{a2} のみ変更する想定でした（%{a3} ページ送信）'
+cli.magnetic.verdict_timeout_the_block_re_read: '判定: タイムアウト — ブロックの再読み取りに失敗しました（%{a0}）。%{a1} ページは送信済みですが、状態を確認できませんでした'
+cli.main.accept: 'accept  : %{a0}'
+cli.main.allowed_read: '許可された読み取り: %{a0}'
+cli.main.apply_applied_write_s_page_s: 'apply aplicado: %{a0} escrita(s), %{a1} ページ(s) conferidas, %{a2} slot(s)'
+cli.main.apply_requires_keymap_layer_index_value: apply requires --キーmap LAYER:INDEX:VALUE (e.g. base:12:hid:04)
+cli.main.backup_requires_out_path: バックアップ requires --out PATH
+cli.main.backup_written_to: バックアップ written to %{a0}
+cli.main.battery: 'バッテリー : %{a0}%'
+cli.main.board_backup: '基板 バックアップ: %{a0} (%{a1})'
+cli.main.candidate: '  candidato         : %{a0} [%{a1}]'
+cli.main.candidate_2: 'candidato: %{a0}'
+cli.main.candidate_does_not_exist_the_codec: 候補 %{a0} は存在しません。codec のプランには %{a1} フレームあります。--list-candidates を参照してください
+cli.main.candidate_frame_s_probe_one_with: 候補フレーム %{a0} 件。--candidate N で 1 つをプローブしてください
+cli.main.candidate_is_not_a_number_numbering: 'candidate: %{a0} いいえ é um número (a numeração começa em 1)'
+cli.main.cannot_enumerate_hid: 'いいえ é possível enumerar o HID: %{a0}'
+cli.main.cannot_enumerate_hid_2: 'いいえ consigo enumerar HID: %{a0}'
+cli.main.cannot_open_device: 'デバイスを開けません: %{a0}'
+cli.main.capabilities: '  capabilities      : %{a0}%{a1}%{a2}'
+cli.main.command_name_s_with_more_than: 複数の opcode を持つコマンド名が %{a0} 件あります
+cli.main.commands: '  %{a0} %{a1} comandos  %{a2}'
+cli.main.config_collection_iface_usage: '  config collection : iface %{a0} usage %{a1}/%{a2}'
+cli.main.config_collection_not_advertised_by_this: '  config collection : このデバイスは公開していません'
+cli.main.copy_for_apply_at: 'apply 用コピー: %{a0}'
+cli.main.could_not_write: '%{a0} を書き込めませんでした: %{a1}'
+cli.main.deaf: 'SURDA: %{a0}'
+cli.main.direct_identify_failed_trying_relay_flow: 直接 identify に失敗しました（%{a0}）。relay フローを試します
+cli.main.dry_run_nothing_read_or_written: 'dry-run: 何も読み取られず、何も書き込まれていません。--plan を付けない場合、この基板のバックアップ先は %{a0} です'
+cli.main.dry_run_nothing_written_use_yes: 'dry-run: 何も書き込まれていません。%{a0} に適用するには --yes を使用してください'
+cli.main.entries: '
+
+  %{a0} (%{a1} entradas, %{a2}:%{a3})'
+cli.main.epomaker_sim_family_does_not_match: EPOMAKER_SIM_FAMILY=%{a0} が基板のファミリー（%{a1}）と一致しません
+cli.main.hid_interface_s_matched_the_registry: '
+
+  %{a0} 個の HID インターフェースがレジストリに一致しました'
+cli.main.hidapi_init_failed: 'hidapi init 失敗: %{a0}'
+cli.main.identify_echo_of_the_request_itself: 'identify: 要求そのもののエコー — 基板は 0x8F に応答しませんでした'
+cli.main.identify_the_reply_is_the_echo: 'identify: 応答は要求のエコーです — ID ではありません'
+cli.main.identity: 'identidade: %{a0} %{a1} [%{a2}]'
+cli.main.in: '%{a0} em %{a1} = %{a2} (%{a3})'
+cli.main.included: incluída
+cli.main.interrupted: 'INTERROMPIDO: %{a0}'
+cli.main.is_it_speaks_neither_yc500_nor: '%{a0} は %{a1} です: yc500 も gen2 も話しません'
+cli.main.json_written_to: JSON を %{a0} に書き込みました
+cli.main.known_device_s_attached: '
+
+  %{a0} known デバイス(s) attached'
+cli.main.lighting_included: ', iluminação incluída'
+cli.main.loose_frame_0x: 'frame avulso: 0x%{a0} %{a1}'
+cli.main.more_than_one_board_connected_pass: 複数の基板が接続されています（%{a0}）。VID PID を明示的に指定してください
+cli.main.named_command_table_s_entries: '%{a0} 名前d command table(s), %{a1} entries'
+cli.main.need_vid_and_pid_e_g: 'é preciso VID e PID, ex.: `epomaker identify 3151 5038`'
+cli.main.no_get_commands_in_the_embedded: 埋め込みコマンドテーブルに GET コマンドがありません
+cli.main.no_known_board_connected_pass_vid: 既知の基板が接続されていません。VID PID を明示的に指定してください
+cli.main.no_opcode_really_answered: no opcode reすべてy answered
+cli.main.no_vendor_collection_trying_relay_flow: vendor collection がないため、relay フローを試します
+cli.main.not_supported: いいえ suportada
+cli.main.note_undocumented_layout_only_the_fields: 'note            : 未文書化のレイアウトです。上で示したフィールドのみ根拠があり、それ以外は不明のままです'
+cli.main.of_records: '
+
+  %{a0} de %{a1} registros'
+cli.main.opcodes: 'opcodes: %{a0}'
+cli.main.opcodes_frame_and_candidate_are_exclusive: --opcodes、--frame、--candidate は排他的です。1 つだけ指定してください
+cli.main.open: '開く: %{a0}'
+cli.main.path_region_per_key_lighting_in: 'パス: region（%{a0} — ファイル内の per_key_lighting は %{a1}）'
+cli.main.path_royuan_page_legacy_no_per: 'パス: ROYUAN page (legacy — no per_キー_lighting)'
+cli.main.payload: 'payload : %{a0}'
+cli.main.payload_2: 'payload         : %{a0}'
+cli.main.per_region_apply_applied_write_s: '領域ごとの apply を適用しました: 書き込み %{a0} 件、確認済み領域 %{a1} 件'
+cli.main.per_region_backup_written_to_regions: 'per-region バックアップ written to %{a0} (%{a1}: %{a2} regions, %{a3} supported)'
+cli.main.per_region_restore_write_s_region: '領域ごとの復元（%{a0}）: 書き込み %{a1} 件、証明付き領域 %{a2} 件%{a3}'
+cli.main.probe_sweep_waiting_up_to_ms: 'probe-sweep: %{a1} 個のフレームをプローブする前に、最大 %{a0} ms 0x8F を待機します'
+cli.main.profile_invalid: '--proファイル 無効: %{a0}'
+cli.main.profiles: ', %{a0} proファイルs'
+cli.main.protocol_variants: '%{a0} vari変更前 de protocolo'
+cli.main.records_in_the_vendor_registry: ベンダーレジストリに %{a0} 件のレコードがあります
+cli.main.refused: 'recusado: %{a0}'
+cli.main.refused_outside_the_read_allowlist_nothing: '拒否: %{a0} — 読み取り許可リスト外です。基板には何も送信されていません'
+cli.main.registered_unsupported: ', いいえ suportadas registradas: %{a0}'
+cli.main.relay_identify_failed: 'relay identify 失敗: %{a0}'
+cli.main.reply: 'resposta: %{a0}'
+cli.main.request: 'pedido  : %{a0}'
+cli.main.restore_applied_write_s_page_s: '復元を適用しました: 書き込み %{a0} 件、確認済みページ %{a1} 件%{a2}'
+cli.main.session_end_0x02: session end (0x02) -> %{a0}
+cli.main.session_end_0x02_no_reply: 'session end（0x02）の応答なし: %{a0}'
+cli.main.session_start_0x01: session start (0x01) -> %{a0}
+cli.main.session_start_0x01_no_reply: 'session start（0x01）の応答なし: %{a0}'
+cli.main.status: 'status  : %{a0}'
+cli.main.status_failed: 'status 失敗: %{a0}'
+cli.main.stop_on_deaf_and_resume_after: --stop-on-deaf と --resume-after-timeout は矛盾しています。一方は無応答で停止し、もう一方は基板の復帰を待ちます。どちらか 1 つを指定してください
+cli.main.stopped_at_0x_save_the_json: '  0x%{a0} で停止しました。JSON を保存し、ケーブルを挿し直してから再度プローブしてください（または --resume-after-timeout を使用）'
+cli.main.summary_pages_slots_profiles_lighting: 'summary: %{a0} pages, %{a1} slots, %{a2} proファイルs, lighting %{a3}%{a4}%{a5}'
+cli.main.summary_probe_s_answer_s_echo: 'summary: %{a0} probe(s), %{a1} answer(s), %{a2} echo(es), %{a3} タイムアウト(s), %{a4} refused, %{a5} resumed'
+cli.main.target: 'target  : %{a0}'
+cli.main.the_hid_transport_of_family_is: ファミリー %{a0} の HID トランスポートはこの crate ではまだ実装されていません。シミュレートされたバックエンドでこのパスを試すには EPOMAKER_SIM=1 で実行してください
+cli.main.unknown_subcommand_use_variants_variants_collisions: '不明なサブコマンド: %{a0}
+
+
+  使用方法: variants | variants collisions | variants resolve <variant> <NAME>'
+cli.main.unsupported_in_this_family: '  いいえ suportada nesta ファミリー: %{a0}'
+cli.main.use_epomaker_variants_collisions_for_the: '
+
+  名前の衝突については `epomaker variants collisions` を使用してください'
+cli.main.value_hex_is_required_e_g: '--value HEX は必須です（例: 00000a00）'
+cli.main.verdict_device_reply: 'verdict: デバイス reply'
+cli.main.verdict_echo_of_the_request_itself: '判定: 要求そのもののエコー — デバイスは応答しませんでした'
+cli.main.warning_frame_byte_7_is_0x: '警告: フレームのバイト 7 は 0x%{a0} ですが、バイト 0..=6 のチェックサムは 0x%{a1} です。基板が自分のエコーを返しており、結果が「未対応」に見えています'
+cli.main.watch: 'watch: %{a0}'
+cli.main.watch_cannot_connect_to: 'watch: %{a0} に接続できません: %{a1}'
+cli.main.watch_could_not_send_watch_subscribe: 'watch: watch.subscribe を送信できませんでした: %{a0}'
+cli.main.watch_event_s_stopping_due_to: 'watch: %{a0} 件のイベント。--count により終了します'
+cli.main.watch_stream_interrupted: 'watch: fluxo interrompido: %{a0}'
+cli.main.watch_xdg_runtime_dir_is_not: 'watch: XDG_RUNTIME_DIR いいえ está definido; passe --socket PATH'
+cli.mouse.0x_1_frame: '  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 frame'
+cli.mouse.0x_the_board_returned_the_request: '0x%{a0} %{a1}: 基板が要求そのものを返しました（エコー）。このファミリーでは「コマンド未理解」を意味し、値 0 は要求と同一のバイト列になるため hidraw では区別できません。再送はしていません'
+cli.mouse.always_fire_s: always-fire := %{a0} s
+cli.mouse.angle_tune: angle-tune := %{a0}°
+cli.mouse.angle_tune_before: 'angle-tune 変更前: %{a0}°'
+cli.mouse.angle_tune_before_undetermined: 'angle-tune 変更前: indeterminado — %{a0}'
+cli.mouse.angle_tune_is_not_a_number: 'angle-tune: %{a0} いいえ é um número'
+cli.mouse.angle_tune_outside_90_90_degrees: 'angle-tune: %{a0} fora de -90..=90 graus'
+cli.mouse.before: '%{a0} 変更前: %{a1}'
+cli.mouse.before_after_1_frame_each_the: '     前後: %{a0}（各 1 フレーム、調整対象のブロック）'
+cli.mouse.before_undetermined: '%{a0} 変更前: indeterminado — %{a1}'
+cli.mouse.button: 'botão %{a0}: %{a1} → %{a2}'
+cli.mouse.button_appears_more_than_once_use: ボタン %{a0} が複数回指定されています。ボタンごとに 1 つの割り当てにしてください
+cli.mouse.button_is_not_a_number: botão %{a0} いいえ é um número
+cli.mouse.button_map_of_profile_16_buttons: 'プロファイル %{a0} のボタンマップ（16 ボタン、SET_BUTTON 0x00）:'
+cli.mouse.button_outside_0_15_the_mouse: ボタン %{a0} は 0..=15 の範囲外です。マウスブロックには 16 個のキーがあります
+cli.mouse.button_remapping: 'ボタンの再割り当て: %{a0}'
+cli.mouse.button_set_button_0x00_frame: '  ボタン %{a0}: %{a1} — SET_BUTTON 0x00、フレーム %{a2}'
+cli.mouse.cadence_ms_before_1_frame_ms: '  cadência : %{a0} ms 変更前, 1 frame, %{a1} ms 変更後, relê e compara'
+cli.mouse.cadence_ms_before_1_frame_ms_2: '  cadência : %{a0} ms 変更前, 1 frame, %{a1} ms 変更後, relê o bloco e compara'
+cli.mouse.codec_ch585: 'codec CH585: %{a0}'
+cli.mouse.debounce_ms: debounce := %{a0} ms
+cli.mouse.does_not_fit_in_the_wire: '%{a0}: %{a1} はワイヤー上の 16 ビットに収まりません（最大 %{a2}）'
+cli.mouse.dpi: dpi := %{a0}
+cli.mouse.dpi_above_dpi_max: DPI %{a0} は --dpi-max %{a1} を超えています
+cli.mouse.dpi_before: 'dpi 変更前: %{a0}'
+cli.mouse.dpi_below_dpi_min: DPI %{a0} は --dpi-min %{a1} 未満です
+cli.mouse.dpi_expects_1_comma_separated_values: dpi expects 1..=%{a0} comma-separated 値s, got %{a1}
+cli.mouse.dpi_is_not_a_multiple_of: dpi %{a0} いいえ é múltiplo de --dpi-step %{a1}
+cli.mouse.dpi_is_not_a_number: 'dpi: %{a0} いいえ é um número'
+cli.mouse.dpi_min_0_the_sensor_minimum: '--dpi-min 0: センサーの最小値は少なくとも 1 DPI です'
+cli.mouse.dpi_min_greater_than_dpi_max: --dpi-min %{a0} が --dpi-max %{a1} より大きいため、範囲が空になります
+cli.mouse.dpi_step_0_divides_nothing: --dpi-step 0 いいえ divide nada
+cli.mouse.dry_run_plan_sends_nothing_without: 'dry-run: --plan では何も送信されません。--set がない場合、このコマンドは読み取って表示します'
+cli.mouse.dry_run_plan_sends_nothing_without_2: 'dry-run: --plan では何も送信されません。--set がない場合、このコマンドはマップを読み取って表示します'
+cli.mouse.error_family_unknown_use_ch585_gen2: 'エラー: --family が不明です: `%{a0}`。使用可能: ch585、gen2、yc500'
+cli.mouse.expected_key_value_got_use_debounce: 'KEY=VALUE を想定しましたが %{a0} が指定されました。例: debounce=4、dpi=800,1600、polling=1000、lift-off=1'
+cli.mouse.expected_n_function_got_e_g: expected N=FUNCTION, got %{a0}; e.g. 3=forward, 5=dpi+, 7=無効
+cli.mouse.get_all_buttons: '  GET_ALL_BUTTONS              %{a0}'
+cli.mouse.get_reads_and_set_writes_pick: --get は読み取り、--set は書き込みです。レポートが混在しないよう、1 回の呼び出しでどちらか 1 つを指定してください
+cli.mouse.hz: '%{a0} Hz'
+cli.mouse.index_mm: índice %{a0} (%{a1} mm)
+cli.mouse.index_outside_the_table: インデックス %{a0}（%{a1} のテーブル範囲外）
+cli.mouse.is_neither_on_nor_off: '%{a0}: %{a1} は on でも off でもありません'
+cli.mouse.key_response: キー-response := %{a0}
+cli.mouse.key_response_is_neither_stable_nor: 'key-response: %{a0} は stable でも extreme でもありません'
+cli.mouse.led_before: 'led 変更前: %{a0}'
+cli.mouse.led_before_undetermined: 'led 変更前: indeterminado — %{a0}'
+cli.mouse.led_before_undetermined_without_the_current: 'LED 変更前: 判定不能 — %{a0}。現在のフィールドがないため、部分的な調整で残りを保持できません（MODE,SPEED,BRIGHTNESS,RGB を指定してください）'
+cli.mouse.lift_off_before: 'lift-off 変更前: %{a0}'
+cli.mouse.lift_off_before_undetermined: 'lift-off 変更前: indeterminado — %{a0}'
+cli.mouse.lift_off_index: lift-off := índice %{a0}
+cli.mouse.lift_off_index_outside_0_2: 'lift-off: インデックス %{a0} は 0..=2 の範囲外です（ベンダーが受け付けるのは [0,1,2]）'
+cli.mouse.lift_off_is_not_a_number: 'lift-off: %{a0} いいえ é um número'
+cli.mouse.lift_off_is_not_an_index: 'lift-off: %{a0} いいえ é um índice'
+cli.mouse.lift_off_mm_exists_in_no: 'lift-off: %{a0} mm はどのテーブルにも存在しません（1、2、3、0.7 mm）'
+cli.mouse.map_after: 'mapa 変更後:'
+cli.mouse.map_before: 'mapa 変更前:'
+cli.mouse.mode_speed_brightness_colour_option: '%{a0} モード %{a1} 速度 %{a2} 明るさ %{a3} 色 #%{a4} option %{a5}'
+cli.mouse.ms: '%{a0} ms'
+cli.mouse.outside_255: '%{a0}: %{a1} fora de %{a2}..=255'
+cli.mouse.plan_1_get_all_buttons_0x81: '計画: GET_ALL_BUTTONS 0x81 を 1 回（16 ボタンのブロック、1 フレーム、待機 %{a0} ms）'
+cli.mouse.plan_mouse_button_s_1_frame: '計画: マウスボタン %{a0} 個、各 1 フレームの SET_BUTTON 0x00'
+cli.mouse.plan_mouse_configuration_write_s_one: 'plano: %{a0} escrita(s) de configuração do マウス, um frame cada'
+cli.mouse.plan_read_only_gets_one_frame: 'plan: 読み取り専用 (%{a0} GETs, one frame each, %{a1} ms between them)'
+cli.mouse.polling_hz: polling := %{a0} Hz
+cli.mouse.polling_hz_is_not_in_the: 'polling: %{a0} Hz はベンダーのテーブルにありません（125、250、500、1000、2000、4000、8000）'
+cli.mouse.polling_is_not_a_hz_number: 'polling: %{a0} いいえ é um número de Hz'
+cli.mouse.profile: proファイル := %{a0}
+cli.mouse.profile_2: proファイル %{a0}
+cli.mouse.profile_is_not_a_number: profile %{a0} は数値ではありません
+cli.mouse.profile_outside_0_frame_byte_1: profile %{a0} は 0..=%{a1} の範囲外です。フレームのバイト 1 ではこれ以上アドレスできません
+cli.mouse.profile_requires_a_number_0_7: --proファイル requires a number (0..=7)
+cli.mouse.read_back: '再読み取り: %{a0} %{a1}'
+cli.mouse.read_back_angle_tune: '再読み取り: angle-tune %{a0}°'
+cli.mouse.read_back_angle_tune_undetermined_the: '再読み取り: angle-tune は判定不能 — %{a0}。目標値が 0 のため要求と同じバイト列になり、確認が弱くなります'
+cli.mouse.read_back_lift_off: '再読み取り: lift-off %{a0}'
+cli.mouse.read_back_motion_sync: '再読み取り: motion-sync %{a0}'
+cli.mouse.read_back_polling_hz: '再読み取り: polling %{a0} Hz'
+cli.mouse.read_back_profile: '再読み取り: profile %{a0}'
+cli.mouse.read_back_undetermined_the_target_is: '再読み取り: 判定不能 — %{a0}。目標値が 0 のため要求と同じバイト列になり、確認が弱くなります'
+cli.mouse.read_back_undetermined_the_target_is_2: '再読み取り: %{a0} は判定不能 — %{a1}。目標値が 0 のため要求と同じバイト列になり、確認が弱くなります'
+cli.mouse.receiver_led_brightness: receiver-led 明るさ
+cli.mouse.receiver_led_colour_is_not_hexadecimal: 'receiver-led: 色 %{a0} は 16 進数ではありません'
+cli.mouse.receiver_led_colour_is_not_rrggbb: 'receiver-led: 色 %{a0} は RRGGBB 形式ではありません'
+cli.mouse.receiver_led_expects_mode_speed_brightness: 'receiver-led には MODE,SPEED,BRIGHTNESS,RGB（例: 3,2,4,ff8000）、on、または off を指定してください'
+cli.mouse.receiver_led_mode: receiver-led モード
+cli.mouse.receiver_led_speed: receiver-led 速度
+cli.mouse.refused: '%{a0}: recusado — %{a1}'
+cli.mouse.requires_a_number: '%{a0} exige um número'
+cli.mouse.requires_a_number_0_65535: '%{a0} exige um número (0..=65535)'
+cli.mouse.s: '%{a0} s'
+cli.mouse.sensor_read_with_no_byte_decoder: バイトデコーダーのないセンサー読み取り
+cli.mouse.sensor_requires_a_name: --sensor requires a 名前
+cli.mouse.set_requires_key_value_e_g: '--set exige CHAVE=VALOR (ex.: --set debounce=4)'
+cli.mouse.set_requires_n_function_e_g: '--set exige N=FUNÇÃO (ex.: --set 4=forward)'
+cli.mouse.stage_s_current: '%{a0} estágio(s), atual %{a1} — %{a2}'
+cli.mouse.text: '%{a0} := %{a1}'
+cli.mouse.the_bytes_come_from_the_vendor: '  %{a0}: バイト列はベンダーのキーマッパー（re/vendor/bundle.pretty.js:80451）由来であり、この基板でのキャプチャではありません'
+cli.mouse.the_frames_come_from_the_codec: '  %{a0}: フレームは codec（re/vendor/bundle.pretty.js）由来であり、この基板でのキャプチャではありません'
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: '不明なセンサー: %{a0}。使用可能: paw3395、paw3399、paw3950、paw3311、s205'
+cli.mouse.unknown_setting_see_the_mouse_help: '不明な設定: %{a0}。mouse の --help を参照してください'
+cli.mouse.verdict_button_s_confirmed_by_read: '判定: %{a0} 個のボタンを再読み取りで確認しました'
+cli.mouse.verdict_confirmed_by_read_back: '判定: %{a0} を再読み取りで確認しました'
+cli.mouse.wheel_release_ms: wheel-release := %{a0} ms
+cli.pan1080.catalogue_lines_in_this_pair_use: '  このペアにはカタログ行が %{a0} 件あります。1 つだけにするには --device-id を使用してください'
+cli.pan1080.codec_pan1080_codec_commands_with_a: 'codec: pan1080-codec、送信ビルダー付きコマンド %{a0} 件、拒否 %{a1} 件（%{a2}）'
+cli.pan1080.model: '  モードl: %{a0} %{a1} %{a2}'
+cli.pan1080.pan1080_has_more_than_one_family: 'pan1080: %{a0}:%{a1} はカタログ内で複数のファミリーに対応しています（%{a2}）。Pan1080 行の productNum を --device-id で指定してください'
+cli.pan1080.pan1080_is_in_the_catalogue_but: 'pan1080: %{a0}:%{a1} está no catálogo, mas いいえ é Pan1080 (ファミリーs: %{a2})'
+cli.pan1080.pan1080_is_not_in_the_catalogue: 'pan1080: %{a0}:%{a1} はカタログにありません。何も開きませんでした'
+cli.pan1080.pan1080_needs_a_catalogue_productnum: 'pan1080: %{a0} にはカタログの productNum が必要です
+
+  %{a1}'
+cli.pan1080.pan1080_pan1080_family: pan1080 %{a0}:%{a1}  ファミリー Pan1080 (%{a2})
+cli.pan1080.pan1080_with_productnum_is_not_in: 'pan1080: %{a0}:%{a1}（productNum %{a2}）はカタログにありません。何も開きませんでした'
+cli.pan1080.plan_only_no_device_was_opened: '計画のみ: デバイスは開かれず、フレームも送信されませんでした。Pan1080 にはこのワークスペースに可逆的な書き込みパスがありません'
+cli.pan1080.productnum: productNum %{a0}
+cli.pan1080.productnum_2: productNum -
+cli.pan1080.read_plan_gets_no_frame_was: '読み取り計画: GET %{a0} 件、フレームは送信されませんでした'
+cli.perkey.bench_probe_slot: 'ベンチプローブ: slot %{a0}（%{a1}）%{a2} -> %{a3}'
+cli.perkey.check_re_reading_the_pages_bytes: '  確認: %{a0} ページ（%{a1} バイト）を再読み取り中'
+cli.perkey.colour_out_of_range_expected_rrggbb: '色 %{a0} が範囲外です。6 桁の 16 進数 RRGGBB（例: ff0000）を想定しましたが、%{a1} が指定されました'
+cli.perkey.did_not_open: '%{a0}:%{a1} を開けませんでした: %{a2}'
+cli.perkey.diff_another_changed_keys: '  diff      : … another %{a0} changed キーs'
+cli.perkey.diff_no_byte_changes: '  diff      : なし byte muda'
+cli.perkey.diff_slot_bytes: '  diff slot %{a0} (%{a1}) bytes %{a2}..%{a3}: %{a4} -> %{a5}'
+cli.perkey.echo_label: eco
+cli.perkey.empty_slot_use_a_number_or: slot が空です。番号またはキー名を使用してください
+cli.perkey.expected_slot_key_rrggbb_e_g: 'esperado SLOT|KEY=RRGGBB (ex.: 6=ff0000 ou Q=ff0000), veio %{a0}'
+cli.perkey.file: 'ファイル %{a0}: %{a1}'
+cli.perkey.file_bytes: 'ファイル: %{a0} (%{a1} bytes, %{a2}:%{a3}, %{a4}, %{a5})'
+cli.perkey.file_bytes_2: 'ファイル: %{a0} (%{a1} bytes, %{a2}, %{a3}, %{a4})'
+cli.perkey.file_layer_bytes_expected_the_file: 'ファイル %{a0}: レイヤーバイト数は %{a1} ですが、%{a2} が必要です。このファイルはこのレイヤーの --out ではないか、切り詰められています'
+cli.perkey.first_line_is_not: primeira linha いいえ é %{a0}
+cli.perkey.get_set_restore_and_one_key: --get、--set、--restore、--one-key-probe は排他的です。1 回の呼び出しで 1 つだけ指定してください
+cli.perkey.header_declares_bytes_expected: ヘッダーの bytes=%{a0}、期待値は %{a1}
+cli.perkey.header_is_not_utf_8_text: cabeçalho いいえ é texto UTF-8
+cli.perkey.invalid: ', INVÁLIDO'
+cli.perkey.json_only_works_with_get: --json は --get と併用した場合のみ有効です
+cli.perkey.key_is_not_in_the_he65: キー %{a0} は HE65 V2 の測定済みテーブルにありません。使用できる名前は led_map のラベルです（A、Q、ShiftLeft、Space、ArrowUp など）
+cli.perkey.key_slot: 'キー: slot %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.no_header_separator_absent: ヘッダーがありません（区切り %{a0} がありません）
+cli.perkey.no_verify_the_layer_was_not: '--verify なし: レイヤーは再読み取りされていません（この実行では書き込みが未証明です）'
+cli.perkey.one_key_probe_writes_to_the: --one-key-probe はレイヤーに書き込みます（読み取り、1 トリプル変更、書き込み、再読み取り、復元）。--yes が必要です
+cli.perkey.opcode_divergence: opcode の不一致
+cli.perkey.opcode_save_custom_layer_0x_layer: '  opcode    : SAVE_CUSTOM_LAYER 0x%{a0}（レイヤー 0）、%{a2} バイトのページ %{a1} 枚（最後は %{a3} バイト）'
+cli.perkey.out_only_works_with_get_it: --out は --get と併用した場合のみ有効です。これは読み取ったレイヤーを保存するファイルです
+cli.perkey.page_payload_bytes_checksum_0x: '  ページ %{a0}  : %{a1}  (payload %{a2} bytes, checksum 0x%{a3}%{a4})'
+cli.perkey.per_key_layer_keys_bytes: per-キー レイヤー — %{a0}:%{a1}, %{a2}, %{a3} キーs × %{a4} bytes (%{a5})
+cli.perkey.per_key_layer_read_failed_the: 'キー単位レイヤーの読み取りに失敗しました（%{a0}）: 基板は %{a1} バイトを返しましたが、期待値は %{a2} バイトです。内容は補完していません。%{a3}'
+cli.perkey.per_key_layer_read_failed_the_2: 'キー単位レイヤーの読み取りに失敗しました（%{a0}）: %{a1}。レイヤーは補完されていません。%{a2}'
+cli.perkey.per_key_layer_write_failed: 'キー単位レイヤーの書き込みに失敗しました: %{a0}'
+cli.perkey.plan_one_write_and_the_restore: '計画: 1 回の書き込みと、同一実行内での復元'
+cli.perkey.plan_rewrite_the_layer_from_the: '計画: ファイルからレイヤーを書き直します'
+cli.perkey.plan_save_custom_layer_one_triple: '計画: SAVE_CUSTOM_LAYER、変更するトリプルは 1 つ'
+cli.perkey.probe_failed: 'probe: FALHOU — %{a0}'
+cli.perkey.read_back_diverged_at_byte_wanted: '再読み取りがバイト %{a0} で不一致: 期待値 %{a1}、読み取り値 %{a2}'
+cli.perkey.read_back_diverges_at_byte_wanted: '  再読み取りがバイト %{a0} で不一致: 期待値 %{a1}、読み取り値 %{a2}'
+cli.perkey.read_back_failed: '  再読み取りに失敗しました: %{a0}'
+cli.perkey.read_back_failed_2: '再読み取りに失敗しました: %{a0}'
+cli.perkey.read_back_has_a_different_size: '  再読み取りのサイズがターゲットと異なります'
+cli.perkey.read_back_identical_to_the_target: '  再読み取り: ターゲットとバイト単位で一致'
+cli.perkey.read_back_the_new_triple_is: '  再読み取り: 新しいトリプルはレイヤー内にあり、バイト単位で一致'
+cli.perkey.read_back_with_a_different_size: ターゲットとサイズが異なる再読み取り結果
+cli.perkey.restore_failed_the_re_read_is: '  復元: 失敗 — 再読み取りがスナップショットと一致しません'
+cli.perkey.restore_failed_to_write: '  復元: 書き込みに失敗しました — %{a0}'
+cli.perkey.restore_ok_the_snapshot_came_back: '  復元: OK — スナップショットが戻り、バイト単位で再読み取り確認できました'
+cli.perkey.restore_undetermined_the_re_read_failed: '  復元: 判定不能 — 再読み取りに失敗しました: %{a0}'
+cli.perkey.restoring_rewriting_the_byte_snapshot: '  復元中: %{a0} バイトのスナップショットを書き直しています'
+cli.perkey.slot_does_not_exist_in_the: slot %{a0} は HE65 V2 の測定済みテーブルに存在しません。キーのない slot（マトリクスの穴）は名前で指定できません
+cli.perkey.slot_key_r_g_b_hex: 'slot  キー           r  g  b   hex
+
+  '
+cli.perkey.slot_the_layer_has_triples_0: 'slot %{a0}: レイヤーには %{a1} 個のトリプルがあります（0..%{a2}）'
+cli.perkey.the_board_answered_another_opcode_nothing: 基板が別の opcode で応答しました。何も送信されておらず、プランもありません。新しいセッションでファミリーとプロトコルバリアント（v1/v2）を確認してください（自動再接続はしません）
+cli.perkey.the_file_is_from_family_and: ファイルはファミリー %{a0} のものですが、基板は %{a1} を話します。何も書き込まれていません
+cli.perkey.the_per_key_colour_channel_did: このセッションではキー単位の色チャネルが応答しませんでした。何も送信されておらず、このコマンドは再接続も再送もしません。確認したい場合は新しいセッションで読み取りを繰り返してください
+cli.perkey.the_read_did_not_arrive_nothing: 読み取りが届きませんでした。何も送信されていません。別のアプリケーションが HID を保持していないか確認し、新しいセッションで再試行してください（自動再接続はしません）
+cli.perkey.transport_label: transporte
+cli.perkey.unknown_date: 不明 date
+cli.perkey.unknown_family: 不明 family
+cli.perkey.unknown_origin: 不明 origin
+cli.perkey.usage_epomaker_light_perkey_vid_pid: '使い方: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]'
+cli.perkey.valid: ', válido'
+cli.perkey.verdict_failed_no_read_back_and: '判定: 失敗 — 再読み取りがなく、確認済みの復元もありません'
+cli.perkey.verdict_failed_the_layer_does_not: '判定: 失敗 — レイヤーが一致せず、復元も確認できませんでした'
+cli.perkey.verdict_failed_the_probe_did_not: '判定: 失敗 — プローブが一致せず、復元も確認できませんでした'
+cli.perkey.verdict_ok_the_key_changed_was: '判定: OK — キーは変更され、再読み取りされ、レイヤーは元の %{a0} バイトに戻りました'
+cli.perkey.verdict_ok_the_written_layer_is: '判定: OK — 書き込まれたレイヤーは要求どおりです'
+cli.perkey.verdict_probe_failed_but_the_layer: '判定: プローブは失敗しましたが、レイヤーは復元・確認されました'
+cli.perkey.verdict_restored_the_original_bytes_came: '判定: 復元済み — 元のバイトが戻り、再読み取りで確認されました'
+cli.perkey.verify_checks_a_write_use_it: --verify は書き込みを確認します。--set または --restore と併用してください
+cli.perkey.write: '書き込み: %{a0}'
+cli.perkey.write_frames_sent: '書き込み: %{a0} frames enviados'
+cli.probe.0x_came_back_as_echo_deafness: '0x%{a0} がエコーで返りました: 無応答の兆候。%{a1}'
+cli.probe.0x_did_not_answer: '0x%{a0} いいえ respondeu: %{a1}'
+cli.probe.0x_did_not_answer_and_0x8f: '0x%{a0} いいえ respondeu e 0x8F いいえ voltou em %{a1} ms: %{a2}'
+cli.probe.deaf_message: '基板が無応答です: 応答がありません。続行する前にケーブルを抜き差ししてください'
+cli.probe.echo_of_the_request_itself: eco do próprio pedido
+cli.probe.empty_frame: frame vazio
+cli.probe.empty_opcode_list: opcode リストが空です
+cli.probe.frame_has_bytes_the_maximum_is: frame tem %{a0} bytes; o máximo é %{a1}
+cli.probe.initial_liveness_check_reply_attempt_s: 初期生存確認の応答（%{a0} 回試行）
+cli.probe.invalid_byte: '無効 byte: %{a0}'
+cli.probe.invalid_byte_two_digit_hex_e: '無効 byte: %{a0} (two-digit hex, e.g. e5 07 00)'
+cli.probe.invalid_opcode_hex_from_0_to: '無効な opcode: %{a0}（0 から ff の 16 進数）'
+cli.probe.liveness_check_after_the_0x_timeout: '0x%{a0} のタイムアウト後の生存確認（%{a1} 回試行）: %{a2}'
+cli.probe.not_on_the_read_allowlist_nothing: 読み取り許可リストにありません。何も送信されていません
+cli.probe.still_silent: まだ無応答です
+cli.probe.the_board_came_back: 基板が応答するようになりました
+cli.probe.the_board_did_not_answer_0x8f: 基板が時間内に 0x8F に応答しませんでした。他の opcode は送信されていません
+cli.profile.0x_not_supported_on_this_board: '0x%{a0} %{a1}: この基板では未対応（または値が 0）です。基板が要求そのものを返しました（エコー）。値 0 の応答は要求と同一バイト列になるため hidraw では区別できません。HE65 V2 では 0x89（KBOPTION）と 0x8C（キー単位の色）でこのエコーが確認されています'
+cli.profile.active_profile: 'active proファイル: %{a0}'
+cli.profile.cadence_ms_before_1_frame_ms: 'cadência : %{a0} ms 変更前, 1 frame, %{a1} ms 変更後, relê e compara'
+cli.profile.cannot_open_the_hid_of: '%{a0}:%{a1} の HID を開けません: %{a2}'
+cli.profile.get_autoos_outside_the_layout: 'GET_AUTOOS がレイアウト範囲外です: %{a0}'
+cli.profile.get_debounce_outside_the_layout: 'GET_DEBOUNCE がレイアウト範囲外です: %{a0}'
+cli.profile.get_profile_outside_the_layout: 'GET_PROFILE がレイアウト範囲外です: %{a0}'
+cli.profile.get_sleeptime_outside_the_layout: 'GET_SLEEPTIME がレイアウト範囲外です: %{a0}'
+cli.profile.plan_path_tried_to_read_0x: 計画パスがデバイスを開かずに 0x%{a0} を読み取ろうとしました
+cli.profile.plan_path_tried_to_write_0x: 計画パスがデバイスを開かずに 0x%{a0} を書き込もうとしました
+cli.profile.plan_profile_change_1_write_frame: '計画: プロファイル変更（%{a0}）、書き込み 1 フレーム'
+cli.profile.plan_with_no_set_there_is: '計画: --set がないため書き込みはありません。GET_PROFILE 0x%{a0} のみ（1 フレーム、待機 %{a1} ms）'
+cli.profile.profile: proファイル %{a0}
+cli.profile.profile_before: '変更前のプロファイル: %{a0}'
+cli.profile.profile_before_undetermined: '変更前のプロファイル: 判定不能 — %{a0}'
+cli.profile.read_1_get_profile_0x_the: '  読み取り 1 : GET_PROFILE 0x%{a0} — 変更前の値（1 フレーム）'
+cli.profile.read_2_get_profile_0x_the: '  読み取り 2 : GET_PROFILE 0x%{a0} — 確認（1 フレーム）'
+cli.profile.read_back_does_not_match_on: '%{a0} の再読み取りが一致しません: 期待値 %{a1}、読み取り値 %{a2}。基板は応答しましたが、ファームウェアは変更されませんでした（再送なし）'
+cli.profile.read_back_profile: '再読み取り: プロファイル %{a0}'
+cli.profile.set_is_not_a_profile_number: --set %{a0} はプロファイル番号ではありません（0..=%{a1}）
+cli.profile.the_frame_comes_from_the_codec: '  %{a0}: フレームは codec（base_1ce4de03.pretty.js:167-171）由来であり、この基板でのキャプチャではありません'
+cli.profile.verdict_the_profile_changed_in_the: '判定: プロファイルがファームウェア上で変更されました'
+cli.profile.write_set_profile_0x_with_profile: '  書き込み   : SET_PROFILE 0x%{a0}（プロファイル %{a1}）— 1 フレーム'
+cli.profile_ops.byte: byte %{a0} = %{a1}
+cli.profile_ops.cadence_10_ms_before_each_frame: '  cadência   : 10 ms 変更前 de cada frame, %{a0} ms 変更後 do último'
+cli.profile_ops.check_0x8a_reads_of_profile_compared: '  確認      : プロファイル %{a1} の 0x8A 読み取り %{a0} 件をバイト単位で比較'
+cli.profile_ops.check_the_file_reopens_through_the: '確認: ファイルは via-registry パーサーで再オープンでき、公式レイアウトと同じ USB・同じマトリクス・同じ slot を持ちます'
+cli.profile_ops.embedded_json: 'JSON embutido: %{a0}'
+cli.profile_ops.exported: 'エクスポートed   : %{a0} %{a1}:%{a2} -> %{a3}'
+cli.profile_ops.family_does_not_apply_to_via: --family %{a0} は via-export には適用されません。via（10 個の QMK 基板）を使用してください
+cli.profile_ops.format_layers_x_matrix_keys_per: 'format     : %{a0} レイヤーs, %{a1}x%{a2} matrix, %{a3} キーs per レイヤー, %{a4} reports'
+cli.profile_ops.from_and_to_are_the_same: --from %{a0} と --to %{a1} は同じプロファイルです。コピーは行われません
+cli.profile_ops.from_n_is_not_a_profile: --from N はプロファイル番号ではありません
+cli.profile_ops.from_n_is_required: '--from N é obrigatório
+
+
+  %{a0}'
+cli.profile_ops.gen2_bulk_did_not_encode_the: 'gen2 bulk がレイヤーをエンコードできませんでした: %{a0}'
+cli.profile_ops.geometry_layers_x_28_b_reports: 'geometry   : %{a0} レイヤーs, %{a1}x%{a2}, %{a3} 28 B reports'
+cli.profile_ops.hid: 'HID %{a0}:%{a1}: %{a2}'
+cli.profile_ops.invalid_official_definition: '無効 official definition: %{a0}'
+cli.profile_ops.is_not_among_via_registry_s: '%{a0}:%{a1} は via-registry の 10 個の QMK/VIA 基板に含まれていません: %{a2}'
+cli.profile_ops.landing_ms_between_the_last_read: '  待機      : 最後の読み取りから最初の書き込みまで %{a0} ms。書き込み前にターゲットプロファイルは読み取りません'
+cli.profile_ops.no_interface_on_usage_page: usage page %{a0}/%{a1} にインターフェースがありません
+cli.profile_ops.note_was_not_opened_in_the: 'note       : このベンチでは VIA アプリで開いていません。キーマップは基板由来で、定義はベンダー公式のものです'
+cli.profile_ops.out_file_json_is_required: '--out FILE.json は必須です
+
+
+  %{a0}'
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: 'plan: proファイル-copy (gen2), 何も送信されていません'
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: profile-copy は gen2 のみ対応です。%{a0} はレイヤー 512 バイトのうち 504 バイトしか送信しないため、ターゲットの slot 126 と 127 が未定義になります。読み取りも書き込みも行っていません
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: 'proファイル %{a0}/%{a1} outside 0..=%{a2}: gen2 追加resses %{a3} proファイルs'
+cli.profile_ops.protocol: 'protocolo  : %{a0}'
+cli.profile_ops.read_1_8: '  leitura 1/8: %{a0}'
+cli.profile_ops.serialisation: 'serialização: %{a0}'
+cli.profile_ops.short_via_reply_bytes_minimum_32: 'VIA の応答が短すぎます: %{a0} バイト（最小 32）'
+cli.profile_ops.source_profile_0x8a_reads_b_ms: '  source     : proファイル %{a0} — %{a1} 0x8A reads (%{a2} B, %{a3} ms between pages)'
+cli.profile_ops.source_profile_read_b_pages_ms: 'source     : プロファイル %{a0} を読み取り（%{a1} B、%{a2} ページ、間隔 %{a3} ms）'
+cli.profile_ops.target_profile_0x0a_writes_56_b: '  target     : プロファイル %{a0} — 0x0A 書き込み %{a1} 件（1 ページ 56 B、最後に commit）'
+cli.profile_ops.target_profile_written_pages_in_s: 'target     : proファイル %{a0} written (%{a1} pages in %{a2} s)'
+cli.profile_ops.the_board_does_not_know_0xff: 基板は %{a0} を認識していません（応答が 0xFF）
+cli.profile_ops.the_definition_is_not_an_object: a definição いいえ é um objeto
+cli.profile_ops.the_export_did_not_preserve_the: エクスポートが定義の USB/マトリクスを保持していません
+cli.profile_ops.the_export_did_not_preserve_the_2: エクスポートが公式レイアウトの slot を保持していません
+cli.profile_ops.the_export_does_not_reopen: 'エクスポートを再オープンできません: %{a0}'
+cli.profile_ops.the_frames_come_from_the_codec: '  %{a0}: フレームは codec（0x8a/0x0a、base_1ce4de03.pretty.js）由来であり、このベンチでのキャプチャではありません'
+cli.profile_ops.to_m_is_not_a_profile: --to M はプロファイル番号ではありません
+cli.profile_ops.to_m_is_required: '--to M é obrigatório
+
+
+  %{a0}'
+cli.profile_ops.unexpected_reply_to: 'resposta inesperada a %{a0}: %{a1}'
+cli.profile_ops.verdict_profile_is_byte_for_byte: 'verdict    : proファイル %{a0} is byte-for-byte proファイル %{a1} (%{a2} compared)'
+cli.profile_ops.write: '  書き込み %{a0}/%{a1} : %{a2}'
+cli.profile_ops.write_1: '  書き込み 1/%{a0} : %{a1}'
+cli.profile_ops.zero_layer_keymap_nothing_to_export: 'zero-レイヤー キーmap: nothing to エクスポート'
+cli.read_plan.outside_the_read_allowlist_will_not: '  読み取り許可リスト外（送信されません）: %{a0}'
+cli.read_plan.page: page %{a0}
+cli.read_plan.read_plan_codec_read_plan_regions: '読み取り計画: %{a0}（codec の read_plan + 領域、%{a1}、%{a2} opcode）'
+cli.read_plan.read_plan_fixed_list_opcode_s: '読み取り計画: %{a0}（固定リスト、%{a1} opcode）'
+cli.read_plan.read_plan_regions_of_opcode_s: '読み取り計画: %{a0}（%{a1} の領域、%{a2} opcode）'
+cli.region.a_per_region_backup_cannot_be: 領域ごとのバックアップとシール済みバックアップは比較できません
+cli.region.apply_with_no_check_on_the: '%{a0} への apply は確認なし: %{a1}。書き込みフレームは送信されましたが、基板が再読み取りに応答しませんでした。応答するようになったら再実行してください'
+cli.region.backup_without_the_keymap_layers_region: keymap_layers 領域のないバックアップ
+cli.region.before_the_apply: 変更前 do apply
+cli.region.change_s_in_compared_region_s: '%{a0} mudança(s) em %{a1} região(ões) comparada(s)'
+cli.region.does_not_use_per_region_keymap: '%{a0} は領域ごとの --keymap を使用しません'
+cli.region.dry_run_with_no_backup: バックアップなしの dry-run
+cli.region.edit_at_runs_past_the_byte: '%{a0}..%{a1} の編集が %{a2} バイトのキーマップ範囲を超えています'
+cli.region.expects_bytes_per_key_got: '%{a0} はキーごとに %{a1} バイトを想定していますが、%{a2} バイトでした'
+cli.region.family_field: ファミリー
+cli.region.index_outside_layer_0: index %{a0} outside レイヤー %{a1} (0..%{a2})
+cli.region.invalid_hex_value: 無効 hex 値 `%{a0}`
+cli.region.invalid_index: 無効 index `%{a0}`
+cli.region.keymap_expects_layer_index_value_e: '--keymap には LAYER:INDEX:VALUE（例: base:12:hid:04）を指定してください。指定値: `%{a0}`'
+cli.region.layer_outside_the_matrix_0: レイヤー %{a0} は %{a1} マトリクスの範囲外です（0..%{a2}）
+cli.region.layer_outside_the_matrix_0_1: レイヤー %{a0} は %{a1} マトリクスの範囲外です（0..1）
+cli.region.no_semantic_change: なしa mudança semântica
+cli.region.per_region_diff: '領域ごとの差分（%{a0}）:'
+cli.region.read_failure: 読み取り失敗
+cli.region.ruilianwei_raw_expects_4_bytes_8: raw da 睿联威 espera 4 bytes (8 dígitos hex)
+cli.region.slot_of_the_base_layer_is: ベースレイヤーの slot %{a0} は Fn キー（[0x0A,0x01,0x00,0x00]）です。ベンダーは Fn の再割り当てを許可していません（Fn按键无法修改）
+cli.region.state_before_the_restore: 復元前の状態
+cli.region.text: '%{a0}: %{a1} — %{a2}'
+cli.region.the_backend_speaks_another_family_than: バックエンドが基板とは別のファミリーを話しています
+cli.region.unknown_layer_use_base_or_fn: '不明なレイヤー `%{a0}`。使用可能: base または fn'
+cli.royuan_region.0x8c_came_back_echo_frame_byte: '0x8c がエコーで返りました: フレームが要求とバイト単位で同一です。基板は応答していません'
+cli.royuan_region.0x_came_back_echo_frame_identical: '0x%{a0} がエコーで返りました: 2 回のプローブ（nonce 0x%{a1} と 0x%{a2}）の両方でフレームが要求と同一です。基板はこの opcode に応答しません'
+cli.royuan_region.0x_came_back_echo_the_frame: '0x%{a0} がエコーで返りました: フレームが要求とバイト単位で同一です。基板は応答していません'
+cli.royuan_region.0x_slot_page_came_back_as: 0x%{a0} slot %{a1} ページ %{a2} が要求のエコーとして返りました（%{a3}、%{a4} ms から）。基板は応答していません
+cli.royuan_region.1_new_attempt: 1 nova tentativa
+cli.royuan_region.7_bytes_expected_received: 7 bytes esperados, %{a0} recebidos
+cli.royuan_region.addresses_profiles: '%{a0} 追加resses %{a1} proファイルs'
+cli.royuan_region.bytes_expected_received: '%{a0} bytes esperados, %{a1} recebidos'
+cli.royuan_region.get_fn_0x90_echoes_on_the: GET_FN（0x90）は HE65 V2 でエコーになります。gen2 では Fn レイヤーは読み取り・キャプチャ・書き込みの対象になりません
+cli.royuan_region.magnetic_block_of_bytes_is_not: '%{a0} バイトの磁気ブロックは %{a1} バイトのページ列ではありません（上限 %{a2} バイト）。このファイルはこの基板が読み取るものではありません'
+cli.royuan_region.new_attempts: '%{a0} novas tentativas'
+cli.royuan_region.profile_page: '%{a0} (proファイル %{a1}, page %{a2})'
+cli.royuan_region.slot: slot %{a0}
+cli.royuan_region.slot_of_the_fn_layer: Fn レイヤーの slot %{a0}
+cli.royuan_region.sub_page: '%{a0} (sub %{a1}, ページ %{a2})'
+cli.royuan_region.the_layer_has_bytes_this_slot: '%{a0} レイヤーは %{a1} バイトです。この slot は範囲外です'
+cli.royuan_region.the_layer_has_slots: レイヤーには %{a0} 個の slot があります
+cli.royuan_region.the_measured_magnetic_block_is_gen2: o bloco magnético medido é o do gen2 (0xE5/0x65)
+cli.screen.320x172_240x240_or_394x142: 320x172, 240x240 ou 394x142
+cli.screen.ack_ac_aa_aa_55_55: 'ack     : AC AA AA 55 55 — パネルがクリアを確認しました'
+cli.screen.ack_no_reply_the_clear_was: 'ack     : 応答なし（%{a0}）。クリアは確認されませんでした'
+cli.screen.action_image: 画像
+cli.screen.animation: アニメーション
+cli.screen.animation_requires_delay_ms_n_1: '--animation exige --delay-ms N (1..=255): 0 é a marca de 画像 estática'
+cli.screen.brightness: 明るさ
+cli.screen.brightness_is_not_a_number_0: --brightness %{a0} は数値ではありません（0..=100）
+cli.screen.brightness_outside_0: --明るさ %{a0} outside 0..=%{a1}
+cli.screen.cadence_ms_between_pages_no_read: '  間隔        : ページ間 %{a0} ms、書き込み前の読み取りなし'
+cli.screen.clear: クリア
+cli.screen.clock: '  時計         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}'
+cli.screen.clock_2: 時計
+cli.screen.could_not_convert_the_system_clock: システム時刻をローカル時刻に変換できませんでした
+cli.screen.delay_0_still_image: '  atraso          : 0 (画像 estática)'
+cli.screen.delay_ms_is_not_a_millisecond: --delay-ms %{a0} はミリ秒の数値ではありません
+cli.screen.delay_ms_outside_1_255_byte: 遅延 %{a0} ms は 1..=255 の範囲外です。バイト 3 は u8 で、0 は静止画を意味します。何も送信されていません
+cli.screen.delay_ms_per_frame: '  遅延          : 1 フレームあたり %{a0} ms'
+cli.screen.directory: '  diretório       : %{a0}'
+cli.screen.effect: エフェクト
+cli.screen.effect_is_not_a_byte_0: --effect %{a0} いいえ é um byte (0..=255)
+cli.screen.effect_raw_byte_the_vendor_publishes: '  エフェクト          : %{a0} (byte cru: o vendor いいえ publica vocabulário)'
+cli.screen.expected_ack_ac_aa_aa_55: '  ack esperado    : AC AA AA 55 55 変更後 do frame'
+cli.screen.file: '  ファイル            : %{a0}'
+cli.screen.format: '  formato         : %{a0}'
+cli.screen.format_and_page_ms_only_work: --format と --page-ms は --image/--animation でのみ有効です
+cli.screen.format_unknown_use_rgb565_or_rgb888: '--format %{a0} は不明です。使用可能: rgb565 または rgb888'
+cli.screen.frame: '    フレーム %{a0}   : %{a1}'
+cli.screen.frame_2: '  frame   : %{a0}'
+cli.screen.frame_b_pages: '  フレーム          : %{a0} B, %{a1} ページs'
+cli.screen.frame_page: フレーム %{a0} · ページ %{a1}
+cli.screen.frames_b_each_delay_ms: '  フレームs         : %{a0} (%{a1} B cada, delay %{a2} ms)'
+cli.screen.image: '画像 %{a0}: %{a1}'
+cli.screen.inconsistent_plan_pages_computed_encoded: 'plano inconsistente: %{a0} ページs calculadas, %{a1} codificadas'
+cli.screen.is_x_and_the_first_frame: '%{a0} は %{a1}x%{a2} ですが、最初のフレームは %{a3}x%{a4} です。すべてのフレームは同じサイズである必要があります'
+cli.screen.language: 言語
+cli.screen.language_code: '  言語          : %{a0} (código %{a1})'
+cli.screen.language_unknown_use_zh_en_or: '--language %{a0} は不明です。使用可能: zh、en、ja'
+cli.screen.no_image_file_in_the_directory: ディレクトリ内に画像ファイルがありません
+cli.screen.page_ms_is_not_a_millisecond: --page-ms %{a0} はミリ秒の数値ではありません
+cli.screen.page_ms_is_too_large_maximum: --page-ms %{a0} é grande demais (máximo 1000)
+cli.screen.panel_x: '  painel          : %{a0}x%{a1}'
+cli.screen.pick_one_action_per_call_image: '1 回の呼び出しでアクションは 1 つだけ指定してください: --image、--animation、--clock、--clear、--language、--brightness、--effect'
+cli.screen.plan_frames_pages_of_b: 'plano: %{a0} フレームs, %{a1} ページs de %{a2} B'
+cli.screen.plan_one_write_frame: 'plano: %{a0} — um frame de 書き込み'
+cli.screen.read_none_before_the_write: '  読み取り : 書き込み前の読み取りなし'
+cli.screen.rgb565_0x25_2_b_pixel_big: rgb565 (0x25, 2 B/pixel, big-endian)
+cli.screen.rgb888_0x29_3_b_pixel_channel: rgb888 (0x29, 3 B/pixel, ordem de チャンネル いいえ estabelecida)
+cli.screen.screen_animation_plan_nothing_sent: screen — アニメーション計画（何も送信されていません）
+cli.screen.screen_image_plan_nothing_sent: screen — 画像計画（何も送信されていません）
+cli.screen.sending_animation_of_frames_pages_per: '送信中: animation of %{a0} frames, %{a1} pages per frame, delay %{a2} ms'
+cli.screen.sending_image_x_pages_ms_between: '送信中: image %{a0}x%{a1}, %{a2} pages, %{a3} ms between pages'
+cli.screen.sent_0x27_language: 'enviado: 0x27 言語 %{a0}'
+cli.screen.sent_0x28_with: '送信済み: 0x28（%{a0}:%{a1}:%{a2}）'
+cli.screen.sent_0x2b_effect: 'enviado: 0x2B エフェクト %{a0}'
+cli.screen.sent_0x2e_brightness: 'sent: 0x2E 明るさ %{a0}'
+cli.screen.sent_0xac_clear: 'enviado: 0xAC (クリア)'
+cli.screen.sent_pages_frames_in_s: 'enviado : %{a0} ページs (%{a1} frames) em %{a2} s'
+cli.screen.sent_pages_in_s: 'enviado : %{a0} ページs em %{a1} s'
+cli.screen.system_clock_before_1970: '時計 do sistema 変更前 de 1970: %{a0}'
+cli.screen.target_hid_64_b_feature_report: '  宛先 : HID %{a0}:%{a1}、64 B feature report、report id 0'
+cli.screen.text: '  %{a0}: %{a1}'
+cli.screen.the_frame_comes_from_the_codec: '  %{a0}: フレームは codec（sonix-codec/src/screen.rs）由来であり、このベンチでのキャプチャではありません'
+cli.screen.the_header_and_checksum_come_from: '  %{a0}: ヘッダーとチェックサムは codec 由来であり、キャプチャではありません'
+cli.screen.the_header_says_x_but_decoding: o cabeçalho diz %{a0}x%{a1} mas a decodificação deu %{a2}x%{a3}
+cli.screen.the_image_is_x_the_codec: 画像は %{a0}x%{a1} です。codec の契約では %{a2} のみ受け付けます。何も送信されていません
+cli.screen.the_panel_replied_instead_of_ac: パネルは AC AA AA 55 55 ではなく %{a0} を返しました。クリアは確認されませんでした
+cli.screen.too_many_frames_the_x_panel: 'フレーム数が多すぎます: %{a0}（%{a1}x%{a2} パネルは最大 %{a3} まで）。何も送信されていません'
+cli.settings.autoos: autoos := %{a0}
+cli.settings.autoos_2: 'autoos   : %{a0}'
+cli.settings.autoos_3: autoos %{a0}
+cli.settings.autoos_before: 'autoos 変更前: %{a0}'
+cli.settings.autoos_before_undetermined: 'autoos 変更前: indeterminado — %{a0}'
+cli.settings.before_after_1_frame_each_never: '     前後: %{a0}（各 1 フレーム、キーマップは読み取りません）'
+cli.settings.debounce: debounce := %{a0}
+cli.settings.debounce_2: 'debounce : %{a0}'
+cli.settings.debounce_3: debounce %{a0}
+cli.settings.debounce_before: 'debounce 変更前: %{a0}'
+cli.settings.debounce_before_undetermined: 'debounce 変更前: indeterminado — %{a0}'
+cli.settings.expected_key_value_got_use_debounce: 'KEY=VALUE を想定しましたが %{a0} が指定されました。例: debounce=5、sleeptime=120、autoos=1、kboption=00000000'
+cli.settings.kboption: kboption := %{a0}
+cli.settings.kboption_anti_mistouch_and_wasd_are: 'kboption: anti-mistouch e wasd são 0 ou 1'
+cli.settings.kboption_before: 'kboption 変更前: %{a0}'
+cli.settings.kboption_expects_10_hex_digits_5: 'kboption espera 10 dígitos hex (5 bytes: os, fn, anti, rt/25, wasd), veio %{a0}'
+cli.settings.kboption_fn_anti_rt_ms_wasd: 'kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}'
+cli.settings.kboption_is_not_hexadecimal: 'kboption: %{a0} いいえ é hexadecimal'
+cli.settings.kboption_rt_25_above_5_125: 'kboption: rt/25 = %{a0} は 5（125 ms）を超えています。ベンダーはこれを超えるとこのバイトを 0 として読み取ります'
+cli.settings.kboption_system_byte_outside_0_3: 'kboption: システムバイト %{a0} は 0..=3 の範囲外です（0 win、1 mac、2 ios、3 android）'
+cli.settings.plan_configuration_write_s_one_frame: 'plano: %{a0} 書き込み(s) de configuração (%{a1}), um frame cada'
+cli.settings.read_back_autoos: '再読み取り: autoos %{a0}'
+cli.settings.read_back_debounce: '再読み取り: debounce %{a0}'
+cli.settings.read_back_kboption: '再読み取り: kboption %{a0}'
+cli.settings.read_back_sleeptime_min: '再読み取り: sleeptime %{a0}/%{a1}/%{a2}/%{a3} 分'
+cli.settings.set_requires_key_value_e_g: '--set exige CHAVE=VALOR (ex.: --set debounce=5)'
+cli.settings.sleeptime_before_min: 'sleeptime 変更前: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.sleeptime_before_undetermined: 'sleeptime 変更前: indeterminado — %{a0}'
+cli.settings.sleeptime_expected_1_or_4_numbers: 'sleeptime: esperava 1 ou 4 números (ex.: 120 ou 120,120,1680,1680), veio %{a0}'
+cli.settings.sleeptime_is_not_a_number: 'sleeptime: %{a0} いいえ é um número'
+cli.settings.sleeptime_min: sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min
+cli.settings.sleeptime_min_2: 'sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min'
+cli.settings.the_frames_come_from_the_codec: '  %{a0}: フレームは codec（base_1ce4de03.pretty.js）由来であり、この基板でのキャプチャではありません'
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: '不明な設定: %{a0}。使用可能: debounce、sleeptime、autoos、kboption'
+cli.settings.verdict_auto_os_confirmed_by_read: '判定: auto-OS を再読み取りで確認しました'
+cli.settings.verdict_debounce_confirmed_by_read_back: '判定: debounce %{a0} を再読み取りで確認しました'
+cli.settings.verdict_kboption_confirmed_by_read_back: '判定: kboption を再読み取りで確認しました'
+cli.settings.verdict_sleeptime_confirmed_by_read_back: '判定: sleeptime を再読み取りで確認しました'
+cli.slotwrite.dry_run_nothing_was_sent_use: 'dry-run: 何も送信されていません。%{a0}:%{a1} に書き込むには --yes を使用してください'
+cli.slotwrite.identity: 'identidade: %{a0}'
+cli.slotwrite.read_back_slot: '再読み取り: slot %{a0} = %{a1}（%{a2}）'
+cli.slotwrite.restore_confirmed_by_read_back: 復元を再読み取りで確認しました
+cli.slotwrite.restore_did_not_confirm_the_original: '復元で元の値を確認できませんでした: 期待値 %{a0}、読み取り値 %{a1}'
+cli.slotwrite.restore_slot: '復元: slot %{a0} = %{a1}'
+cli.slotwrite.slot_profile_writes_with_frame: 'slot %{a0} プロファイル %{a1}: %{a2} をフレーム %{a3} で書き込みます'
+cli.slotwrite.the_write_did_not_reach_the: 書き込みはファームウェアに届きませんでした。slot は変更されていません
+cli.slotwrite.verdict_the_board_answered_but_the: '判定: 基板は応答しましたが、slot は変更されませんでした'
+cli.slotwrite.verdict_the_value_reached_the_firmware: '判定: 値はファームウェアに届きました'
+cli.slotwrite.write_frame_sent: frame de 書き込み enviado
+cli.stream.audio_device_is_not_in_the: オーディオデバイス `%{a0}` はサウンドサーバーの一覧にありません（%{a1}）。--list-devices を使用してください
+cli.stream.audio_enumeration_absent_pactl_is_not: 'オーディオ列挙を利用できません: `pactl` が PATH にありません。Pulse/PipeWire スタックはソケットを公開していますが、CLI に一覧ツールがなく、`epomaker-music` も introspection を再エクスポートしていません'
+cli.stream.audio_sources: 'fontes de áudio (%{a0}):'
+cli.stream.average_colour: 'average 色: %{a0}'
+cli.stream.backend: 'backend   : %{a0}'
+cli.stream.cannot_open_hid_vendor_collection_0xffff: 'HID %{a0}:%{a1}（vendor collection 0xffff/2）を開けません: %{a2}'
+cli.stream.cannot_run_pactl: 'いいえ consigo executar `pactl`: %{a0}'
+cli.stream.cannot_start_audio_capture: 'いいえ consigo iniciar a captura de áudio: %{a0}'
+cli.stream.cannot_validate: 'いいえ consigo validar `%{a0}`: %{a1}'
+cli.stream.capture: 'captura: %{a0}'
+cli.stream.cpu_at_c: 'CPU       : %{a0} % a %{a1} °C'
+cli.stream.default_sink_monitor: 既定 sink monitor [%{a0}]
+cli.stream.detected: '%{a0} (detectado)'
+cli.stream.device_with_no_value_use_a: --device に値がありません。ソース名または @DEFAULT_MONITOR@ を使用してください
+cli.stream.disk_gib_free_of_gib: 'ディスク  : %{a1} GiB 中 %{a0} GiB 空き'
+cli.stream.duration: 'duração   : %{a0}'
+cli.stream.duration_invalid_use_seconds_greater_than: '--duration が無効です: `%{a0}`（0 より大きい秒数を指定してください）'
+cli.stream.family: 'ファミリー   : %{a0}'
+cli.stream.first_frame: 'primeiro frame: %{a0}'
+cli.stream.fps: '%{a0} fps'
+cli.stream.fps_invalid_use_a_number_greater: '--fps が無効です: `%{a0}`（0 より大きい数値を指定してください）'
+cli.stream.fps_nominal_capture_fps: '%{a0} fps（名目キャプチャ %{a1} fps）'
+cli.stream.frame: 'frame     : %{a0}'
+cli.stream.frame_s_in_s_effective_rate: '%{a1} 秒で %{a0} フレーム — 実効レート %{a2} fps'
+cli.stream.frame_s_in_s_rate_not: '%{a0} frame(s) em %{a1} s — taxa いいえ medida (frame único)'
+cli.stream.gain_tilt_contrast_release_min_db: ganho %{a0}, tilt %{a1}, contraste %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} フレームs
+cli.stream.hid: 'HID %{a0}: %{a1}'
+cli.stream.hid_64_byte_feature_report_report: HID %{a0}、64 バイト feature report、report id 0
+cli.stream.hz_hop: '%{a0} (%{a1} Hz, hop %{a2})'
+cli.stream.interval_invalid_use_seconds_greater_than: '--interval が無効です: `%{a0}`（0 より大きい秒数を指定してください）'
+cli.stream.invalid_0x22_frame: '無効 0x22 frame: %{a0}'
+cli.stream.invalid_expected_a_number: '%{a0} 無効: `%{a1}` (expected a number)'
+cli.stream.invalid_expected_an_integer: '%{a0} が無効です: `%{a1}`（整数が必要です）'
+cli.stream.invalid_use_an_integer_0: '%{a0} が無効です: `%{a1}`（0 以上の整数を使用してください）'
+cli.stream.json: 'json: %{a0}'
+cli.stream.kernel_proc_hwmon_statvfs: 'kernel: /proc, hwmon, statvfs(%{a0})'
+cli.stream.label_the_frames_do_not_change: '%{a0} (rótulo; os frames いいえ mudam)'
+cli.stream.last_colour: 'last 色: %{a0}'
+cli.stream.levels: 'níveis    : %{a0}'
+cli.stream.monitor: 'monitor   : %{a0}'
+cli.stream.monitor_2: '  (monitor)'
+cli.stream.mount: 'montagem  : %{a0}'
+cli.stream.music: 'music: %{a0}'
+cli.stream.music_2: music %{a0}:%{a1} — %{a2}
+cli.stream.network_gib_sent_gib_received_since: 'rede      : %{a0} GiB enviados, %{a1} GiB recebidos (desde o boot)'
+cli.stream.no_audio_on: '%{a0} でオーディオがありません: %{a1}'
+cli.stream.no_ceiling: 上限なし
+cli.stream.no_ceiling_nominal_capture_fps: 上限なし（名目キャプチャ %{a0} fps）
+cli.stream.no_listed_source: なしa fonte listada
+cli.stream.no_screen: '画面がありません: %{a0}'
+cli.stream.no_sensor_no_panel_metric_could: 'センサーなし: パネルのメトリクスを読み取れませんでした（%{a0}）。すべてゼロの 0x22 フレーム送信を拒否します'
+cli.stream.note_parameters_validated_in_the_vendor: '注記      : パラメータはベンダーの Configure で検証済み。フレームのカーブは引き続き epomaker-music で測定されたものを使用します'
+cli.stream.nothing_was_sent: '%{a0}: %{a1}; 何も送信されていません'
+cli.stream.oled_panel: oled-panel %{a0}:%{a1} — %{a2}
+cli.stream.once_and_interval_contradict_each_other: --once と --interval は矛盾しています。一方は 1 回だけ測定し、もう一方は繰り返します。どちらか 1 つを指定してください
+cli.stream.outside_the_vendor_range_nothing_was: '%{a0} = %{a1} はベンダー範囲 %{a2}..=%{a3} の外です。何もキャプチャされていません'
+cli.stream.pactl_list_short_sources_failed: '`pactl list short sources` が失敗しました（%{a0}）: %{a1}'
+cli.stream.plan_one_0x22_frame_per_measurement: '計画      : 測定ごとに 0x22 フレームを 1 つ送信。何も送信されていません（書き込むには --yes を使用）'
+cli.stream.plan_one_frame_per_capture_nothing: '計画      : キャプチャごとに 1 フレーム。何も送信されていません（書き込むには --yes を使用）'
+cli.stream.plan_one_frame_per_iteration_nothing: '計画      : 反復ごとに 1 フレーム。何も送信されていません（書き込むには --yes を使用）'
+cli.stream.ram_gib_used_of_gib: 'RAM       : %{a1} GiB 中 %{a0} GiB 使用'
+cli.stream.rhythm: 'ritmo     : %{a0}'
+cli.stream.screen_frame_with_bytes_expected: 画面フレームが %{a0} バイトですが、%{a1} バイトを想定していました
+cli.stream.screen_sync: screen-sync %{a0}:%{a1} — %{a2}
+cli.stream.sent_sink_confirmed: 'sent      : %{a0} (sink 確認ed %{a1})'
+cli.stream.sink: 'sink      : %{a0}'
+cli.stream.target: 'destino   : %{a0}'
+cli.stream.target_fps: 'fps alvo  : %{a0}'
+cli.stream.target_hid_64_b_feature_report: '宛先   : HID %{a0}:%{a1}、64 B feature report、report id 0'
+cli.stream.text: '%{a0} [%{a1}]'
+cli.stream.the_capture_ended_before_the_first: a captura terminou 変更前 do primeiro frame
+cli.stream.the_sources_did_not_answer: as fontes いいえ responderam
+cli.stream.undeclared_frames_do_not_change_with: 未宣言（フレームはファミリーによって変わりません）
+cli.stream.until_ctrl_c: Ctrl-C まで
+cli.stream.warning_write_14_01_is_the: '警告   : %{a0} 書き込み — 14 01 は iot_manager のフレームであり、この基板では未確認です'
+cli.stream.warning_write_52_59_0d_is: '警告   : %{a0} 書き込み — 52 59 0D は iot_manager のフレームであり、この基板では未確認です'
+cli.stream.warning_write_the_0x22_frame_was: '警告   : %{a0} 書き込み — 0x22 フレームはこの基板では未確認です'
+cli.table.after: 変更後
+cli.table.before: 変更前
+cli.table.field: フィールド
+cli.table.key: キー
+cli.table.origin: 出所
+cli.table.value: 値
+cli.table.write: 書き込み
+cli.usage.fn_read: '使い方: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]'
+cli.usage.lighting: '使い方: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]'
+cli.usage.macro: '使い方: epomaker macro VID PID [--list] [--show N] [--set N --text ''LINE''] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]'
+cli.usage.mouse: '使い方: epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NAME] [--gap-ms N]'
+cli.usage.mouse_remap: '使い方: epomaker mouse remap VID PID [--get] [--set N=FUNCTION ...] [--profile N] [--plan|--yes]'
+cli.usage.pan1080: 'usage: epomaker pan1080 VID PID [--デバイス-id N]'
+cli.usage.profile: 'usage: epomaker proファイル VID PID [--set N] [--plan|--yes] [--family F]'
+cli.usage.profile_copy: '使い方: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]'
+cli.usage.screen: '使い方: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]'
+cli.usage.settings: 'usage: epomaker 設定 VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]'
+cli.usage.usage_epomaker_backup_vid_pid_out: '使い方: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]'
+cli.usage.usage_epomaker_diff_path_a_path: 'usage: epomaker diff PATH_A PATH_B'
+cli.usage.usage_epomaker_extras_vid_pid_info: '使い方: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]'
+cli.usage.usage_epomaker_keymap_read_vid_pid: '使い方: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]'
+cli.usage.usage_epomaker_light_perkey_vid_pid: 'usage: epomaker light perキー VID PID [--get|--set|--復元|--one-キー-probe] [...]
+
+
+  %{a0}'
+cli.usage.usage_epomaker_magnetic_restore_backup_path: 'usage: epomaker magnetic 復元 --バックアップ PATH [VID PID] [--yes]'
+cli.usage.usage_epomaker_music_vid_pid_family: '使い方: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+
+  または: epomaker music --list-devices [--json]'
+cli.usage.usage_epomaker_oled_panel_vid_pid: '使い方: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]'
+cli.usage.usage_epomaker_probe_sweep_vid_pid: '使い方: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]'
+cli.usage.usage_epomaker_raw_vid_pid_opcode: '使い方: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]'
+cli.usage.usage_epomaker_restore_path_plan_yes: 'usage: epomaker 復元 PATH [--plan|--yes] [VID PID]'
+cli.usage.usage_epomaker_screen_sync_vid_pid: '使い方: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]'
+cli.usage.usage_epomaker_sled_vid_pid_get: '使い方: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]'
+cli.usage.usage_epomaker_slot_write_vid_pid: '使い方: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]'
+cli.usage.usage_epomaker_variants_resolve_variant_command: 'usage: epomaker variants resolve <variant> <COMMAND_NAME>'
+cli.usage.usage_epomaker_vid_pid: 'usage: epomaker %{a0} VID PID [...]'
+cli.usage.usage_epomaker_wireless_status_vid_pid: '使い方: epomaker wireless status VID PID [--json]'
+cli.usage.via_export: '使い方: epomaker via-export VID PID --out FILE.json [--family via]'
+cli.usage.wireless_plan: 'usage: epomaker ワイヤレス plan --channel 1..5 | --pair 24g|bt | --target 24g|有線|cycle|bt1..bt5 [--slot N] [--proファイル N] [--レイヤー base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]'
+cli.watch.subscribed_event_s_board_s: 'subscribed: %{a0} event(s) [%{a1}], %{a2} 基板(s)%{a3}'
+cli.watch.subscription_refused: 'assinatura recusada: %{a0}'
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: 'canais Bluetooth: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)'
+cli.wireless.command_set_connection_channel_does_not: 'コマンド : SET_CONNECTION_CHANNEL は %{a0} には存在しません（チャンネル %{a1} は有効ですがフレームはありません）'
+cli.wireless.command_set_connection_channel_does_not_2: 'コマンド : SET_CONNECTION_CHANNEL は %{a0} には存在しません（ペアリング/2.4G も 0x0E 機能です）'
+cli.wireless.connection_as_a_key_function_tag: connection as a キー function (tag 0x0E) — 何も送信されていません
+cli.wireless.connection_raw_byte_the_vendor_reads: 'conexão       : %{a0} (byte cru; o fornecedor lê e いいえ interpreta)'
+cli.wireless.device_id_0x: 'デバイス id     : %{a0} (0x%{a1})'
+cli.wireless.dry_run_nothing_was_sent: 'ドライラン : 何も送信されていません'
+cli.wireless.family_expects_gen2_yc500_got: --family espera gen2|yc500, veio %{a0}
+cli.wireless.firmware_major_minor: 'ファームウェア      : %{a0} (major %{a1} / minor %{a2})'
+cli.wireless.frame_slot_write_profile_slot_commit: 'フレーム   : %{a0}（%{a1} slot write、プロファイル %{a2}、slot %{a3}、%{a4}、commit）'
+cli.wireless.function: 'função  : %{a0}'
+cli.wireless.layer_expects_base_fn_got: --レイヤー expects base|fn, got %{a0}
+cli.wireless.note_2_4g_dongle_status_is: '注記          : 2.4G ドングルの状態は 0xF7 です — `epomaker status VID PID`'
+cli.wireless.os_expects_win_mac_android_ios: --os espera win|mac|android|ios, veio %{a0}
+cli.wireless.pair_expects_24g_bt_got: --pair espera 24g|bt, veio %{a0}
+cli.wireless.plan_write_the_connection_function_into: '計画    : 接続機能をキーマップに書き込みます。ベンダーがリンクを切り替える方法はこれです'
+cli.wireless.raw_reply: 'resposta crua : %{a0}'
+cli.wireless.reply_0x8f: 'resposta 0x8F : %{a0}'
+cli.wireless.slot: 'slot    : %{a0}'
+cli.wireless.slot_mode_target: '  %{a0} slot %{a1} モード=%{a2} target=%{a3}'
+cli.wireless.target_expects_24g_wired_cycle_bt1: --target expects 24g|有線|cycle|bt1..bt5, got %{a0}
+cli.wireless.unknown_wireless_subcommand: '不明 ワイヤレス subcommand: %{a0}
+
+
+  %{a1}'
+cli.wireless.wireless_plan: 'ワイヤレス plan: %{a0}'
+cli.wireless.wireless_plan_requires_channel_n_pair: 'ワイヤレス plan requires --channel N, --pair 24g|bt or --target ...
+
+  %{a0}'
+cli.wireless.wireless_status_0x8f_no_reply: 'ワイヤレス status: 0x8F no reply: %{a0}'
+cli.wireless.wireless_status_0x8f_reply_outside_the: 'wireless status: 0x8F の応答がレイアウト範囲外です: %{a0}'
+cli.wireless.wireless_status_did_not_open: 'wireless status: %{a0}:%{a1} を開けませんでした: %{a2}'
+cli.wireless.wireless_status_the_board_returned_the: 'wireless status: 基板が 0x8F 要求そのものを返しました（エコー）。状態は取得できません。2.4G ドングル経由の場合は、0xF7 フレーム用に `epomaker status` を使用してください。'
+cli.write_path.applied: 適用済み
+cli.write_path.change_s_slot_s_macro_s: '%{a0} mudança(s): %{a1} slot(s), %{a2} macro(s), %{a3} iluminação, identidade %{a4}'
+cli.write_path.different: 異なる
+cli.write_path.index_outside_the_layer_0_127: インデックス %{a0} はレイヤー範囲外です（0..127）
+cli.write_path.invalid_lighting_speed: '無効 lighting 速度: %{a0}'
+cli.write_path.invalid_value: 無効 値 `%{a0}`
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: '  lighting: writes opcode %{a0} (モード %{a1}, 明るさ %{a2}, 色 %{a3}%{a4}%{a5})'
+cli.write_path.macro_expects_macro_mode_index: macro には macro:MODE,INDEX の形式が必要です
+cli.write_path.no_byte_was_sent_without_yes: --yes がないため 1 バイトも送信されていません
+cli.write_path.nothing_to_write: nada a escrever
+cli.write_path.profile_layer_slot_writes_opcode_bytes: '  proファイル %{a0} レイヤー %{a1} slot %{a2} → %{a3}: writes opcode %{a4} (bytes %{a5})'
+cli.write_path.profile_outside_the_protocol_0_7: プロファイル %{a0} はプロトコル範囲外です（0..7）
+cli.write_path.raw_expects_exactly_4_bytes: raw には正確に 4 バイトが必要です
+cli.write_path.re_reads_with_opcode_to_check: '    確認のため opcode %{a1} で %{a0} を再読み取りします'
+cli.write_path.same: 同じ
+cli.write_path.slot_of_profile_is_the_fn: プロファイル %{a1} の slot %{a0} は Fn キー（[0x0A,0x01,0x00,0x00]）です。ベンダーは Fn の再割り当てを許可していません（Fn按键无法修改）
+cli.write_path.the_re_read_file_is_not: 再読み取りしたファイルが書き込んだバックアップと一致しません
+cli.write_path.write_opcodes_verify: 'opcodes de 書き込み: %{a0} | verificação: %{a1}'
+cli.write_path.write_plan_write_s: 'Plano de 書き込み (%{a0}): %{a1} 書き込み(s)'

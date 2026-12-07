@@ -1,7 +1,17 @@
 /target/
 **/target/
-/re/vendor/
-/re/analysis/
+/re/
 *.pcap
 __pycache__/
+.ruff_cache/
 node_modules/
+
+# Local work artifacts / reverse-engineering / proofs (not product source)
+/spec/
+/TODO.md
+/proofs/
+/tools/
+/crates/epomaker-gui/screenshots/
+/crates/epomaker-backup/Cargo.lock
+/epomaker-accept.backup.epbak
+/epomaker-accept.backup.json

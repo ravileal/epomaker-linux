@@ -1050,6 +1050,7 @@ mod tests {
 
     #[test]
     fn every_modules_batch_key_resolves_in_all_three_locales_without_moving_the_global_locale() {
+        crate::i18n::prime_backend();
         use rust_i18n::t;
 
         let pt = modules_fragment_keys(include_str!("../locales/modules.pt-BR.yml"));

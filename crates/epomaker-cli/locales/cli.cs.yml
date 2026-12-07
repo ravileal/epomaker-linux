@@ -1,0 +1,1860 @@
+"_version": 1
+"cli.help.advanced": |
+  epomaker advanced — combo, DKS, travel a DPI v dry-run (bez HID)
+
+  POUŽITÍ:
+      epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]
+                                     [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]
+                            [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]
+                            [--states1 a,b,c,d] ... [--entry N] [--json]
+      epomaker advanced travel MM [--model-min MM] [--model-max MM]
+                                  [--model-step MM] [--json]
+      epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]
+                              [--range MIN-MAX:STEP]... [--json]
+
+  combo  2–3 HID usage (0x04-0xE7). 1 klávesa, 3 stejné a ne-HID člen jsou odmítnuti. Tiskne slot `[00 k1 k2 k3]` a zápisový rámec jednoho slotu.
+  dks    čtyři úrovně na zdvih: make1/make2/break1/break2 v mm + 4 akce a 4 masky. Překrývající se rozsahy nebo rozsahy, které zdvih nepokryjí, jsou odmítnuty. Tiskne 16 bytů `SET_MAGNETIC_AXIS_DKS_DATA`.
+  travel hodnota v mm; rozsah 0.10..=3.30, krok 0.005, globální strop 3.3; model může přinést vlastní krok přes --model-step.
+  dpi    rozsah registru (až 52000) a krok podle senzoru (PAW3955/PAW3311/...), s --range pro override dpiStepRanges.
+
+  Čísla přijímají 0x. Nic se neodesílá na žádné zařízení.
+"cli.help.effects": |
+  epomaker effects — tabulky efektů dodavatele podle rodin
+
+  POUŽITÍ:
+      epomaker effects [gen2|yc500|all]
+
+  Bez argumentu vypíše obě rodiny. U každého efektu ukazuje wire id, klíč dodavatele, popisek EN a ZH. Boční světlo je vypsáno samostatně, protože má vlastní tabulku. Náhodná barva se neobjevuje jako příkaz: je to nibble dazzle/rainbow samotného SET_LEDPARAM, nikoli opcode.
+"cli.help.extras": |
+  epomaker extras — příkazy ROYUAN vlny B (gen2 a yc500)
+
+  POUŽITÍ:
+      epomaker extras VID PID [--family F] <podřízený příkaz> [flag]
+
+  Čtení (odesílá GET, bez --yes):
+      info
+          GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; v yc500 také GET_KEY_MAGNETISM_MODE 0x9D (gen2 nemá 0x1D/0x9D).
+      report-rate [--get]
+          GET_REPORT 0x83 (gen2) / 0x84 (yc500), index v bajtu 2.
+      kboption [--get]
+          GET_KBOPTION 0x86 yc500 (bitfield, 3 byty). V gen2 použijte `settings`.
+      screen-read --kind 16|24 --frame N --total N --delay N --width W --height H
+                  [--channel N] [--yes]
+          Sestaví a odešle GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 a ukáže ack a surový buffer. Rozvržení payloadu odpovědi NENÍ v balíku: dekóduje se pouze ack (bajt 1 == 1).
+
+  Zápisy (plán v hex; --yes k odeslání; --plan vítězí nad --yes):
+      magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]
+                [--mode comfort|sensitive|gaming|custom]
+          SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C, SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (obě rodiny) a SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E skutečně kalibrují: firmware skenuje zdvih po dobu 2 s.
+      kboption --set BITFIELD,FN,PS [--channel N]
+          SET_KBOPTION 0x06 yc500, bitfield 8 flagů v hex.
+      report-rate --set HZ [--channel N]
+          SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz v yc500 neexistuje.
+      gif --frame N --frames N --delay MS [--colours PATH]
+          SET_USERGIF 0x12 + start (gen2) nebo 0x18 + 0x19 (yc500). --colours je binární soubor trojic RGB; strop je 384 bytů (128 kláves).
+      weather --forecast T,STATUS [--forecast ...] [--night]
+          SET_OLEDWEATHER 0x2A, yc500, až tři předpovědi.
+      sku --set N --company NÁZEV
+          SET_SKU 0x50, gen2, a pouze s --company TITANHUB (brána dodavatele).
+      sync-color --colours PATH
+          sendSyncColor 0x0F, gen2, stránky po 56 bajtech.
+      macro-legacy --slot N --blob HEX
+          SET_MACRO 0x0B základní třídy yc500 (konkrétní používá 0x16).
+
+  Žádný nový příkaz neodesílá reset, erase, bootloader ani flash: tyto opcode jsou na bloklistu a příkaz vytiskne důvod, místo sestavení rámce.
+"cli.help.fields": |
+  epomaker fields — 34 polí registru dodavatele podle modelu
+
+  POUŽITÍ:
+      epomaker fields [MODEL] [--json] [--check]
+      epomaker fields [MODEL] --set POLE=HODNOTA [--key N]
+
+  MODEL    kus názvu (`HE65`), productNum (`3417`) nebo `VID PID`. Bez argumentu je výchozí `HE65 V2`.
+  --json    jeden řádek JSON na pole, s hodnotou, původem a stavem.
+  --check   ověří deklarované rozsahy (min<=max, krok>0, hodnota uvnitř) a rozsahy obálky dodavatele; skončí s 1, když je některý špatný.
+  --set     ověří hodnotu vůči rozsahu pole a vytiskne dry-run plán podřízeného příkazu, který zapisuje (nic se neodesílá). U polí po klávesách vyžaduje --key N (travel, lift, dead-zone, rt-*).
+
+  Pole, které registr dodavatele publikuje jako `null`, se objevuje jako `null (chybí u dodavatele)`. Jsou to data, která dodavatel pro daný model nepublikuje: nestane se z něj nula a nezavírá ho kód náš.
+"cli.help.fn_read": |
+  epomaker fn-read — načte vrstvu Fn (0x90) a vytiskne dekódované sloty
+
+  POUŽITÍ:
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan] [--gap-ms N]
+
+  Požadavek gen2 je zapečetěn: [0x90, os, profil, 0xFF, stránka, 0, 0, checksum] — u výchozích hodnot HE65 V2 vychází `90 00 00 ff 00 00 00 70` (win, profil 0, sentinel, stránka 0). Systémový bajt NENÍ code() enumu: dodavatel používá win 0, mac 1, ios 2, android 3 (`_解码fnSys`, base_1ce4de03.pretty.js:1322).
+
+  Bez --page: osm stránek po 64 bytech, jedno čtení po druhém s --gap-ms (výchozí 40) mezi nimi, zřetězených do 512 bytů (128 slotů po 4 bytech); objevují se pouze svázané sloty plus souhrn. S --page N (0..=7): pouze daná stránka, se všemi 16 sloty, včetně průhledných.
+
+  Stránka, která se vrátí bajt po bajtu stejná jako požadavek, je ozvěna: pokud všech osm ozvěnou je, deska za 0x90 nemá vrstvu Fn a příkaz se přeruší (exit 3); pokud jen některé, varování pojmenuje které a zbytek se dekóduje.
+
+  --plan vytiskne osm stránkových požadavků v hex a neotevírá zařízení. --family F (gen2|yc500): yc500 žádá [0x90, profil, stránka] — bez systémového bajtu a bez sentinel 0xFF.
+
+  Nic se nezapisuje: příkaz odesílá pouze GETy.
+"cli.help.keycode": |
+  epomaker keycode — firmwarové keykódy + pokročilé klávesy dodavatele (dry-run, bez HID)
+
+  POUŽITÍ:
+      epomaker keycode list [--category C] [--advanced] [--json]
+      epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+                                 [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker keycode advanced [--json]
+
+  Kategorie: hid, system, consumer, mouse, firmware.
+
+      list       vytiskne každý keycode s kategorií, tagem, byty a číselnou hodnotou. --category filtruje kategorii; --advanced místo tabulky vypíše varianty pokročilých kláves; --functions vypíše názvy tabulky funkcí dodavatele (typ 22), které NEJSOU keykód.
+      show       vyřeší NAME (kanonický název nebo alias, bez rozlišení velikosti písmen/mezery) nebo SPEC pokročilé klávesy a vytiskne 4 byty slotu a zápisový rámec jednoho slotu. Rámec se pouze tiskne: tento příkaz nikdy neotevírá zařízení.
+      advanced   vypíše pokročilé varianty s byty, poli a stránkou dodavatele.
+
+  Názvy tabulky FUNKCÍ, které nejsou keykód (typ 22, `index.beauty.js:10404`):
+      枪械切换加            [16 01 00 00]   remap gun+
+      枪械切换减            [16 02 00 00]   remap gun-
+      枪械切换(循环)        [16 03 00 00]   remap gun-loop
+  `show` tyto názvy přijímá a vytiskne slot s původem, ale nesestaví rámec klávesnice: vazba je tlačítko→funkce myši (`epomaker mouse remap … --set N=gun+`).
+
+  SPECy pokročilých kláves (čísla přijímají 0x):
+      dks:LAYER:TARGET:MS   DKS, dvojitý tap-hold   vrstva 0-3, MS 10-1000
+      mt:LAYER:TARGET:MS    MT, hold/tap           vrstva 0-3, MS 10-1000
+      tgl:LAYER             TGL, přepne vrstvu     vrstva 0-3
+      fn-lock               Fn Lock                [0a 0d 00 00]
+      restore-key           Restore Key / Reset    [0a 02 00 00]
+      system-key:CODE       System Key             0x81-0x83
+      extended:USAGE        rozšířená klávesa (HID) 0x04-0xE7
+
+  Rámec gen2 je `0x0A` (SET_KEYMATRIX jednoho slotu); yc500 je `0x13`. Neznámý název nebo hodnota mimo rozsah končí kódem 1.
+
+  Kategorie `mouse` zahrnuje skupinu `0x14` (DPI Loop, DPI +, DPI -). Tyto byty jsou tělem SET_BUTTON u myši, nikoli slotem keymapy: `show` vytiskne řádek `wire:` s varováním a vlastníkem rámce je `ch585_codec::buttons::ButtonFunction`.
+"cli.help.lighting": |
+  epomaker lighting — čte a zapisuje SET_LEDPARAM (režim, rychlost, jas, barva)
+
+  POUŽITÍ:
+      epomaker lighting VID PID [--get] \
+          [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \
+          [--plan|--yes] [--family F]
+
+  Bez --set: GET_LEDPARAM (0x87), jeden rámec, a vytiskne režim, rychlost, jas a barvu — na HE65 V2 změřeně to vrací 04 02 04 08 ff ff ff.
+
+  S --set: SET_LEDPARAM (0x07), pouze jeden rámec. Pole:
+      mode=N       0..=25 v gen2; 0..=24 nebo 66 v yc500 (0 vypnuto, 4 vlna, 8 stín klávesy, 20 Music Follow 3, 66 barva uživatele …) id mimo tabulku rodiny je odmítnuto před rámcem
+      speed=N      0..=4 na hostitelské škále; drát invertuje (gen2 4-N, yc500 5-N)
+      brightness=N 0..=255
+      r=H g=H b=H  hex; ffffff cestuje jako fafafa a vrací se bílá
+      flags=N      volitelné, 0..=15: 7 upevňuje barvu, 8 duha (výchozí 7)
+      option=N     volitelné, 0..=15 (nibble režimu: směr, slot USERPIC)
+  Před zápisem počká 10 ms; potom 100 ms a zpětné načtení porovnané. Bez --yes se nic neodesílá; --plan vítězí nad --yes. Žádná keymapa se nečte.
+
+  Opcode, který se vrátí jako ozvěna, je hlášen jako „nepodporováno na této desce“ se změřeným důvodem (HE65 V2: 0x89 a 0x8C) a znovu se neodesílá.
+
+  --family F (yc500|gen2) řeší dvojznačný pár USB jako 3151:5030. Zápis označen NEOVĚŘENO NA HARDWARU: rámec pochází z kodeku, nikoli ze snímku na této desce.
+"cli.help.macro": |
+  epomaker macro — makra klávesnice přes textový model kodeku
+
+  POUŽITÍ:
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'ŘÁDEK'] [--delete N]
+                             [--plan|--yes] [--profile N] [--os win|mac|ios|android]
+                             [--gap-ms N] [--family F]
+
+  Čtení:
+      --list        stránka 0 každého z 50 slotů; sloty s obsahem mají načtené i ostatní stránky a souhrn je jeden řádek na makro
+      --show N      čtyři stránky slotu N a dekódované makro v textu
+
+  Zápis:
+      --set N --text 'macro(N) name="Combo" repeat=1: press(A) delay(50) release(A)'
+                    zapíše slot N. Řádek je formát kodeku (tentýž, který tiskne `--show`), index musí být N, slot má 256 bytů a blok 50 slotů. Jeden rámec na použitou stránku (až 5), hlavička gen2 [0x0B, slot, stránka, 56, poslední, 0, 0]; počká 10 ms před první a 100 ms po každé; bez čekání na odpověď. Znovu načte a porovná bajt po bajtu.
+      --delete N    smaže makro z lokálního modelu. NEEXISTUJE RÁMEC MAZÁNÍ: dodavatel maže pouze lokálně a příkaz to říká; nic se neodesílá a slot zůstává na desce až do pozdějšího zápisu.
+
+  Bez --yes zápis vytiskne plán v hex a neotevírá zařízení; --plan vítězí nad --yes. --profile N (0..=7) je profil, jehož blok maker se čte; --os volí systémový bajt čtení Fn (tady ovlivňuje pouze požadavek). --gap-ms (výchozí 40) odděluje čtení téhož makra.
+
+  --family F (gen2|yc500) volí hlavičku stránky: gen2 používá [0x0B, slot, stránka, 56, poslední, 0, 0] a yc500 [0x0B, slot, 0, 1, stránka, 0, 0].
+
+  Zápis označen NEOVĚŘENO NA HARDWARU: rámce pocházejí z kodeku (base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), nikoli ze snímku na této desce.
+"cli.help.magnetic": |
+  epomaker magnetic — blok magnetické osy (0xE5/0x65) po klávesách
+
+  POUŽITÍ:
+      epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]
+                             [--family gen2]
+          Načte blok (0xE5) a ukáže po klávesách bod stisku v mm a ostatní pole, která model má. Hláší použitou přesnost a počet kláves.
+
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                             [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                             [--backup PATH] [--precision P] [--family gen2]
+          Ukáže plán BEZ zápisu: předtím/potom v mm, surová hodnota (counts = mm × přesnost), rámce 0x65 v hex měněných stránek a celkový počet stránek. Základ je VŽDY načtení: to z 0xE5 právě teď (read-only) nebo, když záměrně předáte --backup PATH, blob toho souboru — plán řekne, který použil. Selhané nebo prázdné načtení je odmítnutí (bez plánu, bez rámce); prázdný základ už neexistuje.
+
+      epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
+                            [--precision P] [--family gen2] --yes
+          Načte blok (0xE5), zapíše zálohu (region magnetic) a teprve pak odešle měněné stránky — od načteného se liší pouze byty cílové klávesy: 10 ms před každým přenosem, 5 ms mezi stránkami, 100 ms po poslední. Znovu načte blok a zkontroluje cíl; pokud se změnila jakákoli JINÁ klávesa, verdikt je SELHÁNÍ se seznamem a končí s nenulovým kódem. Bez --yes vytiskne plán z načtení (nic se nezapisuje) a skončí s 2. Tady --backup je cíl zálohy; základ je vždy načtení, nikdy soubor.
+
+      epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
+          Obnoví region magnetic ze souboru strojem obnovy po regionech. Bez --yes vytiskne plán.
+
+  Hodnoty přijímají příponu mm (1.20mm). Rozsah: 0.10..=4.00 mm pro travel, lift, rt-press, rt-lift a dynamic; dead zone se přes 0xE5 nečte a je odmítnuta.
+"cli.help.main": |
+  epomaker — nástroj klávesnice EPOMAKER / ROYUAN
+
+  POUŽITÍ:
+      epomaker catalog [family]     vypíše vestavěný registr zařízení
+      epomaker families             spočítá zařízení podle OEM zásobníku protokolů
+      epomaker fields [MODEL] [--json] [--check]
+                                    34 polí registru dodavatele pro model:
+                                    hodnota, původ a dry-run příkaz, který je
+                                    zapisuje; null se tiskne jako null, nikdy nula
+      epomaker discover             vyjmenuje HID a vyřeší každý známý model
+      epomaker protocol             ukáže tabulky pojmenovaných příkazů
+      epomaker scan                 vyjmenuje zařízení HID a vyřeší je
+      epomaker identify [VID PID]   identifikuje desku (relay tok, když je bezdrátová)
+      epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
+                                    odešle rámec a ukáže odpověď v plném rozsahu,
+                                    označuje rámec, který je pouze naší vlastní ozvěnou
+      epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
+                          [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
+                          [--family F|--catalogue] [--plan-only] [--candidate N]
+                          [--frame HEX] [--list-candidates] [--resume-after-timeout]
+                          [--resume-wait-ms N]
+                                    sken pouze čtecích rámců. Seznam opcode pochází
+                                    z read_plan royuan-codec, když je deska gen2,
+                                    z modelu regionů jinak, a z pevného seznamu
+                                    katalogu, když --family chybí a pár USB je
+                                    neznámý; --opcodes přepisuje všechny tři a
+                                    --catalogue vynucuje pevný seznam. --plan-only
+                                    vytiskne plán a skončí bez dotyku HID,
+                                    --list-candidates očísluje každý rámec kodeku,
+                                    --candidate N sonduje jeden z nich a --frame HEX
+                                    sonduje libovolné čtecí byty.
+                                    --resume-after-timeout čeká po timeoutu znovu
+                                    na 0x8F místo zastavení plánu.
+      epomaker watch [--socket PATH] [--json] [--count N]
+                                    přihlásí se k watch.subscribe epomakerd a tiskne
+                                    snímek a každou událost až do Ctrl-C (nebo N událostí)
+      epomaker status [VID PID]     načte statusový rámec přijímače 2.4G
+      epomaker keycode list [--category C] [--json]
+      epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
+                                 [--os win|mac|android|ios] [--json]
+                                    tabulka firmwarových keykódů dodavatele a rámec
+                                    jednoho slotu v dry-run (bez HID); odmítá
+                                    neznámý název a hodnotu mimo rozsah
+
+      epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
+                                    zachytí každý region, zapíše zálohu
+      epomaker diff PATH_A PATH_B   sémantické změny mezi dvěma zálohami
+      epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
+                                    vytiskne plán obnovy; --yes ho použije
+      epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
+                     [--plan|--yes] [VID PID] [--family F]
+                                    přemapuje jednu klávesu; dry-run bez --yes
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+                                    načte aktivní profil (GET_PROFILE) nebo ho
+                                    vymění jedním rámcem (SET_PROFILE)
+      epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+                                    zkopíruje základní keymapu profilu do jiného
+                                    (8 čtení, 10 zápisů, kontrola bajt po bajtu)
+      epomaker via-export VID PID --out FILE.json [--family via]
+                                    načte dynamickou keymapu desky QMK/VIA a
+                                    zapíše JSON načtitelný ve VIA, s definicí
+      epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
+                      [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
+                                    čte a zapisuje debounce, časovače spánku,
+                                    auto-OS a blok KBOPTION, jedno nastavení po druhém
+      epomaker lighting VID PID [--get]
+                      [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
+                      [--plan|--yes] [--family F]
+                                    čte a zapisuje SET_LEDPARAM (režim, rychlost,
+                                    jas, barva) jedním rámcem
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+                                    vrstva barvy po klávesách: LOAD_CUSTOM_LAYER
+                                    (0x8C) čte přesně sedm stránek (126 × 3 byty)
+                                    a pojmenuje každý slot, který tabulka HE65 V2
+                                    zná; --set plánuje rámce SAVE_CUSTOM_LAYER
+                                    (0x0C) s opcode, stránkami, checksumem a diff
+                                    bajt po bajtu vůči čerstvě načtené vrstvě, a
+                                    zapisuje pouze s --yes; --verify znovu načte
+                                    sedm stránek a při rozkolu obnoví snímek v
+                                    paměti (ok/obnoveno/selhalo); --restore přepíše
+                                    ze souboru --out; --one-key-probe dělá čtení/
+                                    zápis/opětovné načtení/obnovu v jediném běhu.
+                                    Každý zápis předchází úplné čtení; žádný
+                                    zápis bez --yes.
+      epomaker effects [gen2|yc500|all]
+                                    tabulky režimu a bočního světla dodavatele:
+                                    wire id, klíč dodavatele, popisek EN a ZH
+                                    podle rodiny
+      epomaker sled VID PID [--get]
+                      [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
+                            [,dazzle=0|1][,color=RRGGBB]]
+                      [--plan|--yes] [--family F]
+                                    čte a zapisuje SET_SLEDPARAM (boční světlo)
+                                    s tabulkou efektů vlastní rodiny; jeden rámec
+      epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
+                          sync-color|screen-read|macro-legacy> [--plan|--yes]
+                                    Vlna B: magnetický blok (0x1B/0x1C/0x1E/0x1D),
+                                    verze panelu (0xAD/0xAE), bitfield yc500
+                                    (0x06/0x86), frekvence (0x03/0x83, 0x04/0x84),
+                                    GIF po klávesách, předpověď OLED, SKU,
+                                    synchronizovaná barva a čtení snímku. Plán a hex
+                                    bez --yes; bloklist se kontroluje nade vše.
+      epomaker wireless channels [--json]
+                                    pět kanálů Bluetooth a cíle 2.4G, kabelové,
+                                    cyklus a párování, s byty 0x0E
+      epomaker wireless status VID PID [--json]
+                                    načte 0x8F (pouze GET) a ukáže surový bajt
+                                    připojení: dodavatel ho čte a neinterpretuje
+      epomaker wireless plan --channel 1..5 | --pair 24g|bt
+                             | --target 24g|wired|cycle|bt1..bt5
+                             [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|ios|android] [--family gen2|yc500]
+                                    žádný rámec výměny kanálu: vytiskne slot 0x0E
+                                    a rámec slot write (dry-run)
+      epomaker magnetic read [VID PID] [--key N] [--json]
+                            [--precision 0.01|0.005|0.001]
+                                    načte magnetický blok 0xE5 po klávesách: zdvih
+                                    a každé pole v milimetrech, které model nese,
+                                    v mm, s přesností a počtem kláves
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                            [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                            [--backup PATH] [--precision P]
+                                    vytiskne plán bez zápisu: předtím a potom v
+                                    mm, surový počet drátu, rámce 0x65 v hex
+                                    měněných stránek a celkový počet stránek.
+                                    Základ je vždy načtení — živý blok 0xE5, nebo
+                                    blob výslovného souboru --backup — a plán
+                                    vytiskne, který byl použit. Selhané nebo
+                                    prázdné načtení je odmítnuto: bez plánu, bez rámce
+      epomaker magnetic set [VID PID] --key N --travel MM ... --yes
+                                    zachytí blok, uloží zálohu regionu Magnetic
+                                    před prvním rámcem, pak zapíše pouze měněné
+                                    stránky (10 ms předtím, 5 ms mezi stránkami,
+                                    100 ms potom), znovu načte a porovná po
+                                    klávesách. Bez --yes: pouze plán, skončí s 2
+      epomaker magnetic restore --backup PATH [VID PID] [--yes]
+                                    obnoví magnetický region cestou obnovy po
+                                    regionech (Restored/FillerNormalized/
+                                    Unverifiable/Skipped)
+      epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
+                                    dry-run combo/DKS/travel/DPI: sestaví byty a
+                                    vytiskne je, nikdy neotevírá HID
+      epomaker pan1080 VID PID [--device-id N]
+                                    vyřeší myš Pan1080 v katalogu a vytiskne čtecí
+                                    plán pan1080-codec; nic neotevírá ani neodesílá
+                                    (bez cesty zápisu)
+      epomaker mouse VID PID [--get] [--set KLÍČ=HODNOTA ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NÁZEV] [--gap-ms N]
+                                    čte a zapisuje stupně DPI, pollingovou frekvenci,
+                                    odezvu klávesy, motion sync, nastavení úhlu,
+                                    always fire, lift-off, debounce, wheel release,
+                                    korekci linie, ripple, kill mode, LED přijímače
+                                    a onboard profil — jeden rámec na změnu
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'ŘÁDEK']
+                             [--delete N] [--plan|--yes] [--profile N] [--family F]
+                                    vypíše, ukáže, zapíše a smaže makra přes
+                                    textový model kodeku; --delete je pouze lokální
+                                    (dodavatel nemá rámec mazání)
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan]
+                                    načte vrstvu Fn zapečetěným rámcem 0x90 a
+                                    vytiskne dekódované sloty
+      epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                             [--gain N] [--tilt N] [--contrast N] [--release N]
+                             [--min-db N] [--max-db N] [--attack-frames N]
+                             [--plan|--yes] [--json]
+      epomaker music --list-devices [--json]
+                                    zachytí monitor sinku a odešle rytmické rámce
+                                    (52 59 0D, 64 B) až do --duration;
+                                    --list-devices vypíše zdroje Pulse/PipeWire;
+                                    bez --yes ukáže první rámec a nic nezapíše
+      epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                                   [--plan|--yes]
+                                    zachytí obrazovku, zredukuje na průměrnou
+                                    barvu a odešle rámec 14 01; hlásí backend
+                                    portal/X11 a efektivní frekvenci
+      epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                                  [--plan|--yes] [--json]
+                                    vzorkuje CPU/RAM/disk/síť/teplotu v rámci
+                                    panelu 0x22; --once měří a skončí
+      epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                            [--plan|--yes]
+      epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
+      epomaker screen VID PID --clock|--clear|--language zh|en|ja
+                            |--brightness N|--effect N [--plan|--yes]
+                                    odešle obrázek nebo animaci do kanálu panelu
+                                    0x25/0x29, nebo odešle příkaz panelu;
+                                    --plan vytiskne první a poslední stránky v hex
+      epomaker regions              matice regionů podle rodiny (podporováno/proč ne)
+
+  --plan vždy vítězí nad --yes: pojmenuje každý region a každý opcode a nic
+  nezapíše. --family F přepisuje rodinu, když je katalog dvojznačný:
+    yc500 | gen2 | via | ruilianwei. Bez něj je deska, která se řeší na více než
+  jednu rodinu, odmítnuta před jakýmkoli čtením nebo zápisem.
+
+  probe-sweep nikdy neodesílá zápis: přijímán je pouze allowlist čtení a plán je
+  sestaven z read_plan royuan-codec (gen2) nebo modelu regionů, filtrovaný tímto
+  allowlistem před jakýmkoli odesláním (jinak exit 2). Čeká až --wait-ms, než
+  0x8F odpoví před první sondou, spí --gap-ms mezi rámci a --out zapíše mapu JSON,
+  i když sken se přeruší. Timeout zastaví plán, řekne, že deska je hluchá, a
+  nařídí znovu připojit kabel, a zaznamená stav do JSON (deaf, deafAt,
+  deafMessage) — exit 3. --resume-after-timeout čeká --resume-wait-ms (výchozí:
+  --wait-ms) a pokračuje pouze tehdy, když 0x8F znovu odpoví. --stop-on-deaf se
+  přeruší také při podpisu ozvěny (náš vlastní rámec zpět, což HE65 V2 dělá po
+  salvě GET); on a --resume-after-timeout jsou vzájemně se vylučující. Rámec lze
+  zvolit místo plánu: --candidate N (vypsat všechny přes --list-candidates) nebo
+  --frame e5 07 00, surový čtecí rámec posuzovaný podle opcode za volitelným
+  prefixem transportu 0xAA.
+
+  Zápisy se NIKDY nekonají bez --yes. Každá cesta zápisu vyžaduje soubor zálohy
+  na disku pro připojenou desku a tiskne přesné opcode, které odešle. Formy
+  --keymap VALUE: hid:04, consumer:00E9, macro:1,3, raw:0A010000. backup, diff,
+  restore a apply používají model regionů pro čtyři rodiny, včetně ROYUAN:
+  zachycený celek má šest regionů a per_key_lighting je jedním z nich. Stará
+  cesta stránek ROYUAN zůstává dostupná za --legacy-pages (nebo
+  EPOMAKER_LEGACY_PAGES=1) a nikdy nezachytí barvu po klávesách; příkaz vytiskne,
+  kterou cestu použil.
+  VID/PID přijímají hex (3151) nebo formu s prefixem 0x.
+"cli.help.mouse": |
+  epomaker mouse — čte a zapisuje každé nastavení myši CH585 samostatně
+
+  POUŽITÍ:
+      epomaker mouse VID PID [--get] [--set KLÍČ=HODNOTA ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NÁZEV] [--gap-ms N]
+
+  Čtení (--get, nebo nic): jeden GET na nastavení, jeden rámec každý, s --gap-ms mezi nimi, a načtená hodnota:
+      dpi        GET_SENSOR_DPI  0x90 [profil]   (8 stupňů)
+      polling    GET_POLLING_RATE 0x88
+      keyresp    GET_KEY_RESPONSE 0x8C
+      motion     GET_MOTION_SYNC  0x94
+      angle      GET_ANGLE_TUNE   0x98
+      alwaysfire GET_DOWNCOUNT    0x8B
+      lift       GET_LIFT_CUTOFF  0x91
+      debounce   GET_DEBOUNCE     0x84
+      wheel      GET_WHEEL_RELEASE_TIME 0x85
+      line       GET_LINE_CORRECTION 0x92
+      ripple     GET_RIPPLE_CONTROL  0x93
+      killmode   GET_FPS_20000    0x95
+      led        GET_RECEIVER_LED 0x99
+      profile    GET_PROFILE      0x82
+
+  Zápisy (--set, každý jeden rámec):
+      --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — seznam se stane stupni (1..=8); aktuální slot zůstane, pokud ještě existuje
+      --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)
+      --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)
+      --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)
+      --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)
+      --set always-fire=120       SET_DOWNCOUNT 0x0B (sekundy, 1..=255)
+      --set lift-off=1            SET_LIFT_CUTOFF 0x11 (index 0..=2 senzoru)
+      --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)
+      --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)
+      --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)
+      --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)
+      --set kill-mode=on          SET_FPS_20000 0x15 (on|off; je to tentýž rámec)
+      --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (režim,rychlost,jas,RGB; zapne LED)
+      --set receiver-led=off      SET_RECEIVER_LED 0x19 s bajtem 8 = 1
+      --set profile=1             SET_PROFILE 0x02 (onboard profil 0..=7)
+
+  Každý zápis: načte hodnotu předtím (1 rámec, GET téhož bloku), vytiskne rámec v hex, počká 10 ms, odešle, počká 100 ms, znovu načte týž blok a porovná. Bez --yes se nic neodesílá; --plan vítězí nad --yes.
+
+  --dpi-min N (výchozí 50), --dpi-max N (výchozí 12000) a --dpi-step N (výchozí 50) jsou rozsah použitý tímto příkazem: všechny tři pocházejí z příkazového řádku, nikdy z modelu (příkaz se katalogu neptá), a strop je to, co drát zná — 16 bitů. Každý stupeň `--set dpi=` je před jakýmkoli rámcem ověřen vůči tomuto rozsahu a kroku; `--dpi-min` nad `--dpi-max`, krok 0 nebo hodnota, která se nevejde do u16, jsou typovaná chyba použití, s příkazem končícím bez dotyku HID. --sensor NÁZEV (paw3395 výchozí, paw3399, paw3950, paw3311, s205) volí tabulku lift-off a odmítá, co senzor nedeklaruje.
+
+  --set polling přijímá celou tabulku (125..8000 Hz); model bez 8K vrátí při opětovném načtení jinou frekvenci a příkaz se přeruší — rozhoduje kontrola. --family F ověřuje pouze dvojznačný pár USB (ch585|gen2|yc500); příkaz kvůli ní rámec nemění.
+
+  Zápisy označené NEOVĚŘENO NA HARDWARU: rámce pocházejí z kodeku (re/vendor/bundle.pretty.js:73819-73822, 75700-76230), nikoli ze snímku.
+"cli.help.mouse_remap": |
+  epomaker mouse remap — přemapuje 16 tlačítek myši (obrazovka 改键设置)
+
+  POUŽITÍ:
+      epomaker mouse remap VID PID [--get] [--set N=FUNKCE ...] [--profile N] [--plan|--yes]
+
+  Bez --set příkaz načte a vytiskne aktuální mapu, jeden GET_ALL_BUTTONS 0x81 (1 rámec). S --set je výchozím plán: bez --yes se neodešle žádný rámec. --plan vítězí nad --yes. Každé změněné tlačítko je SET_BUTTON 0x00, s kadencí dodavatele (10 ms předtím, 1 rámec, 100 ms potom); nakonec se znovu načte celý blok a každé tlačítko se porovná — rozkol se přeruší bez opětovného odeslání.
+
+  FUNKCE (ty z obrazovky 改键设置; bundle.pretty.js:80451-80575):
+      left|esquerdo        levé tlačítko               01 00 F0 00
+      right|direito        pravé tlačítko                01 00 F1 00
+      middle|meio          prostřední tlačítko (klik)       01 00 F2 00
+      back|voltar          zpět                       01 00 F3 00
+      forward|avançar      vpřed                      01 00 F4 00
+      scroll-up            kolečko nahoru               01 00 F5 01
+      scroll-down          kolečko dolů              01 00 F5 FF
+      dpi                  cyklus DPI                 14 00 00 00
+      dpi+ | dpi-          DPI plus / DPI minus         14 00 01|02 00
+      profile              cyklus profilu              08 00 03 00
+      profile+ | profile-  profil plus / minus          08 00 01|02 00
+      disabled             zakáže tlačítko           00 00 00 00
+      key:COD             jedna klávesa (HID, 1..255)       00 00 COD 00
+      shortcut:C1,C2      zkratka až 3 kódů       00 C1 C2 C3
+      macro:ID[:MODO]     makro (MODO = repeat|always|release)
+      media:COD           mediální klávesa (16 bitů)
+      system:COD          surový systémový kód (16 bitů)
+      fire:ALVO[:MS[:N]]  střelecká klávesa (cíl 0x04..0xF2)
+      recoil:ARMA[:MODO]  zpětný ráz u zbraně 0..=15         16 04|06|07 ARMA 00
+                          (MODO = sensitive|hold|toggle; výchozí sensitive)
+      gun+ | gun-         výměna zbraně klávesou      16 01 | 16 02 00 00
+      gun-loop            výměna zbraně v cyklu       16 03 00 00
+
+  Čtyři řádky skupiny 22 (`recoil`, `gun+`, `gun-`, `gun-loop`) nejsou keykódy: dodavatel je zapisuje jako funkci tlačítka, bajt 1 = metoda a bajt 2 = zbraň (`re/analysis/js/index.beauty.js:10401-10406` a `:98927`). Objevují se pouze na obrazovce 改键设置 modelu s `other.hasRecoilControl`; u desky bez zpětného rázu se rámec sestaví, ale firmware na něj nemá odpověď.
+
+  Příklady:
+      epomaker mouse remap 3151 5030
+      epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
+      epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
+"cli.help.music": |
+  epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                         [--gain N] [--tilt N] [--contrast N] [--release N]
+                         [--min-db N] [--max-db N] [--attack-frames N]
+                         [--plan|--yes] [--json]
+  epomaker music --list-devices [--json]
+
+  Zachytí monitor sinku (Pulse/PipeWire přes libpulse-simple, nebo parec), analyzuje 2048 vzorků s hop 1024 a odešle 64bajtový rytmický rámec (52 59 0d 00 ...) na iteraci, až do --duration nebo Ctrl-C.
+
+    --family F        popisek rodiny ve zprávě (yc500|gen2|via|ruilianwei)
+    --duration S      celkový čas v sekundách (výchozí: až do Ctrl-C)
+    --device SINK     zdroj Pulse; výchozí @DEFAULT_MONITOR@ (monitor aktuálního sinku)
+    --list-devices    vypíše zdroje, které zvukový server vystavuje, a skončí
+    --fps N           strop snímků za sekundu (výchozí: bez stropu, ~46.9 fps)
+    --gain N          1..20 (výchozí 10)
+    --tilt N          0..2 (výchozí 0.5)
+    --contrast N      0.5..4 (výchozí 2)
+    --release N       0.5..0.99 (výchozí 0.85)
+    --min-db N        -80..-20 (výchozí -60)
+    --max-db N        -20..20 (výchozí 0)
+    --attack-frames N 1..20, celé číslo (výchozí 5)
+    --plan            ukáže první rámec a konfiguraci, bez otevření HID
+    --yes             otevře HID a zapíše rámce
+    --json            konečný souhrn v jednom řádku JSON
+
+  Sedm rozsahů výše a výchozí hodnoty jsou z Configure služby rytmu dodavatele (rhythm_analysis.RhythmAnalysisService), zkontrolované v balíku v crates/epomaker-daemon/src/music.rs. Hodnota mimo rozsah je odmítnuta typovanou chybou před otevřením HID. Samotný rámec nadále používá změřenou křivku daemona dodavatele (epomaker-music); tyto parametry jsou vystavená a ověřená konfigurační povrch, nikoli druhý analyzátor.
+
+  Bez --yes se nic nezapisuje: jeden rámec se zachytí, vytiskne v hex, a příkaz skončí. NEOVĚŘENO NA HARDWARU: rámec 52 59 0D pochází z cesty iot_manager a nikdy nebyl potvrzen na HE65 V2 3151:5030.
+"cli.help.oled_panel": |
+  epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                              [--plan|--yes] [--json]
+
+  Načte CPU, RAM, disk, síť a teplotu z jádra, sestaví rámec 0x22 systémového OLED panelu a odešle ho. --once měří jednou a skončí; --interval opakuje až do Ctrl-C.
+
+    --family F     popisek rodiny ve zprávě (yc500|gen2|via|ruilianwei)
+    --mount PATH   bod připojení změřený přes statvfs (výchozí: /)
+    --once         jedno měření a konec (výchozí, když není dán --interval)
+    --interval S   sekundy mezi měřeními; opakuje až do Ctrl-C
+    --plan         ukáže panel a rámec, bez otevření HID
+    --yes          otevře HID a zapíše rámec
+    --json         souhrn v jednom řádku JSON
+
+  Bez --yes se nic nezapisuje. Selhání čtení všech zdrojů končí jasnou zprávou, místo odeslání panelu nul. NEOVĚŘENO NA HARDWARU: rámec 0x22 nikdy nebyl potvrzen na HE65 V2 3151:5030.
+"cli.help.perkey": |
+  epomaker light perkey — vrstva barvy po klávesách (0x8C čte, 0x0C zapisuje, 126×3)
+
+  POUŽITÍ:
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+
+  --get načte přesně sedm stránek LOAD_CUSTOM_LAYER (0x8C) a vytiskne 126 trojic; slot, který existuje ve změřené tabulce HE65 V2, vychází s názvem klávesy. --out zapíše soubor s 378 byty a původem (vid:pid, rodina, datum); --json vytiskne tutéž informaci v JSON.
+
+  --set sestaví rámec SAVE_CUSTOM_LAYER (0x0C) a vytiskne opcode, stránky, checksum a diff bajt po bajtu vůči načtené vrstvě. Bez --yes se nic neodesílá. Zápis nejprve načte celou vrstvu (snímek), odešle sedm stránek a s --verify znovu načte sedm a porovná bajt po bajtu; rozkol obnoví snímek v paměti, znovu načte a řekne konečný verdikt (ok / obnoveno / selhalo).
+
+  --restore FILE přepíše vrstvu byty ze souboru --out, ověří velikost (378) a rodinu a vždy zkontroluje opětovným načtením sedmi stránek.
+
+  --one-key-probe dělá lavicový test v jediném běhu: načte, změní pouze danou trojici, zapíše, znovu načte, porovná a obnoví původní byty. Pokud jakýkoli krok selže, pokusí se o obnovu a hlásí — žádný druhý ruční příkaz neexistuje. Vyžaduje --yes.
+
+  SLOT je index 0..125 vrstvy (přijímá také 0x..), ale projde pouze tehdy, když je ve změřené tabulce; KEY je název klávesy (Q, ShiftLeft, Space, ArrowUp …), vyřešený přes led_map. RRGGBB je šest hex číslic.
+
+  Typovaná odmítnutí: soubor se špatnou velikostí (nebo bez hlavičky), slot/klávesa mimo tabulku, barva mimo rozsah a čtení, které selhalo (vrstva se nikdy nevymýšlí). Žádný zápis bez --yes; --one-key-probe bez --yes je odmítnut před otevřením desky. Zápis označen NEOVĚŘENO NA HARDWARU: rámce pocházejí z kodeku.
+
+  Čtení, které neodpovídá: příkaz řekne, jaké selhání to bylo — ozvěna (rámec 0x8C se vrací totožný s požadavkem, změřeno na skutečné HE65 V2 dne 2026-12-05) nebo nesoulad opcode (odpověď přišla s jiným opcode) — a nikdy nezapisuje. S --get --json selhání vychází jako {"error": {"kind": "echo" | "opcode_mismatch", ...}, "sent": false}; dalším krokem je čtení opakovat v nové session, bez automatického odpojení a připojení. V tomto firmwaru kanál barvy po klávesách neodpověděl, takže není plán ani zápis k nabídnutí.
+"cli.help.profile": |
+  epomaker profile — načte aktivní profil a vymění profil jedním rámcem
+
+  POUŽITÍ:
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+
+  Bez --set: načte aktivní profil přes GET_PROFILE (0x84 v gen2, 0x85 v yc500) a vytiskne číslo. Jeden rámec, nic víc.
+
+  S --set N: vymění profil přes SET_PROFILE (0x04 v gen2, 0x05 v yc500). Pouze jeden rámec: počká 10 ms, odešle, počká 100 ms, znovu načte 0x84 a porovná. Bez --yes příkaz vytiskne plán v hex a neotevírá zařízení; --plan vítězí nad --yes. Před zápisem se nečte žádná keymapa.
+
+  --family F (yc500|gen2) řeší dvojznačný pár USB — 3151:5030 je v katalogu mapován na obě rodiny, takže HE65 V2 vyžaduje --family gen2.
+
+  Zápis označen NEOVĚŘENO NA HARDWARU: rámec pochází z kodeku (base_1ce4de03.pretty.js:167-171), nikoli ze snímku na této desce.
+"cli.help.profile_copy": |
+  epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+
+  Zkopíruje základní keymapu (128 slotů) profilu N do profilu M v gen2:
+
+    1. osm čtení 0x8A zdrojového profilu, 30 ms mezi stránkami (512 B);
+    2. 300 ms přistání — salva čtení končí před zápisem;
+    3. deset zápisů 0x0A po 56 B do cílového profilu, commit na posledním;
+    4. osm čtení 0x8A cíle, porovnaných bajt po bajtu se zdrojem.
+
+  Z cílového profilu se před zápisem nic nečte. Bez --yes příkaz vytiskne plán v hex (hlavička prvního a posledního zápisového rámce), počet rámců a popisek NEOVĚŘENO NA HARDWARU; --plan vítězí nad --yes a neotevírá zařízení.
+
+  --from/--to: 0..=3 v gen2 (4 profily). yc500 je odmítnut: přenáší 504 z 512 bytů vrstvy, takže sloty 126 a 127 cíle by zůstaly nedefinované.
+
+  --family F (yc500|gen2) řeší dvojznačný pár USB před jakýmkoli rámcem.
+"cli.help.screen": |
+  epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                          [--plan|--yes]
+  epomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]
+                          [--page-ms N] [--plan|--yes]
+  epomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N
+                          |--effect N [--plan|--yes]
+
+  Kanál obrázku/OLED aplikace (0x25 RGB565, 0x29 RGB888, 0x27 jazyk, 0x28 hodiny, 0x2B efekt, 0x2E jas, 0xAC vyčistit), nad 64bajtovým feature reportem. Jiná cesta než `screen-sync`, který posílá průměrnou barvu v rámci 14 01 klávesnice.
+
+  OBRÁZEK  --image PATH
+    Panel vychází z rozměrů souboru; přijímány jsou pouze presety kodeku: 320x172, 240x240 a 394x142. Jakákoli jiná velikost je odmítnuta typovanou chybou před otevřením HID. Obrázek se převádí na RGB565 (2 B/pixel, big-endian) nebo RGB888 (3 B/pixel, pořadí kanálů artefaktem dodavatele nestanoveno). Nahrání zabírá vrstvu 1.
+
+    --format rgb565|rgb888  formát payloadu (výchozí: rgb565)
+    --page-ms N             pauza mezi stránkami (výchozí: 5 ms)
+
+  ANIMACE  --animation DIR --delay-ms N
+    Soubory obrázků adresáře, v pořadí názvů, se stanou snímky 0, 1, 2… hlavičky (frameCount = celkem, delay = N u každého). Všechny musí mít tutéž geometrii a celek nepřekročí limit panelu (50 pro 320x172). --delay-ms je povinné a platí 1..=255: 0 je značka statického obrázku.
+
+  JEDNODUCHÉ PŘÍKAZY
+    --clock           systémové hodiny v rámci 0x28 (místní čas)
+    --clear           vyčistí obrazovku s 0xAC a zkontroluje ack AC AA AA 55 55
+    --language L      zh | en | ja (0x27)
+    --brightness N    0..=100 (0x2E)
+    --effect N        0..=255, surový bajt — dodavatel nepublikuje slovní zásobu (0x2B)
+
+  --plan vytiskne plán v hex a neotevírá zařízení; --plan vítězí nad --yes. Bez --yes se nic neodesílá. NEOVĚŘENO NA HARDWARU: rámce pocházejí z kodeku, nikoli ze snímku z této lavice. Cesta obrázku před zápisem nic nečte (žádná salva čtení).
+"cli.help.screen_sync": |
+  epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                               [--plan|--yes]
+
+  Zachytí obrazovku (portál ScreenCast, když je session Wayland, jinak X11 MIT-SHM), zredukuje průměrnou barvu a odešle 64bajtový rámec barvy obrazovky (14 01 RR GG BB ...), jednou za iteraci, až do --duration nebo Ctrl-C. Hláší, který backend zachytil, a efektivní frekvenci.
+
+    --monitor N    index monitoru; 0 = primární (výchozí)
+    --fps N        strop snímků za sekundu (výchozí: 10)
+    --duration S   celkový čas v sekundách (výchozí: až do Ctrl-C)
+    --plan         ukáže barvu, rámec a backend, bez otevření HID
+    --yes          otevře HID a zapíše rámce
+
+  Bez --yes se nic nezapisuje. NEOVĚŘENO NA HARDWARU: slovo 0x0114 (byty 14 01) a checksum pocházejí z cesty iot_manager a nikdy nebyly potvrzeny na HE65 V2 3151:5030.
+"cli.help.settings": |
+  epomaker settings — čte a zapisuje každé nastavení konfigurace samostatně
+
+  POUŽITÍ:
+      epomaker settings VID PID [--get] [--set KLÍČ=HODNOTA ...] [--plan|--yes]
+                                [--family F]
+
+  Čtení (--get, nebo nic): jeden GET na nastavení, jeden rámec každý, a načtená hodnota:
+      debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)
+      sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)
+      autoos    GET_AUTOOS    0x97
+      kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)
+
+  Zápisy (--set, jeden na flag, každý jeden rámec):
+      --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)
+      --set sleeptime=N         SET_SLEEPTIME 0x11, N ve čtyřech časovačích
+      --set sleeptime=a,b,c,d   totéž, BT/2.4G/klid BT/klid 2.4G v minutách
+      --set autoos=0|1          SET_AUTOOS    0x17
+      --set kboption=HEX        SET_KBOPTION  0x09, pět bytů: os, fn, anti, rt/25, wasd (pouze gen2: yc500 nemá setter)
+  Formy --debounce=N, --sleeptime=N, --autoos=N a --kboption=HEX platí stejně.
+
+  Každý zápis: vytiskne „předtím“, rámec v hex, počká 10 ms, odešle, počká 100 ms, znovu načte týž blok a porovná. Bez --yes se nic neodesílá; --plan vítězí nad --yes. Před zápisem se nečte žádná keymapa.
+
+  Opcode, který se vrátí jako ozvěna, je hlášen jako „nepodporováno na této desce“ se změřeným důvodem (HE65 V2: 0x89 a 0x8C) a znovu se neodesílá; zápis, který by na něm závisel, se nekoná. Exit 3, když některé čtení není podporováno.
+
+  --family F (yc500|gen2) řeší dvojznačný pár USB jako 3151:5030. Zápisy označené NEOVĚŘENO NA HARDWARU: rámce pocházejí z kodeku (base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), nikoli ze snímku.
+"cli.help.sled": |
+  epomaker sled — boční světlo (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)
+
+  POUŽITÍ:
+      epomaker sled VID PID [--get] \
+          [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \
+                [,color=RRGGBB]] [--plan|--yes] [--family F]
+
+  effect přijímá klíč dodavatele (LightBreath), popisek EN (Dynamic Breathing) nebo ZH (呼吸), a také wire id rodiny. gen2 používá {0,1,2,3,4,5,6,14,15}; yc500 používá {0,1,2,3,4,5,20,21,22} — efekt, který existuje pouze v jiné rodině, je odmítnut s důvodem, nikoli přemapován.
+
+  Rychlost bočního světla jde doslovně (1..4 v praxi, bez inverze). Bez --yes se nic neodesílá; --plan vítězí nad --yes. Zápis = jeden rámec + porovnané zpětné načtení, označené NEOVĚŘENO NA HARDWARU.
+"cli.help.via_export": |
+  epomaker via-export VID PID --out FILE.json [--family via]
+
+  Načte dynamickou keymapu jedné z deseti desek QMK/VIA katalogu a zapíše JSON, který VIA otevře:
+
+    * vestavěnou oficiální definici (tutuž z via-registry, bajt po bajtu jako dodavatele): name, vendorId, productId, matrix, layouts.keymap, keycodes…;
+    * `version: 1`, `layout_options: 0` a `layers: N` (N pochází z 0x11 desky);
+    * `keymap`: N vrstev, jedna položka na fyzický slot oficiálního rozvržení, v pořadí, v jakém je KLE publikuje.
+
+  Čtení: 0x01 (verze protokolu, kontrolovaná vůči minimu 9), 0x11 (počet vrstev) a bloky 0x12 keymapy (28 B na report). Žádný zápis do zařízení — výstupní soubor nevyžaduje --yes.
+
+  --family via je přijato jako potvrzení; bez něj je deska vyřešena párem USB ve via-registry. Pár, který není mezi deseti deskami, je odmítnut se seznamem modelů.
+"cli.help.wireless": |
+  epomaker wireless — připojení 2.4G/Bluetooth funkcí keymapy (tag 0x0E)
+
+  POUŽITÍ:
+      epomaker wireless channels [--json]
+                                    pět kanálů Bluetooth a pevné cíle,
+                                    se čtyřmi byty, které jdou do slotu
+      epomaker wireless status VID PID [--json]
+                                    načte 0x8F a ukáže surový bajt připojení
+      epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|android|ios] [--family gen2|yc500] [--json]
+      epomaker wireless plan --pair 24g|bt [...]        (totéž)
+      epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (totéž)
+
+  V gen2/yc500 neexistuje rámec výměny kanálu: plán zapisuje funkci 0x0E do keymapy. `plan` nikdy nic neodesílá; vytiskne slot a rámec slot write (0x0A v gen2, 0x13 v yc500), aby ho writeflow použil.
+
+  `status` dělá pouze GET. 0xF7 dongle 2.4G je jiný příkaz (`epomaker status`).
+"cli.advanced.combo": "kombo  : %{a0}"
+"cli.advanced.counts": "počty : %{a0}"
+"cli.advanced.dks_make_break_mm": "dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm"
+"cli.advanced.dpi": "dpi    : %{a0}"
+"cli.advanced.dpi_expects_an_integer_value": "dpi očekává celočíselnou hodnotu"
+"cli.advanced.entry_bytes": "entry  : %{a0} (%{a1} bytů)"
+"cli.advanced.expected_a_byte_got": "očekáván bajt, přišlo `%{a0}`"
+"cli.advanced.expected_an_integer_got": "očekáváno celé číslo, přišlo `%{a0}`"
+"cli.advanced.expected_millimetres_got": "očekávají se milimetry, přišlo `%{a0}`"
+"cli.advanced.expects_four_bytes_a_b_c": "%{a0} očekává čtyři bajty a,b,c,d"
+"cli.advanced.levels": "úrovně : %{a0}"
+"cli.advanced.os_unknown": "--os neznámé: `%{a0}`"
+"cli.advanced.range": "rozsah  : %{a0}..=%{a1}"
+"cli.advanced.range_expects_min_max_got": "--range očekává MIN-MAX, přišlo `%{a0}`"
+"cli.advanced.range_expects_min_max_step": "--range očekává MIN-MAX:STEP"
+"cli.advanced.range_expects_min_max_step_got": "--range očekává MIN-MAX:STEP, přišlo `%{a0}`"
+"cli.advanced.range_mm_step": "rozsah  : %{a0}..=%{a1} mm, krok %{a2}"
+"cli.advanced.slot": "slot   : %{a0}"
+"cli.advanced.step_override": "krok  : %{a0} (%{a1} override)"
+"cli.advanced.travel_expects_an_mm_value": "travel očekává hodnotu v mm"
+"cli.advanced.travel_mm": "travel : %{a0} mm"
+"cli.advanced.unknown_advanced_subcommand": "neznámý podřízený příkaz advanced: `%{a0}`"
+"cli.advanced.unknown_sensor": "neznámý senzor: `%{a0}`"
+"cli.board.is_not_in_the_catalogue_nothing": "%{a0}:%{a1} není v katalogu; nic nebylo otevřeno"
+"cli.board.no_reversible_family_in_the_catalogue": "v katalogu žádná reverzibilní rodina"
+"cli.board.uses_the_per_region_path_not": "%{a0} používá cestu po regionech, nikoli profil ROYUAN"
+"cli.cli.family_unknown_use_gen2_or_yc500": "--family neznámá: `%{a0}`; použijte gen2 nebo yc500"
+"cli.cli.family_unknown_use_yc500_gen2_via": "--family neznámá: `%{a0}`; použijte yc500, gen2, via nebo ruilianwei"
+"cli.cli.os_unknown_use_win_mac_android": "--os neznámé: `%{a0}`; použijte win, mac, android nebo ios"
+"cli.cli.os_unknown_use_win_mac_ios": "--os neznámé: %{a0}; použijte win, mac, ios nebo android"
+"cli.cli.unknown_argument": |-
+  neznámý argument: %{a0}
+  %{a1}
+"cli.cli.unknown_flag": "neznámý flag: %{a0}"
+"cli.cli.unknown_subcommand": |-
+  neznámý podřízený příkaz: %{a0}
+  %{a1}
+"cli.cli.unknown_subcommand_2": |-
+  neznámý podřízený příkaz: `%{a0}`
+
+  %{a1}
+"cli.common.dry_run_nothing_was_sent": "dry-run: nic nebylo odesláno"
+"cli.common.dry_run_nothing_was_sent_use": "dry-run: nic nebylo odesláno; pro zápis použijte --yes"
+"cli.common.frame": "rámec  : %{a0}"
+"cli.common.frame_2": "  rámec     : %{a0}"
+"cli.common.frame_3": "rámec: %{a0}"
+"cli.common.frame_4": "     rámec: %{a0}"
+"cli.common.no_keymap_is_read_before_the": "  před zápisem se nečte žádná keymapa"
+"cli.common.off": "vypnuto"
+"cli.common.on": "zapnuto"
+"cli.common.page": "  stránka %{a0}: %{a1}"
+"cli.common.path_region": "cesta: region (%{a0})"
+"cli.common.read_back": "zpětné načtení: %{a0}"
+"cli.common.target": "cíl: %{a0}"
+"cli.common.text": "%{a0}: %{a1}"
+"cli.common.unverified": "NEOVĚŘENO NA HARDWARU"
+"cli.effects.color_is_not_hex": "barva: %{a0} není hex"
+"cli.effects.color_is_not_rrggbb": "barva: %{a0} není RRGGBB"
+"cli.effects.effect_does_not_exist_in_side": "efekt %{a0} neexistuje v bočním světle %{a1} (id %{a2})"
+"cli.effects.effects_ids": |2
+
+  %{a0} — %{a1} efektů, id %{a2}
+"cli.effects.error_get_reads_and_set_writes": "chyba: --get čte a --set zapisuje: zvolte jedno na volání"
+"cli.effects.fixed_colour": "pevná barva"
+"cli.effects.get_sledparam_outside_the_layout": "GET_SLEDPARAM mimo rozvržení: %{a0}"
+"cli.effects.id_vendor_key_en_zh": |2
+    id  klíč dodavatele    EN                    ZH
+"cli.effects.led_effects_of_the_mode_field": |
+  efekty LED pole režimu (SET_LEDPARAM 0x07)
+"cli.effects.plan_side_light_change_1_write": "plán: výměna bočního světla (%{a0}), 1 zápisový rámec"
+"cli.effects.read_1_get_sledparam_0x88_the": "  čtení 1 : GET_SLEDPARAM 0x88 — stav předtím (1 rámec)"
+"cli.effects.read_2_get_sledparam_0x88_the": "  čtení 2 : GET_SLEDPARAM 0x88 — kontrola (1 rámec)"
+"cli.effects.set_does_not_know_use_effect": "--set nezná %{a0}; použijte effect, speed, brightness, option, dazzle, color"
+"cli.effects.set_expects_key_value_got": "--set očekává KLÍČ=HODNOTA, přišlo %{a0}"
+"cli.effects.set_needs_color_rrggbb_or_r": "--set potřebuje color=RRGGBB (nebo r=, g= a b=)"
+"cli.effects.set_needs_effect_speed_and_brightness": "--set potřebuje effect, speed a brightness"
+"cli.effects.side_light": "boční světlo: %{a0}"
+"cli.effects.side_light_before": "boční světlo předtím: %{a0}"
+"cli.effects.side_light_set_sledparam_0x08_effects": |2
+
+    boční světlo (SET_SLEDPARAM 0x08) — %{a0} efektů, id %{a1}
+"cli.effects.side_light_speed_brightness_option_colour": "boční světlo %{a0} (%{a1} / %{a2}), rychlost %{a3}, jas %{a4}, volba %{a5}, %{a6}, barva %{a7} %{a8} %{a9}"
+"cli.effects.speed_brightness_option_colour": "%{a0} (%{a1}), rychlost %{a2}, jas %{a3}, volba %{a4}, %{a5}, barva %{a6} %{a7} %{a8}"
+"cli.effects.unknown_family_use_gen2_yc500_all": "neznámá rodina: %{a0} (použijte gen2|yc500|all)"
+"cli.effects.verdict_the_side_light_changed_in": "verdikt: boční světlo se ve firmwaru změnilo"
+"cli.effects.write_set_sledparam_0x08": "  zápis   : SET_SLEDPARAM 0x08 — %{a0}"
+"cli.error.above_the_maximum": "%{a0}: %{a1} nad maximem %{a2}"
+"cli.error.error": "chyba: %{a0}"
+"cli.error.family_does_not_match_the_one": "rodina %{a0} neodpovídá té, kterou katalog deklaruje pro desku (%{a1})"
+"cli.error.gap_ms_is_not_a_number": "--gap-ms: %{a0} není číslo"
+"cli.error.hardware": "hardware: %{a0}"
+"cli.error.invalid_backup": "neplatná záloha: %{a0}"
+"cli.error.io_at": "IO v %{a0}: %{a1}"
+"cli.error.is_not_a_hex_byte": "%{a0}: %{a1} není hex bajt"
+"cli.error.is_not_a_number": "%{a0}: %{a1} není číslo"
+"cli.error.operation_refused": "operace odmítnuta: %{a0}"
+"cli.error.outside_0": "%{a0}: %{a1} mimo 0..=%{a2}"
+"cli.error.requires_a_value": "%{a0} vyžaduje hodnotu"
+"cli.error.speaks_neither_royuan_yc500_nor_gen2": "%{a0} nemluví ROYUAN yc500/gen2; tato cesta zápisu ji neřídí"
+"cli.error.the_board_resolves_to_more_than": "deska se řeší na více než jednu rodinu (%{a0}); před zápisem předejte --family yc500|gen2|via|ruilianwei"
+"cli.error.there_is_no_on_disk_backup": "pro tuto desku v %{a0} není záloha na disku; před zápisem spusťte `epomaker backup`"
+"cli.error.this_backup_is_from_but_the": "tato záloha je z %{a0}, ale připojená deska je %{a1} (rozdíl v %{a2}); obnova odmítnuta, nic nebylo zapsáno"
+"cli.error.unknown_command": "neznámý příkaz: %{a0}"
+"cli.extras.0x_is_on_the_blocklist": "0x%{a0} %{a1} je na bloklistu: %{a2}"
+"cli.extras.ack_outside_the_layout": "ack mimo rozvržení: %{a0}"
+"cli.extras.bitfield_is_not_hex": "bitfield %{a0} není hex"
+"cli.extras.bytes_20_64_are_padding_yes": "  (byty 20..64 jsou padding; --yes odesílá)"
+"cli.extras.colours": "--colours %{a0}: %{a1}"
+"cli.extras.expected_on_off_or_1_0": "%{a0}: očekáváno on/off (nebo 1/0), přišlo %{a1}"
+"cli.extras.forecast_expected_temp_status": "--forecast %{a0}: očekáváno TEMP,STATUS"
+"cli.extras.forecast_expects_temp_status_e_g": "--forecast očekává TEMP,STATUS (např. 22,1)"
+"cli.extras.forecast_status": "--forecast status"
+"cli.extras.forecast_temp": "--forecast temp"
+"cli.extras.frame_s_nothing_was_sent": "%{a0}: %{a1} rámců, nic nebylo odesláno"
+"cli.extras.frame_s_sent_not_verified_on": "%{a0}: odesláno %{a1} rámců (NEOVĚŘENO NA HARDWARU)"
+"cli.extras.get_kboption_outside_the_layout": "GET_KBOPTION mimo rozvržení: %{a0}"
+"cli.extras.get_report_outside_the_layout": "GET_REPORT mimo rozvržení: %{a0}"
+"cli.extras.hex_with_odd_number_of_digits": "%{a0}: hex s lichým počtem číslic"
+"cli.extras.invalid_pid": "neplatné PID"
+"cli.extras.invalid_vid": "neplatné VID"
+"cli.extras.is_not_hexadecimal": "%{a0} není hexadecimální"
+"cli.extras.kbopt": "kbopt: %{a0}"
+"cli.extras.kbopt_bitfield": "kbopt: bitfield %{a0}"
+"cli.extras.kbopt_reply_outside_the_layout": "kbopt: odpověď mimo rozvržení: %{a0}"
+"cli.extras.kboption_0x06_0x86_is_the_yc500": "kboption 0x06/0x86 je bitfield yc500; v gen2 jsou možnosti v `settings`"
+"cli.extras.kboption_channel_bitfield_mac_win_lock": "kboption : kanál %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}"
+"cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave": "kboption --set očekává BITFIELD,FNMATRIX,POWERSAVE (např. C4,1,1)"
+"cli.extras.kind_is_not_16_or_24": "--kind: %{a0} není 16 ani 24"
+"cli.extras.macro_legacy_empty_blob": "macro-legacy: --blob prázdný"
+"cli.extras.macro_legacy_is_yc500_base_class": "macro-legacy je 0x0B základní třídy yc500; v gen2 je SET_MACRO už 0x0B přes `epomaker macro`"
+"cli.extras.macro_legacy_slot_n_blob_hex": "macro-legacy --slot N --blob HEX"
+"cli.extras.magnetism_pick_at_least_one_of": "magnetism: zvolte alespoň jedno z --stream, --cal-min, --cal-max, --mode"
+"cli.extras.mled": "mled : %{a0}"
+"cli.extras.mled_reply_outside_the_layout": "mled : odpověď mimo rozvržení: %{a0}"
+"cli.extras.mode": "režim : %{a0}"
+"cli.extras.mode_is_not_comfort_sensitive_gaming": "--mode: %{a0} není comfort, sensitive, gaming ani custom"
+"cli.extras.mode_reply_outside_the_layout": "režim : odpověď mimo rozvržení: %{a0}"
+"cli.extras.not_reported": "nehlášeno"
+"cli.extras.oled": "oled : %{a0}"
+"cli.extras.oled_flash": "oled : %{a0} (flash %{a1})"
+"cli.extras.oled_reply_outside_the_layout": "oled : odpověď mimo rozvržení: %{a0}"
+"cli.extras.rate": "frekvence : %{a0}"
+"cli.extras.rate_reply_outside_the_layout": "frekvence : odpověď mimo rozvržení: %{a0}"
+"cli.extras.rate_unknown_index": "frekvence : neznámý index"
+"cli.extras.reply_first_20_bytes": "  odpověď (prvních 20 bytů): %{a0}"
+"cli.extras.report_rate_index": "report-rate: %{a0} (index %{a1})"
+"cli.extras.report_rate_is_not_a_known": "report-rate: %{a0} není známá frekvence (8000/4000/2000/1000/500/250/125)"
+"cli.extras.report_rate_unknown_index_for_this": "report-rate: neznámý index pro tuto rodinu (dodavatel vrací prázdné)"
+"cli.extras.screen_read_0x_ack_reply_payload": "screen-read 0x%{a0}: ack %{a1} — payload odpovědi nedekódován (rozvržení chybí v balíku)"
+"cli.extras.screen_read_width_and_height_are": "screen-read: --width a --height jsou povinné"
+"cli.extras.set_key_magnetism_mode_0x1d": "SET_KEY_MAGNETISM_MODE 0x1D = %{a0}"
+"cli.extras.set_magnetism_cal_0x1c": "SET_MAGNETISM_CAL 0x1C = %{a0}"
+"cli.extras.set_magnetism_maximum_calibration_0x1e": "SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}"
+"cli.extras.set_magnetism_repor_0x1b": "SET_MAGNETISM_REPOR 0x1B = %{a0}"
+"cli.extras.set_oledweather_0x2a_belongs_to_yc500": "SET_OLEDWEATHER 0x2A je z yc500; gen2 příkaz nemá"
+"cli.extras.sku_set_n_company_titanhub": "sku --set N --company TITANHUB"
+"cli.extras.sync_color_colours_path_is_required": "sync-color: --colours PATH je povinné (trojice RGB, až 384 bytů)"
+"cli.extras.the_vendor_only_sends_set_sku": "%{a0} (dodavatel odesílá SET_SKU pouze když company == \"%{a1}\"; předejte --company %{a2})"
+"cli.extras.warning_0x1c_0x1e_start_the_calibration": "varování: 0x1C/0x1E zahájí kalibrační sken (2 s u dodavatele); klávesa během skenu nemá použitelný zdvih"
+"cli.extras.weather_give_at_least_one_forecast": "weather: uveďte alespoň jedno --forecast TEMP,STATUS"
+"cli.fields.band_profiles": "pásmo %{a0}, profily %{a1}"
+"cli.fields.brightness_speed": "jas %{a0}, rychlost %{a1}"
+"cli.fields.does_not_land_on_step": "%{a0}=%{a1} nepadá na krok %{a2} (%{a3})"
+"cli.fields.duplicate_range_in_the_record_two": "duplicitní rozsah v záznamu (dva bloky pro totéž pole)"
+"cli.fields.epomaker_lighting_set_mode_0_brightness": "epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}"
+"cli.fields.epomaker_magnetic_plan_key": "epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}"
+"cli.fields.epomaker_magnetic_plan_key_dead_zone": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}"
+"cli.fields.epomaker_magnetic_plan_key_lift": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}"
+"cli.fields.epomaker_magnetic_plan_key_travel": "epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}"
+"cli.fields.epomaker_mouse_set_dpi": "epomaker mouse %{a0} %{a1} --set dpi=%{a2}"
+"cli.fields.epomaker_settings_set_debounce": "epomaker settings %{a0} %{a1} --set debounce=%{a2}"
+"cli.fields.epomaker_settings_set_sleeptime": "epomaker settings %{a0} %{a1} --set sleeptime=%{a2}"
+"cli.fields.field_with_no_cli_write_see": "pole bez zápisu přes CLI: `%{a0}`; viz sloupec `zápis` v tabulce"
+"cli.fields.fnlayer_does_not_fit_in_layers": "fnLayer %{a0} se nevejde do %{a1} vrstev"
+"cli.fields.inherited_step": "zděděný krok"
+"cli.fields.invalid_vid_pid": "neplatné VID/PID: %{a0} %{a1}"
+"cli.fields.ios": "ios %{a0}"
+"cli.fields.key_expects_a_key_index": "--key očekává index klávesy"
+"cli.fields.key_n_is_required_for_a": "--key N je povinné pro pole po klávesách"
+"cli.fields.key_n_is_required_for_deadzone": "--key N je povinné pro deadzone"
+"cli.fields.key_n_is_required_for_lift": "--key N je povinné pro lift"
+"cli.fields.key_n_is_required_for_travel": "--key N je povinné pro travel"
+"cli.fields.mac": "mac %{a0}"
+"cli.fields.min_max": "min %{a0} > max %{a1} (%{a2})"
+"cli.fields.min_max_step_default": "min %{a0}, max %{a1}, krok %{a2}, výchozí %{a3}"
+"cli.fields.mode_layers": "režim %{a0}, vrstvy [%{a1}]"
+"cli.fields.model_max_dpi": "model %{a0}, max DPI %{a1}"
+"cli.fields.models_match_pick_a_more_specific": |-
+  %{a0} modelů odpovídá %{a1}; zvolte konkrétnější název:
+    %{a2}
+"cli.fields.no": "ne"
+"cli.fields.no_model_matched": "žádný model neodpovídá %{a0}"
+"cli.fields.no_range_of_its_own": "bez vlastního rozsahu"
+"cli.fields.null_absent_from_the_vendor": "null (chybí u dodavatele)"
+"cli.fields.null_the_vendor_record_for_productnum": |2
+
+  null = záznam dodavatele pro %{a0} (productNum %{a1}) publikuje pole jako null.
+  Není to nula: jsou to data, která dodavatel nepublikuje.
+"cli.fields.out": "MIMO %{a0} %{a1}"
+"cli.fields.outside": "%{a0}=%{a1} mimo %{a2} (%{a3})"
+"cli.fields.plan_dry_run_nothing_written_epomaker": |-
+  plán (dry-run, nic se nezapisuje): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}
+               rozsah: %{a3} Hz — hodnota modelu (capabilities.json)
+"cli.fields.plan_dry_run_nothing_written_range": |-
+  plán (dry-run, nic se nezapisuje): %{a0}
+  rozsah: %{a1} — %{a2} uvnitř, krok ok (%{a3})
+"cli.fields.press_range_mm_ends_at_mm": "press_range_mm končí na %{a0} mm, nad obálkou UI dodavatele %{a1}"
+"cli.fields.productnum_fields_with_value_null_from": |+
+  %{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} polí (%{a5} s hodnotou, %{a6} null u dodavatele)
+
+"cli.fields.range_not_declared": "nedeklarovaný rozsah"
+"cli.fields.range_problem_s": "%{a0} problémů rozsahu"
+"cli.fields.ranges_ok_declared_vendor_envelope_respected": "%{a0}: rozsahy ok (%{a1} deklarováno, obálka dodavatele respektována)"
+"cli.fields.reportrate_is_not_among_the_model": "reportRate=%{a0} není mezi hodnotami modelu (%{a1} Hz)"
+"cli.fields.screen_size_has_a_zero_side": "screen.size má nulovou stranu"
+"cli.fields.screen_size_publishes_only_one_side": "screen.size publikuje pouze jednu ze stran (width/height)"
+"cli.fields.set_expects_field_value": "--set očekává POLE=HODNOTA"
+"cli.fields.set_expects_field_value_got": "--set očekává POLE=HODNOTA, přišlo `%{a0}`"
+"cli.fields.stages_step": "%{a0} stupňů, %{a1}..%{a2}, krok %{a3}"
+"cli.fields.step": "%{a0}..=%{a1} (krok %{a2})"
+"cli.fields.step_is_not_positive": "krok %{a0} není kladný (%{a1})"
+"cli.fields.step_mm": "krok %{a0} mm"
+"cli.fields.supported_press_lift": "podporováno=%{a0} press %{a1}, lift %{a2}, %{a3}"
+"cli.fields.this_model_s_record_declares_no": "záznam tohoto modelu pro `%{a0}` nedeklaruje rozsah; hodnotu nelze ověřit"
+"cli.fields.this_model_s_record_does_not": "záznam tohoto modelu nepublikuje reportRate; není rozsah k ověření"
+"cli.fields.too_many_selectors": "příliš mnoho selektorů: %{a0}"
+"cli.fields.unknown_flag": |-
+  neznámý flag: %{a0}
+
+  %{a1}
+"cli.fields.unnamed": "<bez názvu>"
+"cli.fields.value_of_is_not_a_number": "hodnota %{a0} není číslo: `%{a1}`"
+"cli.fields.win": "win %{a0}"
+"cli.fnread.0x90_get_fn_page_the_board": "0x90 GET_FN stránka %{a0}: deska vrátila vlastní požadavek (ozvěna) — na této stránce není vrstva Fn ke čtení"
+"cli.fnread.0x90_get_fn_the_pages_came": "0x90 GET_FN: %{a0} stránek se vrátilo jako vlastní požadavek; nic nebylo zapsáno a není vrstva Fn k vytištění"
+"cli.fnread.all_pages_came_back_as_echo": "všech %{a0} stránek se vrátilo jako ozvěna — tato deska nemá za 0x90 vrstvu Fn (nebo rámec není zapečetěn)"
+"cli.fnread.bound_slot_s_in_pages_of": "%{a0} svázaných slotů v %{a1} stránkách po 64 bytech (%{a2} slotů)"
+"cli.fnread.combo": "kombo %{a0} + %{a1}"
+"cli.fnread.consumer_0x": "consumer 0x%{a0}"
+"cli.fnread.dry_run_plan_does_not_open": "dry-run: --plan neotevírá zařízení"
+"cli.fnread.fn_layer_family_profile_os": "vrstva Fn — rodina %{a0}, profil %{a1}, os %{a2} (%{a3}), %{a4}"
+"cli.fnread.hid": "HID %{a0}"
+"cli.fnread.macro_mode": "makro %{a0} (režim %{a1})"
+"cli.fnread.mds_group_key": "mds skupina %{a0} klávesa %{a1}"
+"cli.fnread.mouse_button": "tlačítko myši %{a0}"
+"cli.fnread.no_function": "bez funkce"
+"cli.fnread.page": "stránka %{a0}"
+"cli.fnread.page_echo_of_the_request_itself": "stránka %{a0}: ozvěna vlastního požadavku — deska na této stránce na 0x90 neodpověděla, takže není slot k dekódování"
+"cli.fnread.pages": "%{a0} stránek"
+"cli.fnread.plan_read_the_fn_layer_0x90": "plán: načíst vrstvu Fn (0x90) — %{a0} stránek, jeden čtecí rámec každý, nic se nezapisuje"
+"cli.fnread.raw": "surový %{a0}"
+"cli.fnread.slot": "  slot %{a0}  [%{a1}]  %{a2}"
+"cli.fnread.snapkey_group_key": "snapkey skupina %{a0} klávesa %{a1}"
+"cli.fnread.special": "speciální %{a0}"
+"cli.fnread.the_frame_is_what_the_codec": "  %{a0}: rámec je to, co kodek sestaví (base_1ce4de03.pretty.js:1336-1345); zapečetěný bajt 7 je to, co nechá HE65 V2 odpovědět místo ozvěny"
+"cli.fnread.there_are_echoed_page_s_in": "  (v tomto načtení jsou stránky v ozvěně)"
+"cli.fnread.transparent_falls_to_base": "průhledná (padá na základ)"
+"cli.fnread.warning_of_page_s_came_back": "varování: %{a0} z %{a1} stránek se vrátilo jako ozvěna"
+"cli.identify.device_id_0x": "device id       : %{a0} (0x%{a1})"
+"cli.identify.device_id_unknown": "device id       : neznámé"
+"cli.identify.identify_opcode_does_not_echo_the": "identify opcode : %{a0} (neopakuje požadavek — přijato alternativní rozvržení)"
+"cli.identify.identify_opcode_echoes_the_request": "identify opcode : %{a0} (opakuje požadavek)"
+"cli.identify.internal_id_0x_u16_le_in": "internal id     : %{a0} (0x%{a1}) — u16 LE v bytech 0-1"
+"cli.identify.remaining_fields_no_non_zero_byte": "zbývající pole: žádný nenulový bajt mimo dekódované"
+"cli.identify.remaining_fields_unknown": "zbývající pole: neznámá (%{a0})"
+"cli.keycode.advanced_variant_s": |2-
+
+  %{a0} pokročilých variant
+"cli.keycode.aliases": "aliasy:  %{a0}"
+"cli.keycode.binding_mouse_button_epomaker_mouse_remap": "vazba:  tlačítko myši — `epomaker mouse remap VID PID --set N=%{a0}`"
+"cli.keycode.button_function_s_they_are_not": |2-
+
+  %{a0} funkcí tlačítek: nejsou to keycodes a nevstupují do tabulky %{a1}
+"cli.keycode.category": "kategorie: %{a0} (%{a1})"
+"cli.keycode.detail": "podrobnost:   %{a0}"
+"cli.keycode.dry_run_frame": "dry-run:  rámec %{a0}"
+"cli.keycode.dry_run_no_keymap_frame_built": "dry-run:  žádný sestavený rámec keymapy; celý slot jde do remapu (SET_BUTTON 0x00), nikoli do 0x0A/0x13"
+"cli.keycode.expects_one_byte_0_255_got": "%{a0} očekává jeden bajt (0-255), přišlo `%{a1}`"
+"cli.keycode.family": "rodina:   %{a0}"
+"cli.keycode.invalid_sample": "neplatný vzorek `%{a0}`: %{a1}"
+"cli.keycode.keycode_s": |2-
+
+  %{a0} keycodů
+"cli.keycode.kind": "druh:     %{a0}"
+"cli.keycode.kind_not_a_keycode": "druh:     %{a0} — NENÍ keycode"
+"cli.keycode.name": "název:     %{a0}"
+"cli.keycode.show_requires_a_name_or_a": "show vyžaduje NAME nebo SPEC"
+"cli.keycode.slot_method": "slot:     [%{a0}]  metoda %{a1}"
+"cli.keycode.slot_value": "slot:     [%{a0}]  hodnota %{a1}"
+"cli.keycode.slot_vendor_page": "slot:     [%{a0}]  stránka dodavatele %{a1}"
+"cli.keycode.source": "zdroj:   %{a0}"
+"cli.keycode.unknown_category_use_hid_system_consumer": "neznámá kategorie: `%{a0}`; použijte hid, system, consumer, mouse nebo firmware"
+"cli.keycode.wire": "drát:     %{a0}"
+"cli.kmread.page_came_back_as_echo_the": "stránka %{a0} se vrátila jako ozvěna: deska neodpověděla (může vyžadovat odpojení a připojení)"
+"cli.kmread.profile_son_pages_bytes": "profil %{a0} son %{a1}: %{a2} stránek, %{a3} bytů"
+"cli.kmread.slot": "  slot %{a0} = %{a1}  %{a2}"
+"cli.kmread.slot_led": "  slot %{a0} = %{a1}  %{a2}  led %{a3}"
+"cli.lighting.get_ledparam_outside_the_layout": "GET_LEDPARAM mimo rozvržení: %{a0}"
+"cli.lighting.get_reads_and_set_writes_pick": "--get čte a --set zapisuje: zvolte jedno na volání"
+"cli.lighting.lighting": "osvětlení: %{a0}"
+"cli.lighting.lighting_before": "osvětlení předtím: %{a0}"
+"cli.lighting.mode_speed_4_brightness_colour_flags": "režim %{a0} (%{a1}), rychlost %{a2}/4, jas %{a3}, barva %{a4}%{a5}, flags %{a6}"
+"cli.lighting.plan_lighting_change_1_write_frame": "plán: výměna osvětlení (%{a0}), 1 zápisový rámec"
+"cli.lighting.read_1_get_ledparam_0x_the": "  čtení 1 : GET_LEDPARAM 0x%{a0} — stav předtím (1 rámec)"
+"cli.lighting.read_2_get_ledparam_0x_the": "  čtení 2 : GET_LEDPARAM 0x%{a0} — kontrola (1 rámec)"
+"cli.lighting.set_does_not_know_use_mode": "--set nezná %{a0}; použijte mode, speed, brightness, r, g, b (a volitelně flags, option)"
+"cli.lighting.set_expects_comma_separated_key_value": "--set očekává KLÍČ=HODNOTA oddělená čárkou, přišlo %{a0}"
+"cli.lighting.set_needs_all_three_colour_components": "--set potřebuje všechny tři složky barvy: r=H, g=H, b=H"
+"cli.lighting.set_needs_mode_speed_and_brightness": "--set potřebuje mode, speed a brightness (navíc r, g a b)"
+"cli.lighting.speed": "speed: %{a0}"
+"cli.lighting.the_frame_comes_from_the_codec": "  %{a0}: rámec pochází z kodeku (led.rs, SET_LEDPARAM), nikoli ze snímku na této desce"
+"cli.lighting.verdict_the_lighting_changed_in_the": "verdikt: osvětlení se ve firmwaru změnilo"
+"cli.lighting.white_travels_as_fa_fa_fa": " (bílá, cestuje jako fa fa fa)"
+"cli.lighting.write_set_ledparam_0x": "  zápis   : SET_LEDPARAM 0x%{a0} — %{a1}"
+"cli.macro.0x8b_get_macro_the_board_returned": "0x8b GET_MACRO: deska vrátila vlastní požadavek (ozvěnu) — neodpověděla; nic nebylo načteno ani zapsáno. Před dalším pokusem znovu připojte kabel"
+"cli.macro.all_bytes_zero": "všechny byty nulové"
+"cli.macro.bytes": "  byty: %{a0}"
+"cli.macro.cadence_ms_before_the_first_1": "  kadence: %{a0} ms před prvním, 1 rámec na stránku, %{a1} ms po každém, bez čekání na odpověď"
+"cli.macro.delete_slot_the_vendor_only_deletes": "smazat slot %{a0}: dodavatel maže pouze lokálně — NEEXISTUJE rámec mazání"
+"cli.macro.dry_run_plan_only_confirms_there": "dry-run: --plan pouze potvrzuje, že není co odeslat"
+"cli.macro.erased_flash_bytes_0x00_0xff": "flash vymazána, byty 0x00/0xff"
+"cli.macro.example_frame": "  příkladový rámec: %{a0}"
+"cli.macro.frame": "rámec %{a0}: %{a1}"
+"cli.macro.freed": "uvolněno"
+"cli.macro.is_not_a_slot_number": "%{a0}: %{a1} není číslo slotu"
+"cli.macro.keys": "  klávesy: %{a0}"
+"cli.macro.last": ", poslední"
+"cli.macro.list_show_set_and_delete_are": "--list, --show, --set a --delete jsou vzájemně se vylučující; zvolte jedno"
+"cli.macro.macro": "Makro %{a0}"
+"cli.macro.macro_pick_list_show_n_set": "makro: zvolte --list, --show N, --set N --text '…' nebo --delete N"
+"cli.macro.no_occupied_slot_among_the_block": "žádný obsazený slot mezi %{a0} sloty bloku"
+"cli.macro.occupied_slot_s_of": "%{a0} obsazených slotů z %{a1}"
+"cli.macro.page_opcode_0x_slot_bytes": "  stránka %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bytů%{a4}"
+"cli.macro.plan_list_reads_page_0_of": "plán: --list čte stránku 0 z %{a0} slotů (jeden rámec každý) a ostatní stránky pouze slotů s obsahem; nic se nezapisuje"
+"cli.macro.plan_macro_in_slot_page_s": "plán: makro ve slotu %{a0} (%{a1}), %{a2} stránek po 1 rámci"
+"cli.macro.plan_show_reads_the_pages_of": "plán: --show %{a0} čte %{a1} stránek slotu %{a0} (rámce 0x8B), nic se nezapisuje"
+"cli.macro.profile_is_not_a_number": "--profile %{a0} není číslo"
+"cli.macro.profile_outside_0_7": "profil %{a0} mimo 0..=7"
+"cli.macro.repeat_event_s_wire_byte_s": "  repeat %{a0} — %{a1} událostí, %{a2} bytů drátu (zápis: až %{a3} stránek po %{a4} bytech)"
+"cli.macro.set_requires_text_macro_n_with": "--set vyžaduje --text 'macro(N) …' s celým makrem"
+"cli.macro.size_slot_bytes_event_s_repeat": "  velikost: %{a0}/%{a1} bytů slotu — %{a2} událostí, repeat %{a3}"
+"cli.macro.slot": "slot %{a0}: %{a1}"
+"cli.macro.slot_before": "slot %{a0} předtím: %{a1}"
+"cli.macro.slot_before_empty": "slot %{a0} předtím: prázdný"
+"cli.macro.slot_before_unreadable_the_write_does": "slot %{a0} předtím: nečitelný — zápis se nekoná"
+"cli.macro.slot_empty": "slot %{a0}: prázdný (%{a1})"
+"cli.macro.slot_event_s_byte_s_repeat": "slot %{a0}: %{a1} událostí, %{a2} bytů, repeat %{a3} — %{a4}"
+"cli.macro.slot_outside_0_the_block_has": "%{a0}: slot %{a1} mimo 0..=%{a2}: blok má %{a3} slotů po %{a4} bytech"
+"cli.macro.slot_stays_on_the_board_until": "  slot %{a0} zůstává na desce, dokud pozdější zápis stránky nepřepíše"
+"cli.macro.slot_with_byte_s": "slot %{a0} s %{a1} byty — %{a2}"
+"cli.macro.slot_with_wire_byte_s": "slot %{a0} s %{a1} byty drátu"
+"cli.macro.text": "--text: %{a0}"
+"cli.macro.text_2": "  text: %{a0}"
+"cli.macro.text_names_slot_but_set_asks": "--text jmenuje slot %{a0}, ale --set žádá %{a1}; obě se musí shodovat"
+"cli.macro.text_only_works_together_with_set": "--text platí pouze spolu s --set N"
+"cli.macro.the_frames_come_from_the_codec": "  %{a0}: rámce pocházejí z kodeku (base_1ce4de03.pretty.js:718-731), nikoli ze snímku na této desce"
+"cli.macro.the_local_model_the_slot_to": "  lokální model %{a0} slot; pro skutečné smazání zapište na jeho místo nové makro"
+"cli.macro.verdict_slot_confirmed_by_read_back": "verdikt: slot %{a0} zkontrolován načtením (%{a1} bytů, %{a2} stránek)"
+"cli.macro.was_none": "nemělo"
+"cli.macro.write_frames_nothing_was_sent_to": "  zápisové rámce: %{a0} — na desku nebylo nic odesláno"
+"cli.magnetic.0x65_frames_page_s_to_send": "rámce 0x65: %{a0} stránek k odeslání z %{a1}, které pole používá%{a2}"
+"cli.magnetic.0xe5_came_back_echo_the_board": "0xE5 se vrátilo jako OZVĚNA (deska vrátila vlastní požadavek); nemá magnetický blok nebo je hluchá, nic nebylo zapsáno"
+"cli.magnetic.backup": "záloha: %{a0}"
+"cli.magnetic.backup_bytes_magnetic_region": "záloha: %{a0} (%{a1} bytů, region magnetic)"
+"cli.magnetic.backup_has_no_captured_magnetic_region": "záloha %{a0} nemá zachycený region magnetic (schéma %{a1}); před obnovou zachyťte přes `epomaker magnetic set` nebo `epomaker backup`"
+"cli.magnetic.base": "základ  : %{a0}"
+"cli.magnetic.board": "deska: %{a0} %{a1}"
+"cli.magnetic.board_read": "načtení z desky"
+"cli.magnetic.cannot_open_the_hid_of_run": "HID %{a0} nelze otevřít: %{a1}; spusťte s EPOMAKER_SIM=1 pro procvičení cesty v simulovaném backendu"
+"cli.magnetic.dry_run_nothing_was_sent_use": "dry-run: nic nebylo odesláno; pro zápis použijte `epomaker magnetic set ... --yes`"
+"cli.magnetic.dry_run_nothing_written_use_yes": "dry-run: nic nebylo zapsáno; pro obnovu regionu magnetic v %{a0} použijte --yes"
+"cli.magnetic.dry_run_read_done_nothing_written": "dry-run: načtení hotovo, nic nebylo zapsáno; pro zápis opakujte s --yes (záloha jde do %{a0})"
+"cli.magnetic.error_the_write_was_not_completed": "chyba: %{a0}; zápis nebyl dokončen v %{a1}"
+"cli.magnetic.field_came_back_empty_in_the": "pole %{a0} přišlo při načtení prázdné (0x0000/0xFFFF u všech %{a1} kláves); není základ, na který zapisovat"
+"cli.magnetic.file": "soubor %{a0}"
+"cli.magnetic.get_0xe5_sub_page": "GET 0xE5 sub %{a0} stránka %{a1}: %{a2}"
+"cli.magnetic.is_not_a_finite_millimetre_number": "`%{a0}` není konečné číslo milimetrů"
+"cli.magnetic.is_not_a_millimetre_value_use": "`%{a0}` není hodnota v milimetrech (použijte 1.20 nebo 1.20mm)"
+"cli.magnetic.key": "klávesa %{a0} (%{a1})"
+"cli.magnetic.key_expects_a_key_index_got": "--key očekává index klávesy, přišlo `%{a0}`"
+"cli.magnetic.key_is_not_in_this_block": "klávesa %{a0} není v tomto bloku (0..%{a1})"
+"cli.magnetic.key_is_outside_the_model_s": "klávesa %{a0} je mimo %{a1} kláves modelu"
+"cli.magnetic.key_n_is_required_the_block": "--key N je povinné: blok je po klávesách"
+"cli.magnetic.key_s": "+%{a0} kláves"
+"cli.magnetic.key_was_not_read_on_this": "klávesa %{a0} nebyla na této desce načtena (sentinel 0xFFFF/0x0000) a plán nemá surovou hodnotu k opětovnému odeslání; odmítnuto místo zápisu 0 — hodnotu předejte výslovně"
+"cli.magnetic.magnetic_block_keys_2_bytes_per": "magnetický blok: %{a0} kláves, 2 byty na klávesu, přesnost %{a1} (1 count = %{a2} mm, ×%{a3})"
+"cli.magnetic.magnetic_plan_key_model_keys_precision": "plán magnetic — klávesa %{a0} (model: %{a1} kláves, přesnost %{a2} ×%{a3})"
+"cli.magnetic.magnetic_region_write_s_verified": "region magnetic: %{a0} zapsáno, %{a1} zkontrolováno"
+"cli.magnetic.no_change_pass_travel_lift_rt": "žádná změna: předejte --travel, --lift, --rt-press, --rt-lift nebo --dynamic"
+"cli.magnetic.nothing_the_key_came_back_with": "nic (klávesa se vrátila bez hodnoty)"
+"cli.magnetic.nothing_to_change_key_already_has": "není co měnit: klávesa %{a0} už má tyto hodnoty; žádný rámec nebyl odeslán"
+"cli.magnetic.opcode_is_not_set_multi_magnetism": "opcode %{a0} není SET_MULTI_MAGNETISM"
+"cli.magnetic.pass_at_least_one_field_travel": "předejte alespoň jedno pole: --travel, --lift, --rt-press, --rt-lift nebo --dynamic"
+"cli.magnetic.precision_unknown_use_0_01_0": "--precision neznámá: `%{a0}`; použijte 0.01, 0.005 nebo 0.001"
+"cli.magnetic.read_across_pages_of_64_bytes": "načteno v %{a0} stránkách po 64 bytech: %{a1}"
+"cli.magnetic.refused_no_plan_was_built_and": "odmítnuto: %{a0}; žádný plán nebyl sestaven a žádný rámec by nebyl odeslán"
+"cli.magnetic.refused_the_baseline_0xe5_read_failed": "odmítnuto: načtení základu 0xE5 selhalo (%{a0}); žádný plán nebyl sestaven a žádný rámec by nebyl odeslán"
+"cli.magnetic.refused_the_baseline_file_does_not": "odmítnuto: soubor základu %{a0} neexistuje; bez základu se žádný plán nesestavuje"
+"cli.magnetic.restored_fillernormalized_unverifiable_skipped": "Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}"
+"cli.magnetic.sent_frame_s_0x65_across_page": "odesláno %{a0} rámců 0x65 v %{a1} stránkách"
+"cli.magnetic.set_0x65_sub_page": "SET 0x65 sub %{a0} stránka %{a1}: %{a2}"
+"cli.magnetic.state_before_epomaker_magnetic_set": "stav před `epomaker magnetic set`"
+"cli.magnetic.sub": " (sub %{a0}: %{a1})"
+"cli.magnetic.sub_does_not_exist_in_this": "sub %{a0} v tomto modelu neexistuje"
+"cli.magnetic.summary_of_keys_with_value_without": "souhrn: %{a0} z %{a1} kláves s hodnotou; %{a2} bez hodnoty; %{a3} se sentinellem neosazené klávesy (—)"
+"cli.magnetic.the_0xe5_read_decoded_all_128": "načtení 0xE5 dekódovalo všech 128 kláves bez hodnoty (prázdný blok); zápis přes to by smazal bod stisku kláves"
+"cli.magnetic.the_0xe5_read_returned_no_page": "načtení 0xE5 nevrátilo žádnou stránku této desky"
+"cli.magnetic.the_field_frame_would_differ_from": "rámec pole %{a0} by se lišil od načteného mimo klávesu %{a1}; odmítnuto místo zápisu přes načtený blok"
+"cli.magnetic.the_measured_magnetic_block_is_gen2": "změřený magnetický blok je z gen2 (0xE5/0x65); %{a0} (%{a1}) tento příkaz nemluví — žádný rámec nebyl odeslán"
+"cli.magnetic.the_read_baseline_does_not_have": "načtený základ nemá pole %{a0} (blob tento sub nezahrnuje)"
+"cli.magnetic.the_read_baseline_does_not_have_2": "načtený základ nemá pole %{a0} v okamžiku porovnání"
+"cli.magnetic.this_board_declares_no_magnetic_axis": "tato deska (%{a0} %{a1}) nedeklaruje magnetickou osu (v katalogu chybí capability rapid_trigger/magnetic_axis); žádný rámec nebyl odeslán"
+"cli.magnetic.this_board_s_0xe5_block_does": "blok 0xE5 této desky nenese %{a0} (dodavatel tento sub zapisuje, ale nečte); bez zpětného načtení nelze kontrolovat, takže nic nebylo zapsáno"
+"cli.magnetic.timeout_the_board_did_not_answer": "timeout: deska neodpověděla na 0xE5"
+"cli.magnetic.unknown_magnetic_subcommand": |-
+  neznámý podřízený příkaz magnetic: `%{a0}`
+
+  %{a1}
+"cli.magnetic.unread": "— nenačteno"
+"cli.magnetic.verdict_applied_key_confirmed_on_re": "verdikt: použito — klávesa %{a0} potvrzena při opětovném načtení (%{a1} zapsaných stránek)"
+"cli.magnetic.verdict_divergent_key_expected_mm_read": "verdikt: rozchází se — klávesa %{a0} %{a1} očekáváno %{a2} mm, načteno %{a3}; klávesnice může být v jiném stavu"
+"cli.magnetic.verdict_failure_the_re_read_showed": "verdikt: SELHÁNÍ — opětovné načtení ukázalo %{a0} kláves mimo plán změněných: %{a1}; plán měl hýbat pouze klávesou %{a2} (%{a3} odeslaných stránek)"
+"cli.magnetic.verdict_timeout_the_block_re_read": "verdikt: timeout — opětovné načtení bloku selhalo (%{a0}); odesláno %{a1} stránek a stav nelze zkontrolovat"
+"cli.main.accept": "accept  : %{a0}"
+"cli.main.allowed_read": "povolené čtení: %{a0}"
+"cli.main.apply_applied_write_s_page_s": "apply použito: %{a0} zápisů, zkontrolováno %{a1} stránek, %{a2} slotů"
+"cli.main.apply_requires_keymap_layer_index_value": "apply vyžaduje --keymap VRSTVA:INDEX:HODNOTA (např. base:12:hid:04)"
+"cli.main.backup_requires_out_path": "backup vyžaduje --out PATH"
+"cli.main.backup_written_to": "záloha zapsána do %{a0}"
+"cli.main.battery": "baterie : %{a0}%"
+"cli.main.board_backup": "záloha desky: %{a0} (%{a1})"
+"cli.main.candidate": "  kandidát         : %{a0} [%{a1}]"
+"cli.main.candidate_2": "kandidát: %{a0}"
+"cli.main.candidate_does_not_exist_the_codec": "kandidát %{a0} neexistuje: plán kodeku má %{a1} rámců; viz --list-candidates"
+"cli.main.candidate_frame_s_probe_one_with": "%{a0} kandidátních rámců; sondujte jeden přes --candidate N"
+"cli.main.candidate_is_not_a_number_numbering": "candidate: %{a0} není číslo (číslování začíná na 1)"
+"cli.main.cannot_enumerate_hid": "HID nelze vyjmenovat: %{a0}"
+"cli.main.cannot_enumerate_hid_2": "HID nelze vyjmenovat: %{a0}"
+"cli.main.cannot_open_device": "zařízení nelze otevřít: %{a0}"
+"cli.main.capabilities": "  capabilities      : %{a0}%{a1}%{a2}"
+"cli.main.command_name_s_with_more_than": "%{a0} názvů příkazů s více než jedním opcode"
+"cli.main.commands": "  %{a0} %{a1} příkazů  %{a2}"
+"cli.main.config_collection_iface_usage": "  config collection : iface %{a0} usage %{a1}/%{a2}"
+"cli.main.config_collection_not_advertised_by_this": "  config collection : tímto zařízením nehlášena"
+"cli.main.copy_for_apply_at": "kopie pro apply v %{a0}"
+"cli.main.could_not_write": "nelze zapsat %{a0}: %{a1}"
+"cli.main.deaf": "HLUCHÁ: %{a0}"
+"cli.main.direct_identify_failed_trying_relay_flow": "přímá identifikace selhala (%{a0}), zkouší se relay tok"
+"cli.main.dry_run_nothing_read_or_written": "dry-run: nic nebylo načteno ani zapsáno; bez --plan jde záloha této desky do %{a0}"
+"cli.main.dry_run_nothing_written_use_yes": "dry-run: nic nebylo zapsáno; pro použití v %{a0} použijte --yes"
+"cli.main.entries": |2-
+
+  %{a0} (%{a1} položek, %{a2}:%{a3})
+"cli.main.epomaker_sim_family_does_not_match": "EPOMAKER_SIM_FAMILY=%{a0} neodpovídá rodině desky (%{a1})"
+"cli.main.hid_interface_s_matched_the_registry": |2-
+
+  %{a0} rozhraní HID odpovídá registru
+"cli.main.hidapi_init_failed": "inicializace hidapi selhala: %{a0}"
+"cli.main.identify_echo_of_the_request_itself": "identify: ozvěna vlastního požadavku — deska neodpověděla 0x8F"
+"cli.main.identify_the_reply_is_the_echo": "identify: odpověď je ozvěna požadavku — není to identita"
+"cli.main.identity": "identita: %{a0} %{a1} [%{a2}]"
+"cli.main.in": "%{a0} v %{a1} = %{a2} (%{a3})"
+"cli.main.included": "zahrnuto"
+"cli.main.interrupted": "PŘERUŠENO: %{a0}"
+"cli.main.is_it_speaks_neither_yc500_nor": "%{a0} je %{a1}: nemluví ani yc500 ani gen2"
+"cli.main.json_written_to": "JSON zapsán do %{a0}"
+"cli.main.known_device_s_attached": |2-
+
+  %{a0} známých připojených zařízení
+"cli.main.lighting_included": ", osvětlení zahrnuto"
+"cli.main.loose_frame_0x": "volný rámec: 0x%{a0} %{a1}"
+"cli.main.more_than_one_board_connected_pass": "připojeno více než jedna deska (%{a0}); předejte VID PID výslovně"
+"cli.main.named_command_table_s_entries": "%{a0} tabulky pojmenovaných příkazů, %{a1} položek"
+"cli.main.need_vid_and_pid_e_g": "je potřeba VID a PID, např.: `epomaker identify 3151 5038`"
+"cli.main.no_get_commands_in_the_embedded": "ve vestavěných tabulkách příkazů žádné GET příkazy"
+"cli.main.no_known_board_connected_pass_vid": "není připojena žádná známá deska; předejte VID PID výslovně"
+"cli.main.no_opcode_really_answered": "žádný opcode skutečně neodpověděl"
+"cli.main.no_vendor_collection_trying_relay_flow": "bez kolekce dodavatele, zkouší se relay tok"
+"cli.main.not_supported": "nepodporováno"
+"cli.main.note_undocumented_layout_only_the_fields": "poznámka            : nedokumentované rozvržení; zdůvodněna jsou pouze pole výše označená, zbytek zůstává neznámý"
+"cli.main.of_records": |2-
+
+  %{a0} z %{a1} záznamů
+"cli.main.opcodes": "opcode: %{a0}"
+"cli.main.opcodes_frame_and_candidate_are_exclusive": "--opcodes, --frame a --candidate jsou vzájemně se vylučující; zvolte pouze jedno"
+"cli.main.open": "otevřít: %{a0}"
+"cli.main.path_region_per_key_lighting_in": "cesta: region (%{a0} — per_key_lighting %{a1} v souboru)"
+"cli.main.path_royuan_page_legacy_no_per": "cesta: stránka ROYUAN (legacy — bez per_key_lighting)"
+"cli.main.payload": "payload : %{a0}"
+"cli.main.payload_2": "payload         : %{a0}"
+"cli.main.per_region_apply_applied_write_s": "apply po regionech použito: %{a0} zápisů, zkontrolováno %{a1} regionů"
+"cli.main.per_region_backup_written_to_regions": "záloha po regionech zapsána do %{a0} (%{a1}: %{a2} regionů, %{a3} podporováno)"
+"cli.main.per_region_restore_write_s_region": "obnova po regionech (%{a0}): %{a1} zápisů, %{a2} regionů s důkazem%{a3}"
+"cli.main.probe_sweep_waiting_up_to_ms": "probe-sweep: čeká se na 0x8F až %{a0} ms před sondováním %{a1} rámců"
+"cli.main.profile_invalid": "--profile neplatné: %{a0}"
+"cli.main.profiles": ", %{a0} profilů"
+"cli.main.protocol_variants": "%{a0} variant protokolu"
+"cli.main.records_in_the_vendor_registry": "%{a0} záznamů v registru dodavatele"
+"cli.main.refused": "odmítnuto: %{a0}"
+"cli.main.refused_outside_the_read_allowlist_nothing": "odmítnuto: %{a0} — mimo allowlist čtení; na desku nebylo nic odesláno"
+"cli.main.registered_unsupported": ", registrované nepodporované: %{a0}"
+"cli.main.relay_identify_failed": "relay identifikace selhala: %{a0}"
+"cli.main.reply": "odpověď: %{a0}"
+"cli.main.request": "požadavek  : %{a0}"
+"cli.main.restore_applied_write_s_page_s": "obnova použita: %{a0} zápisů, zkontrolováno %{a1} stránek%{a2}"
+"cli.main.session_end_0x02": "session end (0x02) -> %{a0}"
+"cli.main.session_end_0x02_no_reply": "session end (0x02) bez odpovědi: %{a0}"
+"cli.main.session_start_0x01": "session start (0x01) -> %{a0}"
+"cli.main.session_start_0x01_no_reply": "session start (0x01) bez odpovědi: %{a0}"
+"cli.main.status": "status  : %{a0}"
+"cli.main.status_failed": "status selhal: %{a0}"
+"cli.main.stop_on_deaf_and_resume_after": "--stop-on-deaf a --resume-after-timeout si odporují: jeden zastavuje při hluchotě, druhý čeká na návrat desky; zvolte jedno"
+"cli.main.stopped_at_0x_save_the_json": "  zastaveno na 0x%{a0}; zapište JSON, znovu připojte kabel a sondujte znovu (nebo použijte --resume-after-timeout)"
+"cli.main.summary_pages_slots_profiles_lighting": "souhrn: %{a0} stránek, %{a1} slotů, %{a2} profilů, osvětlení %{a3}%{a4}%{a5}"
+"cli.main.summary_probe_s_answer_s_echo": "souhrn: %{a0} sond, %{a1} odpovědí, %{a2} ozvěn, %{a3} timeoutů, %{a4} odmítnutých, %{a5} obnovených"
+"cli.main.target": "cíl  : %{a0}"
+"cli.main.the_hid_transport_of_family_is": "transport HID rodiny %{a0} ještě není v tomto crate implementován; pro procvičení cesty v simulovaném backendu spusťte s EPOMAKER_SIM=1"
+"cli.main.unknown_subcommand_use_variants_variants_collisions": |-
+  neznámý podřízený příkaz: %{a0}
+
+  použití: variants | variants collisions | variants resolve <variant> <NAME>
+"cli.main.unsupported_in_this_family": "  nepodporováno v této rodině: %{a0}"
+"cli.main.use_epomaker_variants_collisions_for_the": |2-
+
+  pro kolize názvů použijte `epomaker variants collisions`
+"cli.main.value_hex_is_required_e_g": "--value HEX je povinné (např.: 00000a00)"
+"cli.main.verdict_device_reply": "verdikt: odpověď zařízení"
+"cli.main.verdict_echo_of_the_request_itself": "verdikt: OZVĚNA vlastního požadavku — zařízení neodpovědělo"
+"cli.main.warning_frame_byte_7_is_0x": "varování: bajt 7 rámce je 0x%{a0}, ale checksum bytů 0..=6 je 0x%{a1}: deska vrací vlastní ozvěnu a výsledek vypadá jako „nepodporováno“"
+"cli.main.watch": "watch: %{a0}"
+"cli.main.watch_cannot_connect_to": "watch: nelze se připojit k %{a0}: %{a1}"
+"cli.main.watch_could_not_send_watch_subscribe": "watch: nelze odeslat watch.subscribe: %{a0}"
+"cli.main.watch_event_s_stopping_due_to": "watch: %{a0} událostí; ukončuje se kvůli --count"
+"cli.main.watch_stream_interrupted": "watch: tok přerušen: %{a0}"
+"cli.main.watch_xdg_runtime_dir_is_not": "watch: XDG_RUNTIME_DIR není definováno; předejte --socket PATH"
+"cli.mouse.0x_1_frame": "  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 rámec"
+"cli.mouse.0x_the_board_returned_the_request": "0x%{a0} %{a1}: deska vrátila vlastní požadavek (ozvěnu) — v této rodině je to „příkaz nerozuměn“ a hodnota 0 produkuje totožné byty jako požadavek, což hidraw nerozliší; nic nebylo znovu odesláno"
+"cli.mouse.always_fire_s": "always-fire := %{a0} s"
+"cli.mouse.angle_tune": "angle-tune := %{a0}°"
+"cli.mouse.angle_tune_before": "angle-tune předtím: %{a0}°"
+"cli.mouse.angle_tune_before_undetermined": "angle-tune předtím: neurčeno — %{a0}"
+"cli.mouse.angle_tune_is_not_a_number": "angle-tune: %{a0} není číslo"
+"cli.mouse.angle_tune_outside_90_90_degrees": "angle-tune: %{a0} mimo -90..=90 stupňů"
+"cli.mouse.before": "%{a0} předtím: %{a1}"
+"cli.mouse.before_after_1_frame_each_the": "     předtím/potom: %{a0} (1 rámec každý, blok nastavení)"
+"cli.mouse.before_undetermined": "%{a0} předtím: neurčeno — %{a1}"
+"cli.mouse.button": "tlačítko %{a0}: %{a1} → %{a2}"
+"cli.mouse.button_appears_more_than_once_use": "tlačítko %{a0} se objevuje více než jednou; použijte jedno přiřazení na tlačítko"
+"cli.mouse.button_is_not_a_number": "tlačítko %{a0} není číslo"
+"cli.mouse.button_map_of_profile_16_buttons": "mapa tlačítek profilu %{a0} (16 tlačítek, SET_BUTTON 0x00):"
+"cli.mouse.button_outside_0_15_the_mouse": "tlačítko %{a0} mimo 0..=15: blok myši má 16 kláves"
+"cli.mouse.button_remapping": "přemapování tlačítka: %{a0}"
+"cli.mouse.button_set_button_0x00_frame": "  tlačítko %{a0}: %{a1} — SET_BUTTON 0x00, rámec %{a2}"
+"cli.mouse.cadence_ms_before_1_frame_ms": "  kadence : %{a0} ms předtím, 1 rámec, %{a1} ms potom, znovu načte a porovná"
+"cli.mouse.cadence_ms_before_1_frame_ms_2": "  kadence : %{a0} ms předtím, 1 rámec, %{a1} ms potom, znovu načte blok a porovná"
+"cli.mouse.codec_ch585": "kodek CH585: %{a0}"
+"cli.mouse.debounce_ms": "debounce := %{a0} ms"
+"cli.mouse.does_not_fit_in_the_wire": "%{a0}: %{a1} se nevejde do 16 bitů drátu (maximum %{a2})"
+"cli.mouse.dpi": "dpi := %{a0}"
+"cli.mouse.dpi_above_dpi_max": "dpi %{a0} nad --dpi-max %{a1}"
+"cli.mouse.dpi_before": "dpi předtím: %{a0}"
+"cli.mouse.dpi_below_dpi_min": "dpi %{a0} pod --dpi-min %{a1}"
+"cli.mouse.dpi_expects_1_comma_separated_values": "dpi očekává 1..=%{a0} hodnot oddělených čárkou; přišlo %{a1}"
+"cli.mouse.dpi_is_not_a_multiple_of": "dpi %{a0} není násobkem --dpi-step %{a1}"
+"cli.mouse.dpi_is_not_a_number": "dpi: %{a0} není číslo"
+"cli.mouse.dpi_min_0_the_sensor_minimum": "--dpi-min 0: minimum senzoru je alespoň 1 DPI"
+"cli.mouse.dpi_min_greater_than_dpi_max": "--dpi-min %{a0} větší než --dpi-max %{a1}: rozsah by byl prázdný"
+"cli.mouse.dpi_step_0_divides_nothing": "--dpi-step 0 nic nedělí"
+"cli.mouse.dry_run_plan_sends_nothing_without": "dry-run: --plan nic neodesílá; bez --set příkaz čte a tiskne"
+"cli.mouse.dry_run_plan_sends_nothing_without_2": "dry-run: --plan nic neodesílá; bez --set příkaz čte a tiskne mapu"
+"cli.mouse.error_family_unknown_use_ch585_gen2": "chyba: --family neznámá: `%{a0}`; použijte ch585, gen2 nebo yc500"
+"cli.mouse.expected_key_value_got_use_debounce": "očekáváno KLÍČ=HODNOTA, přišlo %{a0}; použijte debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid"
+"cli.mouse.expected_n_function_got_e_g": "očekáváno N=FUNKCE, přišlo %{a0}; např.: 3=forward, 5=dpi+, 7=disabled"
+"cli.mouse.get_all_buttons": "  GET_ALL_BUTTONS              %{a0}"
+"cli.mouse.get_reads_and_set_writes_pick": "--get čte a --set zapisuje: zvolte jedno na volání, aby se zpráva nemíchala"
+"cli.mouse.hz": "%{a0} Hz"
+"cli.mouse.index_mm": "index %{a0} (%{a1} mm)"
+"cli.mouse.index_outside_the_table": "index %{a0} (mimo tabulku %{a1})"
+"cli.mouse.is_neither_on_nor_off": "%{a0}: %{a1} není on ani off"
+"cli.mouse.key_response": "key-response := %{a0}"
+"cli.mouse.key_response_is_neither_stable_nor": "key-response: %{a0} není stable ani extreme"
+"cli.mouse.led_before": "led předtím: %{a0}"
+"cli.mouse.led_before_undetermined": "led předtím: neurčeno — %{a0}"
+"cli.mouse.led_before_undetermined_without_the_current": "led předtím: neurčeno — %{a0}; bez aktuálních polí částečné nastavení nemůže zachovat zbytek (uveďte REŽIM,RYCHLOST,JAS,RGB)"
+"cli.mouse.lift_off_before": "lift-off předtím: %{a0}"
+"cli.mouse.lift_off_before_undetermined": "lift-off předtím: neurčeno — %{a0}"
+"cli.mouse.lift_off_index": "lift-off := index %{a0}"
+"cli.mouse.lift_off_index_outside_0_2": "lift-off: index %{a0} mimo 0..=2 (dodavatel přijímá [0,1,2])"
+"cli.mouse.lift_off_is_not_a_number": "lift-off: %{a0} není číslo"
+"cli.mouse.lift_off_is_not_an_index": "lift-off: %{a0} není index"
+"cli.mouse.lift_off_mm_exists_in_no": "lift-off: %{a0} mm neexistuje v žádné tabulce (1, 2, 3 a 0.7 mm)"
+"cli.mouse.map_after": "mapa potom:"
+"cli.mouse.map_before": "mapa předtím:"
+"cli.mouse.mode_speed_brightness_colour_option": "%{a0} režim %{a1} rychlost %{a2} jas %{a3} barva #%{a4} volba %{a5}"
+"cli.mouse.ms": "%{a0} ms"
+"cli.mouse.outside_255": "%{a0}: %{a1} mimo %{a2}..=255"
+"cli.mouse.plan_1_get_all_buttons_0x81": "plán: 1 GET_ALL_BUTTONS 0x81 (blok 16 tlačítek, 1 rámec, čekání %{a0} ms)"
+"cli.mouse.plan_mouse_button_s_1_frame": "plán: %{a0} tlačítko/tlačítek myši, každý 1 rámec SET_BUTTON 0x00"
+"cli.mouse.plan_mouse_configuration_write_s_one": "plán: %{a0} zápisů konfigurace myši, jeden rámec každý"
+"cli.mouse.plan_read_only_gets_one_frame": "plán: pouze čtení (%{a0} GET, jeden rámec každý, %{a1} ms mezi nimi)"
+"cli.mouse.polling_hz": "polling := %{a0} Hz"
+"cli.mouse.polling_hz_is_not_in_the": "polling: %{a0} Hz není v tabulce dodavatele (125, 250, 500, 1000, 2000, 4000, 8000)"
+"cli.mouse.polling_is_not_a_hz_number": "polling: %{a0} není číslo Hz"
+"cli.mouse.profile": "profile := %{a0}"
+"cli.mouse.profile_2": "profile %{a0}"
+"cli.mouse.profile_is_not_a_number": "profil %{a0} není číslo"
+"cli.mouse.profile_outside_0_frame_byte_1": "profil %{a0} mimo 0..=%{a1}: bajt 1 rámce už neadresuje dál"
+"cli.mouse.profile_requires_a_number_0_7": "--profile vyžaduje číslo (0..=7)"
+"cli.mouse.read_back": "zpětné načtení: %{a0} %{a1}"
+"cli.mouse.read_back_angle_tune": "zpětné načtení: angle-tune %{a0}°"
+"cli.mouse.read_back_angle_tune_undetermined_the": "zpětné načtení: angle-tune neurčeno — %{a0}; cíl je 0, který má tytéž byty jako požadavek, takže kontrola slábne"
+"cli.mouse.read_back_lift_off": "zpětné načtení: lift-off %{a0}"
+"cli.mouse.read_back_motion_sync": "zpětné načtení: motion-sync %{a0}"
+"cli.mouse.read_back_polling_hz": "zpětné načtení: polling %{a0} Hz"
+"cli.mouse.read_back_profile": "zpětné načtení: profile %{a0}"
+"cli.mouse.read_back_undetermined_the_target_is": "zpětné načtení: neurčeno — %{a0}; cíl je 0, který má tytéž byty jako požadavek, takže kontrola slábne"
+"cli.mouse.read_back_undetermined_the_target_is_2": "zpětné načtení: %{a0} neurčeno — %{a1}; cíl je 0, který má tytéž byty jako požadavek, takže kontrola slábne"
+"cli.mouse.receiver_led_brightness": "receiver-led jas"
+"cli.mouse.receiver_led_colour_is_not_hexadecimal": "receiver-led: barva %{a0} není hexadecimální"
+"cli.mouse.receiver_led_colour_is_not_rrggbb": "receiver-led: barva %{a0} není RRGGBB"
+"cli.mouse.receiver_led_expects_mode_speed_brightness": "receiver-led očekává REŽIM,RYCHLOST,JAS,RGB (např.: 3,2,4,ff8000), on nebo off"
+"cli.mouse.receiver_led_mode": "receiver-led režim"
+"cli.mouse.receiver_led_speed": "receiver-led rychlost"
+"cli.mouse.refused": "%{a0}: odmítnuto — %{a1}"
+"cli.mouse.requires_a_number": "%{a0} vyžaduje číslo"
+"cli.mouse.requires_a_number_0_65535": "%{a0} vyžaduje číslo (0..=65535)"
+"cli.mouse.s": "%{a0} s"
+"cli.mouse.sensor_read_with_no_byte_decoder": "čtení senzoru bez dekodéru bajtu"
+"cli.mouse.sensor_requires_a_name": "--sensor vyžaduje název"
+"cli.mouse.set_requires_key_value_e_g": "--set vyžaduje KLÍČ=HODNOTA (např.: --set debounce=4)"
+"cli.mouse.set_requires_n_function_e_g": "--set vyžaduje N=FUNKCE (např.: --set 4=forward)"
+"cli.mouse.stage_s_current": "%{a0} stupňů, aktuální %{a1} — %{a2}"
+"cli.mouse.text": "%{a0} := %{a1}"
+"cli.mouse.the_bytes_come_from_the_vendor": "  %{a0}: byty pocházejí z keymapperu dodavatele (re/vendor/bundle.pretty.js:80451), nikoli ze snímku na této desce"
+"cli.mouse.the_frames_come_from_the_codec": "  %{a0}: rámce pocházejí z kodeku (re/vendor/bundle.pretty.js), nikoli ze snímku na této desce"
+"cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950": "neznámý senzor: %{a0}; použijte paw3395, paw3399, paw3950, paw3311 nebo s205"
+"cli.mouse.unknown_setting_see_the_mouse_help": "neznámé nastavení: %{a0}; viz --help myši"
+"cli.mouse.verdict_button_s_confirmed_by_read": "verdikt: %{a0} tlačítek potvrzeno načtením"
+"cli.mouse.verdict_confirmed_by_read_back": "verdikt: %{a0} potvrzeno zpětným načtením"
+"cli.mouse.wheel_release_ms": "wheel-release := %{a0} ms"
+"cli.pan1080.catalogue_lines_in_this_pair_use": "  %{a0} řádků katalogu v tomto páru; pro jeden použijte --device-id"
+"cli.pan1080.codec_pan1080_codec_commands_with_a": "kodek: pan1080-codec, %{a0} příkazů s builderem odeslání, %{a1} odmítnutých (%{a2})"
+"cli.pan1080.model": "  model: %{a0} %{a1} %{a2}"
+"cli.pan1080.pan1080_has_more_than_one_family": "pan1080: %{a0}:%{a1} má v katalogu více než jednu rodinu (%{a2}); předejte --device-id s productNum řádku Pan1080"
+"cli.pan1080.pan1080_is_in_the_catalogue_but": "pan1080: %{a0}:%{a1} je v katalogu, ale není Pan1080 (rodiny: %{a2})"
+"cli.pan1080.pan1080_is_not_in_the_catalogue": "pan1080: %{a0}:%{a1} není v katalogu; nic nebylo otevřeno"
+"cli.pan1080.pan1080_needs_a_catalogue_productnum": |-
+  pan1080: %{a0} potřebuje productNum katalogu
+  %{a1}
+"cli.pan1080.pan1080_pan1080_family": "pan1080 %{a0}:%{a1}  rodina Pan1080 (%{a2})"
+"cli.pan1080.pan1080_with_productnum_is_not_in": "pan1080: %{a0}:%{a1} s productNum %{a2} není v katalogu; nic nebylo otevřeno"
+"cli.pan1080.plan_only_no_device_was_opened": "pouze plán: nebylo otevřeno žádné zařízení a neodešel žádný rámec; Pan1080 v tomto workspace nemá reverzibilní cestu zápisu"
+"cli.pan1080.productnum": "productNum %{a0}"
+"cli.pan1080.productnum_2": "productNum -"
+"cli.pan1080.read_plan_gets_no_frame_was": "čtecí plán: %{a0} GET, žádný rámec nebyl odeslán"
+"cli.perkey.bench_probe_slot": "sonda lavice: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+"cli.perkey.check_re_reading_the_pages_bytes": "  kontrola: znovu se čte %{a0} stránek (%{a1} bytů)"
+"cli.perkey.colour_out_of_range_expected_rrggbb": "barva %{a0} mimo rozsah: očekáváno RRGGBB se šesti hex číslicemi (např.: ff0000), přišlo %{a1}"
+"cli.perkey.did_not_open": "neotevřeno %{a0}:%{a1}: %{a2}"
+"cli.perkey.diff_another_changed_keys": "  diff      : … dalších změněných kláves %{a0}"
+"cli.perkey.diff_no_byte_changes": "  diff      : žádný bajt se nemění"
+"cli.perkey.diff_slot_bytes": "  diff slot %{a0} (%{a1}) byty %{a2}..%{a3}: %{a4} -> %{a5}"
+"cli.perkey.echo_label": "ozvěna"
+"cli.perkey.empty_slot_use_a_number_or": "prázdný slot: použijte číslo nebo název klávesy"
+"cli.perkey.expected_slot_key_rrggbb_e_g": "očekáváno SLOT|KEY=RRGGBB (např.: 6=ff0000 nebo Q=ff0000), přišlo %{a0}"
+"cli.perkey.file": "soubor %{a0}: %{a1}"
+"cli.perkey.file_bytes": "soubor: %{a0} (%{a1} bytů, %{a2}:%{a3}, %{a4}, %{a5})"
+"cli.perkey.file_bytes_2": "soubor: %{a0} (%{a1} bytů, %{a2}, %{a3}, %{a4})"
+"cli.perkey.file_layer_bytes_expected_the_file": "soubor %{a0}: %{a1} bytů vrstvy, očekáváno %{a2} — soubor není --out této vrstvy nebo je useknutý"
+"cli.perkey.first_line_is_not": "první řádek není %{a0}"
+"cli.perkey.get_set_restore_and_one_key": "--get, --set, --restore a --one-key-probe jsou vzájemně se vylučující: zvolte jedno na volání"
+"cli.perkey.header_declares_bytes_expected": "hlavička deklaruje bytes=%{a0}, očekáváno %{a1}"
+"cli.perkey.header_is_not_utf_8_text": "hlavička není text UTF-8"
+"cli.perkey.invalid": ", NEPLATNÉ"
+"cli.perkey.json_only_works_with_get": "--json platí pouze s --get"
+"cli.perkey.key_is_not_in_the_he65": "klávesa %{a0} není ve změřené tabulce HE65 V2; přijatými názvy jsou popisky led_map (A, Q, ShiftLeft, Space, ArrowUp …)"
+"cli.perkey.key_slot": "klávesa: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+"cli.perkey.no_header_separator_absent": "bez hlavičky %{a0} (chybí oddělovač ---)"
+"cli.perkey.no_verify_the_layer_was_not": "bez --verify: vrstva nebyla znovu načtena (zápis je v tomto běhu bez důkazu)"
+"cli.perkey.one_key_probe_writes_to_the": "--one-key-probe zapisuje do vrstvy (čte, změní jednu trojici, zapíše, znovu načte a obnoví): vyžaduje --yes"
+"cli.perkey.opcode_divergence": "nesoulad opcode"
+"cli.perkey.opcode_save_custom_layer_0x_layer": "  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (vrstva 0), %{a1} stránek po %{a2} (poslední s %{a3})"
+"cli.perkey.out_only_works_with_get_it": "--out platí pouze s --get: je to soubor, který ukládá načtenou vrstvu"
+"cli.perkey.page_payload_bytes_checksum_0x": "  stránka %{a0}  : %{a1}  (payload %{a2} bytů, checksum 0x%{a3}%{a4})"
+"cli.perkey.per_key_layer_keys_bytes": "vrstva po klávesách — %{a0}:%{a1}, %{a2}, %{a3} kláves × %{a4} bytů (%{a5})"
+"cli.perkey.per_key_layer_read_failed_the": "čtení vrstvy po klávesách selhalo (%{a0}): deska vrátila %{a1} bytů, očekáváno %{a2}; nic nebylo vymyšleno. %{a3}"
+"cli.perkey.per_key_layer_read_failed_the_2": "čtení vrstvy po klávesách selhalo (%{a0}): %{a1}. Vrstva nebyla vymyšlena; %{a2}"
+"cli.perkey.per_key_layer_write_failed": "zápis vrstvy po klávesách selhal: %{a0}"
+"cli.perkey.plan_one_write_and_the_restore": "plán: jeden zápis a obnova v témže běhu"
+"cli.perkey.plan_rewrite_the_layer_from_the": "plán: přepsat vrstvu ze souboru"
+"cli.perkey.plan_save_custom_layer_one_triple": "plán: SAVE_CUSTOM_LAYER, jedna změněná trojice"
+"cli.perkey.probe_failed": "sonda: SELHALO — %{a0}"
+"cli.perkey.read_back_diverged_at_byte_wanted": "zpětné načtení se rozešlo na bajtu %{a0}: požadováno %{a1}, načteno %{a2}"
+"cli.perkey.read_back_diverges_at_byte_wanted": "  zpětné načtení se rozchází na bajtu %{a0}: požadováno %{a1}, načteno %{a2}"
+"cli.perkey.read_back_failed": "  zpětné načtení selhalo: %{a0}"
+"cli.perkey.read_back_failed_2": "zpětné načtení selhalo: %{a0}"
+"cli.perkey.read_back_has_a_different_size": "  zpětné načtení má jinou velikost než cíl"
+"cli.perkey.read_back_identical_to_the_target": "  zpětné načtení: totožné s cílem, bajt po bajtu"
+"cli.perkey.read_back_the_new_triple_is": "  zpětné načtení: nová trojice je ve vrstvě, bajt po bajtu"
+"cli.perkey.read_back_with_a_different_size": "zpětné načtení s jinou velikostí než cíl"
+"cli.perkey.restore_failed_the_re_read_is": "obnova: SELHALO — opětovné načtení není snímek"
+"cli.perkey.restore_failed_to_write": "obnova: SELHAL zápis — %{a0}"
+"cli.perkey.restore_ok_the_snapshot_came_back": "obnova: ok — snímek se vrátil a byl znovu načten bajt po bajtu"
+"cli.perkey.restore_undetermined_the_re_read_failed": "obnova: neurčeno — opětovné načtení selhalo: %{a0}"
+"cli.perkey.restoring_rewriting_the_byte_snapshot": "obnovuje se: přepisuje se snímek %{a0} bytů"
+"cli.perkey.slot_does_not_exist_in_the": "slot %{a0} neexistuje ve změřené tabulce HE65 V2; sloty bez klávesy (díry matice) nelze adresovat názvem"
+"cli.perkey.slot_key_r_g_b_hex": |
+  slot  klávesa         r  g  b   hex
+"cli.perkey.slot_the_layer_has_triples_0": "slot %{a0}: vrstva má %{a1} trojic (0..%{a2})"
+"cli.perkey.the_board_answered_another_opcode_nothing": "deska odpověděla jiným opcode; nic nebylo odesláno a žádný plán neexistuje. Zkontrolujte rodinu a variantu protokolu (v1/v2) v nové session — bez automatického odpojení a připojení"
+"cli.perkey.the_file_is_from_family_and": "soubor je z rodiny %{a0} a deska mluví %{a1}; nic nebylo zapsáno"
+"cli.perkey.the_per_key_colour_channel_did": "kanál barvy po klávesách v této session neodpověděl; nic nebylo odesláno a tento příkaz neodpojuje ani znovu neodesílá — pro potvrzení opakujte čtení v nové session"
+"cli.perkey.the_read_did_not_arrive_nothing": "čtení nedorazilo; nic nebylo odesláno. Zkontrolujte, zda jiná aplikace nedrží HID, a zkuste v nové session — bez automatického odpojení a připojení"
+"cli.perkey.transport_label": "transport"
+"cli.perkey.unknown_date": "neznámé datum"
+"cli.perkey.unknown_family": "neznámá rodina"
+"cli.perkey.unknown_origin": "neznámý původ"
+"cli.perkey.usage_epomaker_light_perkey_vid_pid": "použití: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]"
+"cli.perkey.valid": ", platné"
+"cli.perkey.verdict_failed_no_read_back_and": "verdikt: selhalo — bez zpětného načtení a bez potvrzené obnovy"
+"cli.perkey.verdict_failed_the_layer_does_not": "verdikt: selhalo — vrstva nesouhlasí a obnova nebyla potvrzena"
+"cli.perkey.verdict_failed_the_probe_did_not": "verdikt: selhalo — sonda nesouhlasila a obnova nebyla potvrzena"
+"cli.perkey.verdict_ok_the_key_changed_was": "verdikt: ok — klávesa se změnila, byla znovu načtena a vrstva se vrátila na původních %{a0} bytů"
+"cli.perkey.verdict_ok_the_written_layer_is": "verdikt: ok — zapsaná vrstva je požadovaná"
+"cli.perkey.verdict_probe_failed_but_the_layer": "verdikt: sonda selhala, ale vrstva byla obnovena a zkontrolována"
+"cli.perkey.verdict_restored_the_original_bytes_came": "verdikt: obnoveno — původní byty se vrátily a byly znovu načteny"
+"cli.perkey.verify_checks_a_write_use_it": "--verify kontroluje zápis: použijte spolu s --set nebo --restore"
+"cli.perkey.write": "zápis: %{a0}"
+"cli.perkey.write_frames_sent": "zápis: odesláno %{a0} rámců"
+"cli.probe.0x_came_back_as_echo_deafness": "0x%{a0} se vrátil jako ozvěna: podpis hluchoty; %{a1}"
+"cli.probe.0x_did_not_answer": "0x%{a0} neodpovědělo: %{a1}"
+"cli.probe.0x_did_not_answer_and_0x8f": "0x%{a0} neodpovědělo a 0x8F se nevrátilo za %{a1} ms: %{a2}"
+"cli.probe.deaf_message": "hluchá deska (board is deaf): žádná odpověď — před pokračováním odpojte a znovu připojte kabel (replug before continuing)"
+"cli.probe.echo_of_the_request_itself": "ozvěna vlastního požadavku"
+"cli.probe.empty_frame": "prázdný rámec"
+"cli.probe.empty_opcode_list": "prázdný seznam opcode"
+"cli.probe.frame_has_bytes_the_maximum_is": "rámec má %{a0} bytů; maximum je %{a1}"
+"cli.probe.initial_liveness_check_reply_attempt_s": "odpověď počáteční kontroly života (%{a0} pokusů)"
+"cli.probe.invalid_byte": "neplatný bajt: %{a0}"
+"cli.probe.invalid_byte_two_digit_hex_e": "neplatný bajt: %{a0} (dvoučíslicové hex, např.: e5 07 00)"
+"cli.probe.invalid_opcode_hex_from_0_to": "neplatný opcode: %{a0} (hex od 0 do ff)"
+"cli.probe.liveness_check_after_the_0x_timeout": "kontrola života po timeoutu 0x%{a0} (%{a1} pokusů): %{a2}"
+"cli.probe.not_on_the_read_allowlist_nothing": "není na allowlistu čtení; nic nebylo odesláno"
+"cli.probe.still_silent": "stále ticho"
+"cli.probe.the_board_came_back": "deska se vrátila"
+"cli.probe.the_board_did_not_answer_0x8f": "deska včas neodpověděla 0x8F; žádný další opcode nebyl odeslán"
+"cli.profile.0x_not_supported_on_this_board": "0x%{a0} %{a1}: na této desce není podporováno (nebo je hodnota 0) — deska vrátila vlastní požadavek (ozvěnu) a odpověď hodnoty 0 má přesně tytéž byty jako požadavek, což hidraw nerozliší; HE65 V2 tuto ozvěnu měří u 0x89 (KBOPTION) a 0x8C (barva po klávesách) a změřila takto i 0x84 (GET_PROFILE). Nic nebylo znovu odesláno"
+"cli.profile.active_profile": "aktivní profil: %{a0}"
+"cli.profile.cadence_ms_before_1_frame_ms": "kadence : %{a0} ms předtím, 1 rámec, %{a1} ms potom, znovu načte a porovná"
+"cli.profile.cannot_open_the_hid_of": "HID %{a0}:%{a1} nelze otevřít: %{a2}"
+"cli.profile.get_autoos_outside_the_layout": "GET_AUTOOS mimo rozvržení: %{a0}"
+"cli.profile.get_debounce_outside_the_layout": "GET_DEBOUNCE mimo rozvržení: %{a0}"
+"cli.profile.get_profile_outside_the_layout": "GET_PROFILE mimo rozvržení: %{a0}"
+"cli.profile.get_sleeptime_outside_the_layout": "GET_SLEEPTIME mimo rozvržení: %{a0}"
+"cli.profile.plan_path_tried_to_read_0x": "cesta plánu se pokusila číst 0x%{a0} bez otevřeného zařízení"
+"cli.profile.plan_path_tried_to_write_0x": "cesta plánu se pokusila zapisovat 0x%{a0} bez otevřeného zařízení"
+"cli.profile.plan_profile_change_1_write_frame": "plán: výměna profilu (%{a0}), 1 zápisový rámec"
+"cli.profile.plan_with_no_set_there_is": "plán: bez --set není zápis; pouze GET_PROFILE 0x%{a0} (1 rámec, čekání %{a1} ms)"
+"cli.profile.profile": "profil %{a0}"
+"cli.profile.profile_before": "profil předtím: %{a0}"
+"cli.profile.profile_before_undetermined": "profil předtím: neurčeno — %{a0}"
+"cli.profile.read_1_get_profile_0x_the": "  čtení 1 : GET_PROFILE 0x%{a0} — hodnota předtím (1 rámec)"
+"cli.profile.read_2_get_profile_0x_the": "  čtení 2 : GET_PROFILE 0x%{a0} — kontrola (1 rámec)"
+"cli.profile.read_back_does_not_match_on": "zpětné načtení nesouhlasí v %{a0}: očekáváno %{a1}, načteno %{a2}; deska odpověděla, ale firmware se nezměnil (nic nebylo znovu odesláno)"
+"cli.profile.read_back_profile": "zpětné načtení: profil %{a0}"
+"cli.profile.set_is_not_a_profile_number": "--set %{a0} není číslo profilu (0..=%{a1})"
+"cli.profile.the_frame_comes_from_the_codec": "  %{a0}: rámec pochází z kodeku (base_1ce4de03.pretty.js:167-171), nikoli ze snímku na této desce"
+"cli.profile.verdict_the_profile_changed_in_the": "verdikt: profil se ve firmwaru změnil"
+"cli.profile.write_set_profile_0x_with_profile": "  zápis   : SET_PROFILE 0x%{a0} s profilem %{a1} — 1 rámec"
+"cli.profile_ops.byte": "bajt %{a0} = %{a1}"
+"cli.profile_ops.cadence_10_ms_before_each_frame": "  kadence   : 10 ms před každým rámcem, %{a0} ms po posledním"
+"cli.profile_ops.check_0x8a_reads_of_profile_compared": "  kontrola: %{a0} čtení 0x8A profilu %{a1} porovnáno bajt po bajtu"
+"cli.profile_ops.check_the_file_reopens_through_the": "kontrola: soubor se znovu otevírá parserem via-registry se stejným USB, toutéž maticí a týmž sloty oficiálního rozvržení"
+"cli.profile_ops.embedded_json": "vestavěný JSON: %{a0}"
+"cli.profile_ops.exported": "exportováno  : %{a0} %{a1}:%{a2} -> %{a3}"
+"cli.profile_ops.family_does_not_apply_to_via": "--family %{a0} neplatí pro via-export: použijte via (deset desek QMK)"
+"cli.profile_ops.format_layers_x_matrix_keys_per": "formát    : %{a0} vrstev, matice %{a1}x%{a2}, %{a3} kláves na vrstvu, %{a4} reportů"
+"cli.profile_ops.from_and_to_are_the_same": "--from %{a0} a --to %{a1} jsou tentýž profil: není co kopírovat"
+"cli.profile_ops.from_n_is_not_a_profile": "--from N není číslo profilu"
+"cli.profile_ops.from_n_is_required": |-
+  --from N je povinné
+
+  %{a0}
+"cli.profile_ops.gen2_bulk_did_not_encode_the": "bulk gen2 vrstvu nezakódoval: %{a0}"
+"cli.profile_ops.geometry_layers_x_28_b_reports": "geometrie  : %{a0} vrstev, %{a1}x%{a2}, %{a3} reportů po 28 B"
+"cli.profile_ops.hid": "HID %{a0}:%{a1}: %{a2}"
+"cli.profile_ops.invalid_official_definition": "neplatná oficiální definice: %{a0}"
+"cli.profile_ops.is_not_among_via_registry_s": "%{a0}:%{a1} není mezi deseti deskami QMK/VIA via-registry: %{a2}"
+"cli.profile_ops.landing_ms_between_the_last_read": "  přistání      : %{a0} ms mezi posledním čtením a prvním zápisem; z cílového profilu se předtím nic nečte"
+"cli.profile_ops.no_interface_on_usage_page": "žádné rozhraní na usage page %{a0}/%{a1}"
+"cli.profile_ops.note_was_not_opened_in_the": "poznámka       : na této lavici nebylo otevřeno v aplikaci VIA; keymapa pochází z desky, definice je oficiální od dodavatele"
+"cli.profile_ops.out_file_json_is_required": |-
+  --out FILE.json je povinné
+
+  %{a0}
+"cli.profile_ops.plan_profile_copy_gen2_nothing_was": "plán: profile-copy (gen2), nic nebylo odesláno"
+"cli.profile_ops.profile_copy_only_covers_gen2_transmits": "profile-copy kryje pouze gen2: %{a0} přenáší 504 z 512 bytů vrstvy, takže sloty 126 a 127 cíle by zůstaly nedefinované — nic nebylo načteno ani zapsáno"
+"cli.profile_ops.profile_outside_0_gen2_addresses_profiles": "profil %{a0}/%{a1} mimo 0..=%{a2}: gen2 adresuje %{a3} profilů"
+"cli.profile_ops.protocol": "protokol  : %{a0}"
+"cli.profile_ops.read_1_8": "  čtení 1/8: %{a0}"
+"cli.profile_ops.serialisation": "serializace: %{a0}"
+"cli.profile_ops.short_via_reply_bytes_minimum_32": "krátká odpověď VIA: %{a0} bytů (minimum 32)"
+"cli.profile_ops.source_profile_0x8a_reads_b_ms": "  zdroj     : profil %{a0} — %{a1} čtení 0x8A (%{a2} B, %{a3} ms mezi stránkami)"
+"cli.profile_ops.source_profile_read_b_pages_ms": "zdroj     : profil %{a0} načten (%{a1} B, %{a2} stránek, %{a3} ms mezi nimi)"
+"cli.profile_ops.target_profile_0x0a_writes_56_b": "  cíl    : profil %{a0} — %{a1} zápisů 0x0A (56 B na stránku, commit na poslední)"
+"cli.profile_ops.target_profile_written_pages_in_s": "cíl    : profil %{a0} zapsán (%{a1} stránek za %{a2} s)"
+"cli.profile_ops.the_board_does_not_know_0xff": "deska nezná %{a0} (0xFF v odpovědi)"
+"cli.profile_ops.the_definition_is_not_an_object": "definice není objekt"
+"cli.profile_ops.the_export_did_not_preserve_the": "export nezachoval USB/matici definice"
+"cli.profile_ops.the_export_did_not_preserve_the_2": "export nezachoval sloty oficiálního rozvržení"
+"cli.profile_ops.the_export_does_not_reopen": "export se znovu neotevírá: %{a0}"
+"cli.profile_ops.the_frames_come_from_the_codec": "  %{a0}: rámce pocházejí z kodeku (0x8a/0x0a, base_1ce4de03.pretty.js), nikoli ze snímku z této lavice"
+"cli.profile_ops.to_m_is_not_a_profile": "--to M není číslo profilu"
+"cli.profile_ops.to_m_is_required": |-
+  --to M je povinné
+
+  %{a0}
+"cli.profile_ops.unexpected_reply_to": "neočekávaná odpověď na %{a0}: %{a1}"
+"cli.profile_ops.verdict_profile_is_byte_for_byte": "verdikt   : profil %{a0} je bajt po bajtu profil %{a1} (%{a2} porovnáno)"
+"cli.profile_ops.write": "  zápis %{a0}/%{a1} : %{a2}"
+"cli.profile_ops.write_1": "  zápis 1/%{a0} : %{a1}"
+"cli.profile_ops.zero_layer_keymap_nothing_to_export": "keymapa s nulou vrstvami: není co exportovat"
+"cli.read_plan.outside_the_read_allowlist_will_not": "  mimo allowlist čtení (nebude odesláno): %{a0}"
+"cli.read_plan.page": "stránka %{a0}"
+"cli.read_plan.read_plan_codec_read_plan_regions": "čtecí plán: %{a0} (read_plan kodeku + regiony, %{a1}, %{a2} opcode)"
+"cli.read_plan.read_plan_fixed_list_opcode_s": "čtecí plán: %{a0} (pevný seznam, %{a1} opcode)"
+"cli.read_plan.read_plan_regions_of_opcode_s": "čtecí plán: %{a0} (regiony %{a1}, %{a2} opcode)"
+"cli.region.a_per_region_backup_cannot_be": "zálohu po regionech nelze porovnávat se zapouzdřenou zálohou"
+"cli.region.apply_with_no_check_on_the": "apply bez kontroly v %{a0}: %{a1}; zápisové rámce odešly, ale deska nedovolila znovu načíst — spusťte znovu, až odpoví"
+"cli.region.backup_without_the_keymap_layers_region": "záloha bez regionu keymap_layers"
+"cli.region.before_the_apply": "před apply"
+"cli.region.change_s_in_compared_region_s": "%{a0} změn v %{a1} porovnaných regionech"
+"cli.region.does_not_use_per_region_keymap": "%{a0} nepoužívá --keymap po regionech"
+"cli.region.dry_run_with_no_backup": "dry-run bez zálohy"
+"cli.region.edit_at_runs_past_the_byte": "úprava v %{a0}..%{a1} přesahuje keymapu %{a2} bytů"
+"cli.region.expects_bytes_per_key_got": "%{a0} očekává %{a1} bytů na klávesu, obdrženo %{a2}"
+"cli.region.family_field": "rodina"
+"cli.region.index_outside_layer_0": "index %{a0} mimo vrstvu %{a1} (0..%{a2})"
+"cli.region.invalid_hex_value": "neplatná hex hodnota `%{a0}`"
+"cli.region.invalid_index": "neplatný index `%{a0}`"
+"cli.region.keymap_expects_layer_index_value_e": "--keymap očekává VRSTVA:INDEX:HODNOTA (např.: base:12:hid:04), přišlo `%{a0}`"
+"cli.region.layer_outside_the_matrix_0": "vrstva %{a0} mimo matici %{a1} (0..%{a2})"
+"cli.region.layer_outside_the_matrix_0_1": "vrstva %{a0} mimo matici %{a1} (0..1)"
+"cli.region.no_semantic_change": "žádná sémantická změna"
+"cli.region.per_region_diff": "diff po regionech (%{a0}):"
+"cli.region.read_failure": "SELHÁNÍ ČTENÍ"
+"cli.region.ruilianwei_raw_expects_4_bytes_8": "raw 睿联威 očekává 4 byty (8 hex číslic)"
+"cli.region.slot_of_the_base_layer_is": "slot %{a0} základní vrstvy je klávesa Fn ([0x0A,0x01,0x00,0x00]); dodavatel Fn přemapovat nedovoluje (Fn按键无法修改)"
+"cli.region.state_before_the_restore": "stav před obnovou"
+"cli.region.text": "%{a0}: %{a1} — %{a2}"
+"cli.region.the_backend_speaks_another_family_than": "backend mluví jinou rodinou než deska"
+"cli.region.unknown_layer_use_base_or_fn": "neznámá vrstva `%{a0}`; použijte base nebo fn"
+"cli.royuan_region.0x8c_came_back_echo_frame_byte": "0x8c se vrátilo jako OZVĚNA: rámec totožný s požadavkem bajt po bajtu; deska neodpověděla"
+"cli.royuan_region.0x_came_back_echo_frame_identical": "0x%{a0} se vrátilo jako OZVĚNA: rámec totožný s požadavkem ve dvou sondách (nonce 0x%{a1} a 0x%{a2}); deska na tento opcode neodpovídá"
+"cli.royuan_region.0x_came_back_echo_the_frame": "0x%{a0} se vrátilo jako OZVĚNA: rámec je totožný s požadavkem bajt po bajtu; deska neodpověděla"
+"cli.royuan_region.0x_slot_page_came_back_as": "0x%{a0} slot %{a1} stránka %{a2} se vrátila jako ozvěna požadavku (%{a3}, od %{a4} ms); deska neodpověděla"
+"cli.royuan_region.1_new_attempt": "1 nový pokus"
+"cli.royuan_region.7_bytes_expected_received": "očekáváno 7 bytů, obdrženo %{a0}"
+"cli.royuan_region.addresses_profiles": "%{a0} adresuje %{a1} profilů"
+"cli.royuan_region.bytes_expected_received": "očekáváno %{a0} bytů, obdrženo %{a1}"
+"cli.royuan_region.get_fn_0x90_echoes_on_the": "GET_FN (0x90) se vrací jako ozvěna na HE65 V2: vrstva Fn se v gen2 nečte, nezachycuje ani nezapisuje"
+"cli.royuan_region.magnetic_block_of_bytes_is_not": "magnetický blok %{a0} bytů není sekvencí stránek po %{a1} (strop %{a2} bytů); soubor není to, co tato deska čte"
+"cli.royuan_region.new_attempts": "%{a0} nových pokusů"
+"cli.royuan_region.profile_page": "%{a0} (profil %{a1}, stránka %{a2})"
+"cli.royuan_region.slot": "slot %{a0}"
+"cli.royuan_region.slot_of_the_fn_layer": "slot %{a0} vrstvy Fn"
+"cli.royuan_region.sub_page": "%{a0} (sub %{a1}, stránka %{a2})"
+"cli.royuan_region.the_layer_has_bytes_this_slot": "vrstva %{a0} má %{a1} bytů; tento slot padá ven"
+"cli.royuan_region.the_layer_has_slots": "vrstva má %{a0} slotů"
+"cli.royuan_region.the_measured_magnetic_block_is_gen2": "změřený magnetický blok je z gen2 (0xE5/0x65)"
+"cli.screen.320x172_240x240_or_394x142": "320x172, 240x240 nebo 394x142"
+"cli.screen.ack_ac_aa_aa_55_55": "ack     : AC AA AA 55 55 — čištění potvrzeno panelem"
+"cli.screen.ack_no_reply_the_clear_was": "ack     : bez odpovědi (%{a0}); čištění nebylo potvrzeno"
+"cli.screen.action_image": "obrázek"
+"cli.screen.animation": "animace"
+"cli.screen.animation_requires_delay_ms_n_1": "--animation vyžaduje --delay-ms N (1..=255): 0 je značka statického obrázku"
+"cli.screen.brightness": "jas"
+"cli.screen.brightness_is_not_a_number_0": "--brightness %{a0} není číslo (0..=100)"
+"cli.screen.brightness_outside_0": "--brightness %{a0} mimo 0..=%{a1}"
+"cli.screen.cadence_ms_between_pages_no_read": "  kadence        : %{a0} ms mezi stránkami, bez čtení před zápisem"
+"cli.screen.clear": "vyčistit"
+"cli.screen.clock": "  hodiny         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}"
+"cli.screen.clock_2": "hodiny"
+"cli.screen.could_not_convert_the_system_clock": "systémové hodiny nelze převést na místní čas"
+"cli.screen.delay_0_still_image": "  zpoždění          : 0 (statický obrázek)"
+"cli.screen.delay_ms_is_not_a_millisecond": "--delay-ms %{a0} není číslo milisekund"
+"cli.screen.delay_ms_outside_1_255_byte": "delay %{a0} ms mimo 1..=255: bajt 3 je u8 a 0 označuje statický obrázek; nic nebylo odesláno"
+"cli.screen.delay_ms_per_frame": "  zpoždění          : %{a0} ms na snímek"
+"cli.screen.directory": "  adresář       : %{a0}"
+"cli.screen.effect": "efekt"
+"cli.screen.effect_is_not_a_byte_0": "--effect %{a0} není bajt (0..=255)"
+"cli.screen.effect_raw_byte_the_vendor_publishes": "  efekt          : %{a0} (surový bajt: dodavatel nepublikuje slovní zásobu)"
+"cli.screen.expected_ack_ac_aa_aa_55": "  očekávaný ack    : AC AA AA 55 55 po rámci"
+"cli.screen.file": "  soubor         : %{a0}"
+"cli.screen.format": "  formát         : %{a0}"
+"cli.screen.format_and_page_ms_only_work": "--format a --page-ms platí pouze pro --image/--animation"
+"cli.screen.format_unknown_use_rgb565_or_rgb888": "--format %{a0} neznámý; použijte rgb565 nebo rgb888"
+"cli.screen.frame": "    snímek %{a0}   : %{a1}"
+"cli.screen.frame_2": "  frame   : %{a0}"
+"cli.screen.frame_b_pages": "  snímek          : %{a0} B, %{a1} stránek"
+"cli.screen.frame_page": "snímek %{a0} · stránka %{a1}"
+"cli.screen.frames_b_each_delay_ms": "  snímky         : %{a0} (%{a1} B každý, delay %{a2} ms)"
+"cli.screen.image": "obrázek %{a0}: %{a1}"
+"cli.screen.inconsistent_plan_pages_computed_encoded": "nekonzistentní plán: vypočteno %{a0} stránek, zakódováno %{a1}"
+"cli.screen.is_x_and_the_first_frame": "%{a0} je %{a1}x%{a2} a první snímek je %{a3}x%{a4}: všechny snímky potřebují tutéž geometrii"
+"cli.screen.language": "jazyk"
+"cli.screen.language_code": "  jazyk          : %{a0} (kód %{a1})"
+"cli.screen.language_unknown_use_zh_en_or": "--language %{a0} neznámý; použijte zh, en nebo ja"
+"cli.screen.no_image_file_in_the_directory": "v adresáři žádný soubor obrázku"
+"cli.screen.page_ms_is_not_a_millisecond": "--page-ms %{a0} není číslo milisekund"
+"cli.screen.page_ms_is_too_large_maximum": "--page-ms %{a0} je příliš velké (maximum 1000)"
+"cli.screen.panel_x": "  panel          : %{a0}x%{a1}"
+"cli.screen.pick_one_action_per_call_image": "zvolte jednu akci na volání: --image, --animation, --clock, --clear, --language, --brightness nebo --effect"
+"cli.screen.plan_frames_pages_of_b": "plán: %{a0} snímků, %{a1} stránek po %{a2} B"
+"cli.screen.plan_one_write_frame": "plán: %{a0} — jeden zápisový rámec"
+"cli.screen.read_none_before_the_write": "  čtení : před zápisem žádné"
+"cli.screen.rgb565_0x25_2_b_pixel_big": "rgb565 (0x25, 2 B/pixel, big-endian)"
+"cli.screen.rgb888_0x29_3_b_pixel_channel": "rgb888 (0x29, 3 B/pixel, pořadí kanálů nestanoveno)"
+"cli.screen.screen_animation_plan_nothing_sent": "screen — plán animace (nic nebylo odesláno)"
+"cli.screen.screen_image_plan_nothing_sent": "screen — plán obrázku (nic nebylo odesláno)"
+"cli.screen.sending_animation_of_frames_pages_per": "odesílá se: animace %{a0} snímků, %{a1} stránek na snímek, delay %{a2} ms"
+"cli.screen.sending_image_x_pages_ms_between": "odesílá se: obrázek %{a0}x%{a1}, %{a2} stránek, %{a3} ms mezi stránkami"
+"cli.screen.sent_0x27_language": "odesláno: 0x27 jazyk %{a0}"
+"cli.screen.sent_0x28_with": "odesláno: 0x28 s %{a0}:%{a1}:%{a2}"
+"cli.screen.sent_0x2b_effect": "odesláno: 0x2B efekt %{a0}"
+"cli.screen.sent_0x2e_brightness": "odesláno: 0x2E jas %{a0}"
+"cli.screen.sent_0xac_clear": "odesláno: 0xAC (vyčistit)"
+"cli.screen.sent_pages_frames_in_s": "odesláno : %{a0} stránek (%{a1} rámců) za %{a2} s"
+"cli.screen.sent_pages_in_s": "odesláno : %{a0} stránek za %{a1} s"
+"cli.screen.system_clock_before_1970": "systémové hodiny před 1970: %{a0}"
+"cli.screen.target_hid_64_b_feature_report": "  cíl : HID %{a0}:%{a1}, feature report 64 B, report id 0"
+"cli.screen.text": "  %{a0}: %{a1}"
+"cli.screen.the_frame_comes_from_the_codec": "  %{a0}: rámec pochází z kodeku (sonix-codec/src/screen.rs), nikoli ze snímku z této lavice"
+"cli.screen.the_header_and_checksum_come_from": "  %{a0}: hlavička a checksum pocházejí z kodeku, nikoli ze snímku"
+"cli.screen.the_header_says_x_but_decoding": "hlavička říká %{a0}x%{a1}, ale dekódování dalo %{a2}x%{a3}"
+"cli.screen.the_image_is_x_the_codec": "obrázek je %{a0}x%{a1}; smlouva kodeku přijímá pouze %{a2} — nic nebylo odesláno"
+"cli.screen.the_panel_replied_instead_of_ac": "panel odpověděl %{a0} místo AC AA AA 55 55; čištění nebylo potvrzeno"
+"cli.screen.too_many_frames_the_x_panel": "příliš mnoho snímků: %{a0} (panel %{a1}x%{a2} přijímá nejvýše %{a3}); nic nebylo odesláno"
+"cli.settings.autoos": "autoos := %{a0}"
+"cli.settings.autoos_2": "autoos   : %{a0}"
+"cli.settings.autoos_3": "autoos %{a0}"
+"cli.settings.autoos_before": "autoos předtím: %{a0}"
+"cli.settings.autoos_before_undetermined": "autoos předtím: neurčeno — %{a0}"
+"cli.settings.before_after_1_frame_each_never": "     předtím/potom: %{a0} (1 rámec každý, nikdy keymapa)"
+"cli.settings.debounce": "debounce := %{a0}"
+"cli.settings.debounce_2": "debounce : %{a0}"
+"cli.settings.debounce_3": "debounce %{a0}"
+"cli.settings.debounce_before": "debounce předtím: %{a0}"
+"cli.settings.debounce_before_undetermined": "debounce předtím: neurčeno — %{a0}"
+"cli.settings.expected_key_value_got_use_debounce": "očekáváno KLÍČ=HODNOTA, přišlo %{a0}; použijte debounce=5, sleeptime=120, autoos=1, kboption=00000000"
+"cli.settings.kboption": "kboption := %{a0}"
+"cli.settings.kboption_anti_mistouch_and_wasd_are": "kboption: anti-mistouch a wasd jsou 0 nebo 1"
+"cli.settings.kboption_before": "kboption předtím: %{a0}"
+"cli.settings.kboption_expects_10_hex_digits_5": "kboption očekává 10 hex číslic (5 bytů: os, fn, anti, rt/25, wasd), přišlo %{a0}"
+"cli.settings.kboption_fn_anti_rt_ms_wasd": "kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}"
+"cli.settings.kboption_is_not_hexadecimal": "kboption: %{a0} není hexadecimální"
+"cli.settings.kboption_rt_25_above_5_125": "kboption: rt/25 = %{a0} nad 5 (125 ms); dodavatel tento bajt nad tím čte jako 0"
+"cli.settings.kboption_system_byte_outside_0_3": "kboption: systémový bajt %{a0} mimo 0..=3 (0 win, 1 mac, 2 ios, 3 android)"
+"cli.settings.plan_configuration_write_s_one_frame": "plán: %{a0} zápisů konfigurace (%{a1}), jeden rámec každý"
+"cli.settings.read_back_autoos": "zpětné načtení: autoos %{a0}"
+"cli.settings.read_back_debounce": "zpětné načtení: debounce %{a0}"
+"cli.settings.read_back_kboption": "zpětné načtení: kboption %{a0}"
+"cli.settings.read_back_sleeptime_min": "zpětné načtení: sleeptime %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.set_requires_key_value_e_g": "--set vyžaduje KLÍČ=HODNOTA (např.: --set debounce=5)"
+"cli.settings.sleeptime_before_min": "sleeptime předtím: %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.sleeptime_before_undetermined": "sleeptime předtím: neurčeno — %{a0}"
+"cli.settings.sleeptime_expected_1_or_4_numbers": "sleeptime: očekáváno 1 nebo 4 čísla (např.: 120 nebo 120,120,1680,1680), přišlo %{a0}"
+"cli.settings.sleeptime_is_not_a_number": "sleeptime: %{a0} není číslo"
+"cli.settings.sleeptime_min": "sleeptime := %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.sleeptime_min_2": "sleeptime: %{a0}/%{a1}/%{a2}/%{a3} min"
+"cli.settings.the_frames_come_from_the_codec": "  %{a0}: rámce pocházejí z kodeku (base_1ce4de03.pretty.js), nikoli ze snímku na této desce"
+"cli.settings.unknown_setting_use_debounce_sleeptime_autoos": "neznámé nastavení: %{a0}; použijte debounce, sleeptime, autoos nebo kboption"
+"cli.settings.verdict_auto_os_confirmed_by_read": "verdikt: auto-OS potvrzeno načtením"
+"cli.settings.verdict_debounce_confirmed_by_read_back": "verdikt: debounce %{a0} potvrzeno zpětným načtením"
+"cli.settings.verdict_kboption_confirmed_by_read_back": "verdikt: kboption potvrzeno zpětným načtením"
+"cli.settings.verdict_sleeptime_confirmed_by_read_back": "verdikt: sleeptime potvrzeno zpětným načtením"
+"cli.slotwrite.dry_run_nothing_was_sent_use": "dry-run: nic nebylo odesláno; pro zápis do %{a0}:%{a1} použijte --yes"
+"cli.slotwrite.identity": "identita: %{a0}"
+"cli.slotwrite.read_back_slot": "zpětné načtení: slot %{a0} = %{a1} (%{a2})"
+"cli.slotwrite.restore_confirmed_by_read_back": "obnova potvrzena zpětným načtením"
+"cli.slotwrite.restore_did_not_confirm_the_original": "obnova nepotvrdila originál: očekáváno %{a0}, načteno %{a1}"
+"cli.slotwrite.restore_slot": "obnova: slot %{a0} = %{a1}"
+"cli.slotwrite.slot_profile_writes_with_frame": "slot %{a0} profil %{a1}: zapisuje %{a2} rámcem %{a3}"
+"cli.slotwrite.the_write_did_not_reach_the": "zápis nedorazil do firmwaru; slot zůstává stejný"
+"cli.slotwrite.verdict_the_board_answered_but_the": "verdikt: deska odpověděla, ale slot se nezměnil"
+"cli.slotwrite.verdict_the_value_reached_the_firmware": "verdikt: hodnota dorazila do firmwaru"
+"cli.slotwrite.write_frame_sent": "zápisový rámec odeslán"
+"cli.stream.audio_device_is_not_in_the": "audio zařízení `%{a0}` není v seznamu serveru zvuku (%{a1}); použijte --list-devices"
+"cli.stream.audio_enumeration_absent_pactl_is_not": "výčet audia chybí: `pactl` není v PATH; zásobník Pulse/PipeWire vystavuje socket, ale CLI nemá nástroj k výpisu a `epomaker-music` introspekci znovu neexportuje"
+"cli.stream.audio_sources": "audio zdroje (%{a0}):"
+"cli.stream.average_colour": "průměrná barva : %{a0}"
+"cli.stream.backend": "backend   : %{a0}"
+"cli.stream.cannot_open_hid_vendor_collection_0xffff": "HID %{a0}:%{a1} (kolekce dodavatele 0xffff/2) nelze otevřít: %{a2}"
+"cli.stream.cannot_run_pactl": "`pactl` nelze spustit: %{a0}"
+"cli.stream.cannot_start_audio_capture": "snímání audia nelze spustit: %{a0}"
+"cli.stream.cannot_validate": "`%{a0}` nelze ověřit: %{a1}"
+"cli.stream.capture": "snímání: %{a0}"
+"cli.stream.cpu_at_c": "CPU       : %{a0} % při %{a1} °C"
+"cli.stream.default_sink_monitor": "monitor výchozího sinku [%{a0}]"
+"cli.stream.detected": "%{a0} (detekováno)"
+"cli.stream.device_with_no_value_use_a": "--device bez hodnoty; použijte název zdroje nebo @DEFAULT_MONITOR@"
+"cli.stream.disk_gib_free_of_gib": "disk     : %{a0} GiB volných z %{a1} GiB"
+"cli.stream.duration": "doba      : %{a0}"
+"cli.stream.duration_invalid_use_seconds_greater_than": "--duration neplatné: `%{a0}` (použijte sekundy, větší než nula)"
+"cli.stream.family": "rodina   : %{a0}"
+"cli.stream.first_frame": "první rámec: %{a0}"
+"cli.stream.fps": "%{a0} fps"
+"cli.stream.fps_invalid_use_a_number_greater": "--fps neplatné: `%{a0}` (použijte číslo větší než nula)"
+"cli.stream.fps_nominal_capture_fps": "%{a0} fps (nominální snímání %{a1} fps)"
+"cli.stream.frame": "rámec     : %{a0}"
+"cli.stream.frame_s_in_s_effective_rate": "%{a0} rámců za %{a1} s — efektivní frekvence %{a2} fps"
+"cli.stream.frame_s_in_s_rate_not": "%{a0} rámců za %{a1} s — frekvence neměřena (jediný rámec)"
+"cli.stream.gain_tilt_contrast_release_min_db": "gain %{a0}, tilt %{a1}, kontrast %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} snímků"
+"cli.stream.hid": "HID %{a0}: %{a1}"
+"cli.stream.hid_64_byte_feature_report_report": "HID %{a0}, feature report 64 bytů, report id 0"
+"cli.stream.hz_hop": "%{a0} (%{a1} Hz, hop %{a2})"
+"cli.stream.interval_invalid_use_seconds_greater_than": "--interval neplatné: `%{a0}` (použijte sekundy, větší než nula)"
+"cli.stream.invalid_0x22_frame": "neplatný rámec 0x22: %{a0}"
+"cli.stream.invalid_expected_a_number": "%{a0} neplatné: `%{a1}` (očekáváno číslo)"
+"cli.stream.invalid_expected_an_integer": "%{a0} neplatné: `%{a1}` (očekáváno celé číslo)"
+"cli.stream.invalid_use_an_integer_0": "%{a0} neplatné: `%{a1}` (použijte celé číslo ≥ 0)"
+"cli.stream.json": "json: %{a0}"
+"cli.stream.kernel_proc_hwmon_statvfs": "jádro: /proc, hwmon, statvfs(%{a0})"
+"cli.stream.label_the_frames_do_not_change": "%{a0} (popisek; rámce se nemění)"
+"cli.stream.last_colour": "poslední barva: %{a0}"
+"cli.stream.levels": "úrovně    : %{a0}"
+"cli.stream.monitor": "monitor   : %{a0}"
+"cli.stream.monitor_2": "  (monitor)"
+"cli.stream.mount": "připojení  : %{a0}"
+"cli.stream.music": "music: %{a0}"
+"cli.stream.music_2": "music %{a0}:%{a1} — %{a2}"
+"cli.stream.network_gib_sent_gib_received_since": "síť      : odesláno %{a0} GiB, přijato %{a1} GiB (od startu)"
+"cli.stream.no_audio_on": "bez audia v %{a0}: %{a1}"
+"cli.stream.no_ceiling": "bez stropu"
+"cli.stream.no_ceiling_nominal_capture_fps": "bez stropu (nominální snímání %{a0} fps)"
+"cli.stream.no_listed_source": "žádný uvedený zdroj"
+"cli.stream.no_screen": "bez obrazovky: %{a0}"
+"cli.stream.no_sensor_no_panel_metric_could": "bez senzoru: žádnou metriku panelu nelze načíst (%{a0}); odmítá se odeslání rámce 0x22 nul"
+"cli.stream.note_parameters_validated_in_the_vendor": "poznámka      : parametry ověřené v Configure dodavatele; křivka rámce nadále je měřená v epomaker-music"
+"cli.stream.nothing_was_sent": "%{a0}: %{a1}; nic nebylo odesláno"
+"cli.stream.oled_panel": "oled-panel %{a0}:%{a1} — %{a2}"
+"cli.stream.once_and_interval_contradict_each_other": "--once a --interval si odporují: jeden měří jednou, druhý opakuje; zvolte jedno"
+"cli.stream.outside_the_vendor_range_nothing_was": "%{a0} = %{a1} mimo rozsah dodavatele %{a2}..=%{a3}; nic nebylo snímáno"
+"cli.stream.pactl_list_short_sources_failed": "`pactl list short sources` selhalo (%{a0}): %{a1}"
+"cli.stream.plan_one_0x22_frame_per_measurement": "plán     : jeden rámec 0x22 na měření; nic nebylo odesláno (pro zápis použijte --yes)"
+"cli.stream.plan_one_frame_per_capture_nothing": "plán     : jeden rámec na snímání; nic nebylo odesláno (pro zápis použijte --yes)"
+"cli.stream.plan_one_frame_per_iteration_nothing": "plán     : jeden rámec na iteraci; nic nebylo odesláno (pro zápis použijte --yes)"
+"cli.stream.ram_gib_used_of_gib": "RAM       : %{a0} GiB použito z %{a1} GiB"
+"cli.stream.rhythm": "rytmus     : %{a0}"
+"cli.stream.screen_frame_with_bytes_expected": "rámec obrazovky s %{a0} byty, očekáváno %{a1}"
+"cli.stream.screen_sync": "screen-sync %{a0}:%{a1} — %{a2}"
+"cli.stream.sent_sink_confirmed": "odesláno   : %{a0} (sink potvrdil %{a1})"
+"cli.stream.sink": "sink      : %{a0}"
+"cli.stream.target": "cíl   : %{a0}"
+"cli.stream.target_fps": "cílové fps  : %{a0}"
+"cli.stream.target_hid_64_b_feature_report": "cíl   : HID %{a0}:%{a1}, feature report 64 B, report id 0"
+"cli.stream.text": "%{a0} [%{a1}]"
+"cli.stream.the_capture_ended_before_the_first": "snímání skončilo před prvním rámcem"
+"cli.stream.the_sources_did_not_answer": "zdroje neodpověděly"
+"cli.stream.undeclared_frames_do_not_change_with": "nedeklarováno (rámce se s rodinou nemění)"
+"cli.stream.until_ctrl_c": "až do Ctrl-C"
+"cli.stream.warning_write_14_01_is_the": "varování     : zápis %{a0} — 14 01 je rámec iot_manager, na této desce nepotvrzen"
+"cli.stream.warning_write_52_59_0d_is": "varování     : zápis %{a0} — 52 59 0D je rámec iot_manager, na této desce nepotvrzen"
+"cli.stream.warning_write_the_0x22_frame_was": "varování     : zápis %{a0} — rámec 0x22 nikdy nebyl na této desce potvrzen"
+"cli.usage.fn_read": "použití: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]"
+"cli.usage.lighting": "použití: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]"
+"cli.usage.macro": "použití: epomaker macro VID PID [--list] [--show N] [--set N --text 'ŘÁDEK'] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]"
+"cli.usage.mouse": "použití: epomaker mouse VID PID [--get] [--set KLÍČ=HODNOTA ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NÁZEV] [--gap-ms N]"
+"cli.usage.mouse_remap": "použití: epomaker mouse remap VID PID [--get] [--set N=FUNKCE ...] [--profile N] [--plan|--yes]"
+"cli.usage.pan1080": "použití: epomaker pan1080 VID PID [--device-id N]"
+"cli.usage.profile": "použití: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]"
+"cli.usage.profile_copy": "použití: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]"
+"cli.usage.screen": "použití: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]"
+"cli.usage.settings": "použití: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]"
+"cli.usage.usage_epomaker_backup_vid_pid_out": "použití: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]"
+"cli.usage.usage_epomaker_diff_path_a_path": "použití: epomaker diff PATH_A PATH_B"
+"cli.usage.usage_epomaker_extras_vid_pid_info": "použití: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]"
+"cli.usage.usage_epomaker_keymap_read_vid_pid": "použití: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]"
+"cli.usage.usage_epomaker_light_perkey_vid_pid": |-
+  použití: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+  %{a0}
+"cli.usage.usage_epomaker_magnetic_restore_backup_path": "použití: epomaker magnetic restore --backup PATH [VID PID] [--yes]"
+"cli.usage.usage_epomaker_music_vid_pid_family": |-
+  použití: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+  nebo: epomaker music --list-devices [--json]
+"cli.usage.usage_epomaker_oled_panel_vid_pid": "použití: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]"
+"cli.usage.usage_epomaker_probe_sweep_vid_pid": "použití: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
+"cli.usage.usage_epomaker_raw_vid_pid_opcode": "použití: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+"cli.usage.usage_epomaker_restore_path_plan_yes": "použití: epomaker restore PATH [--plan|--yes] [VID PID]"
+"cli.usage.usage_epomaker_screen_sync_vid_pid": "použití: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]"
+"cli.usage.usage_epomaker_sled_vid_pid_get": "použití: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]"
+"cli.usage.usage_epomaker_slot_write_vid_pid": "použití: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]"
+"cli.usage.usage_epomaker_variants_resolve_variant_command": "použití: epomaker variants resolve <variant> <COMMAND_NAME>"
+"cli.usage.usage_epomaker_vid_pid": "použití: epomaker %{a0} VID PID [...]"
+"cli.usage.usage_epomaker_wireless_status_vid_pid": "použití: epomaker wireless status VID PID [--json]"
+"cli.usage.via_export": "použití: epomaker via-export VID PID --out FILE.json [--family via]"
+"cli.usage.wireless_plan": "použití: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]"
+"cli.watch.subscribed_event_s_board_s": "přihlášeno: %{a0} událostí [%{a1}], %{a2} desek%{a3}"
+"cli.watch.subscription_refused": "přihlášení odmítnuto: %{a0}"
+"cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00": "kanály Bluetooth: %{a0} (BLUETOOTH1..5 = cíl 0x00..0x04)"
+"cli.wireless.command_set_connection_channel_does_not": "příkaz : SET_CONNECTION_CHANNEL v %{a0} neexistuje (kanál %{a1} ověřen, ale bez rámce)"
+"cli.wireless.command_set_connection_channel_does_not_2": "příkaz : SET_CONNECTION_CHANNEL v %{a0} neexistuje (párování/2.4G je také funkce 0x0E)"
+"cli.wireless.connection_as_a_key_function_tag": "připojení jako funkce klávesy (tag 0x0E) — nic nebylo odesláno"
+"cli.wireless.connection_raw_byte_the_vendor_reads": "připojení       : %{a0} (surový bajt; dodavatel čte a neinterpretuje)"
+"cli.wireless.device_id_0x": "device id     : %{a0} (0x%{a1})"
+"cli.wireless.dry_run_nothing_was_sent": "dry-run : nic nebylo odesláno"
+"cli.wireless.family_expects_gen2_yc500_got": "--family očekává gen2|yc500, přišlo %{a0}"
+"cli.wireless.firmware_major_minor": "firmware      : %{a0} (major %{a1} / minor %{a2})"
+"cli.wireless.frame_slot_write_profile_slot_commit": "rámec   : %{a0} (%{a1} slot write, profil %{a2}, slot %{a3}, %{a4}, commit)"
+"cli.wireless.function": "funkce  : %{a0}"
+"cli.wireless.layer_expects_base_fn_got": "--layer očekává base|fn, přišlo %{a0}"
+"cli.wireless.note_2_4g_dongle_status_is": "poznámka          : status dongle 2.4G je 0xF7 — `epomaker status VID PID`"
+"cli.wireless.os_expects_win_mac_android_ios": "--os očekává win|mac|android|ios, přišlo %{a0}"
+"cli.wireless.pair_expects_24g_bt_got": "--pair očekává 24g|bt, přišlo %{a0}"
+"cli.wireless.plan_write_the_connection_function_into": "plán   : zapsat funkci připojení do keymapy — tak dodavatel linku mění"
+"cli.wireless.raw_reply": "surová odpověď : %{a0}"
+"cli.wireless.reply_0x8f": "odpověď 0x8F : %{a0}"
+"cli.wireless.slot": "slot    : %{a0}"
+"cli.wireless.slot_mode_target": "  %{a0} slot %{a1} mode=%{a2} target=%{a3}"
+"cli.wireless.target_expects_24g_wired_cycle_bt1": "--target očekává 24g|wired|cycle|bt1..bt5, přišlo %{a0}"
+"cli.wireless.unknown_wireless_subcommand": |-
+  neznámý podřízený příkaz wireless: %{a0}
+
+  %{a1}
+"cli.wireless.wireless_plan": "wireless plan: %{a0}"
+"cli.wireless.wireless_plan_requires_channel_n_pair": |-
+  wireless plan vyžaduje --channel N, --pair 24g|bt nebo --target ...
+  %{a0}
+"cli.wireless.wireless_status_0x8f_no_reply": "wireless status: 0x8F bez odpovědi: %{a0}"
+"cli.wireless.wireless_status_0x8f_reply_outside_the": "wireless status: odpověď mimo rozvržení 0x8F: %{a0}"
+"cli.wireless.wireless_status_did_not_open": "wireless status: neotevřeno %{a0}:%{a1}: %{a2}"
+"cli.wireless.wireless_status_the_board_returned_the": "wireless status: deska vrátila vlastní požadavek 0x8F (ozvěnu) — bez statusu. U 2.4G přes dongle použijte `epomaker status` pro rámec 0xF7."
+"cli.write_path.applied": "použito"
+"cli.write_path.change_s_slot_s_macro_s": "%{a0} změn: %{a1} slotů, %{a2} maker, %{a3} osvětlení, identita %{a4}"
+"cli.write_path.different": "jiné"
+"cli.write_path.index_outside_the_layer_0_127": "index %{a0} mimo vrstvu (0..127)"
+"cli.write_path.invalid_lighting_speed": "neplatná rychlost osvětlení: %{a0}"
+"cli.write_path.invalid_value": "neplatná hodnota `%{a0}`"
+"cli.write_path.lighting_writes_opcode_mode_brightness_colour": "  osvětlení: zapisuje opcode %{a0} (režim %{a1}, jas %{a2}, barva %{a3}%{a4}%{a5})"
+"cli.write_path.macro_expects_macro_mode_index": "makro očekává macro:REŽIM,INDEX"
+"cli.write_path.no_byte_was_sent_without_yes": "bez --yes nebyl odeslán žádný bajt"
+"cli.write_path.nothing_to_write": "není co zapisovat"
+"cli.write_path.profile_layer_slot_writes_opcode_bytes": "  profil %{a0} vrstva %{a1} slot %{a2} → %{a3}: zapisuje opcode %{a4} (byty %{a5})"
+"cli.write_path.profile_outside_the_protocol_0_7": "profil %{a0} mimo protokol (0..7)"
+"cli.write_path.raw_expects_exactly_4_bytes": "raw očekává přesně 4 byty"
+"cli.write_path.re_reads_with_opcode_to_check": "    znovu načte %{a0} opcode %{a1} ke kontrole"
+"cli.write_path.same": "stejné"
+"cli.write_path.slot_of_profile_is_the_fn": "slot %{a0} profilu %{a1} je klávesa Fn ([0x0A,0x01,0x00,0x00]); dodavatel Fn přemapovat nedovoluje (Fn按键无法修改)"
+"cli.write_path.the_re_read_file_is_not": "znovu načtený soubor není zapsaná záloha"
+"cli.write_path.write_opcodes_verify": "zápisové opcode: %{a0} | ověření: %{a1}"
+"cli.write_path.write_plan_write_s": "Plán zápisu (%{a0}): %{a1} zápisů"
+"cli.data.unknown": "neznámý"
+"cli.table.field": "pole"
+"cli.table.value": "hodnota"
+"cli.table.origin": "původ"
+"cli.table.write": "zápis"
+"cli.table.key": "klávesa"
+"cli.table.before": "předtím"
+"cli.table.after": "potom"

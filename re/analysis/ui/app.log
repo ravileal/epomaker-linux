@@ -1,7 +1,0 @@
-
-[1124:1203/192857.816:ERROR:network_change_notifier_win.cc(143)] WSALookupServiceBegin failed with: 0
-wine: Unhandled exception 0x80000003 in thread 74c at address 02266126 (thread 074c), starting debugger...
-0728:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.
-0728:err:winediag:nodrv_CreateWindow L"The explorer process failed to start."
-0640:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.
-0640:err:winediag:nodrv_CreateWindow L"The explorer process failed to start."

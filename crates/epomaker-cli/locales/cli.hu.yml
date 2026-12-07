@@ -1,0 +1,2036 @@
+_version: 1
+cli.help.advanced: |2-
+  epomaker advanced — combo, DKS, travel és DPI dry-runban (HID nélkül)
+
+  HASZNÁLAT:
+      epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]
+                                     [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]
+                            [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]
+                            [--states1 a,b,c,d] ... [--entry N] [--json]
+      epomaker advanced travel MM [--model-min MM] [--model-max MM]
+                                  [--model-step MM] [--json]
+      epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]
+                              [--range MIN-MAX:STEP]... [--json]
+
+  combo  2–3 HID-használat (0x04-0xE7). 1 billentyű, 3 azonos és nem HID tag
+         elutasítva. Kiírja a `[00 k1 k2 k3]` slotot és egy slot íróframe-jét.
+  dks    négy szint útonként: make1/make2/break1/break2 mm-ben + 4 művelet és 4
+         maszk. Az átfedő vagy az utat nem fedő tartományok elutasítva.
+         Kiírja a `SET_MAGNETIC_AXIS_DKS_DATA` 16 bájtját.
+  travel érték mm-ben; tartomány 0.10..=3.30, lépés 0.005, globális plafon 3.3;
+         egy modell a saját lépésével jöhet a --model-step kapcsolón keresztül.
+  dpi    a nyilvántartás tartománya (52000-ig) és szenzoronkénti lépés
+         (PAW3955/PAW3311/...), a --range kapcsolóval a dpiStepRanges
+         felülírásához.
+
+  A számok elfogadják a 0x előtagot. Semmi nem kerül kiküldésre egyetlen eszközre sem.
+cli.help.effects: |2-
+  epomaker effects — a gyártó effektustáblázatai családonként
+
+  HASZNÁLAT:
+      epomaker effects [gen2|yc500|all]
+
+  Argumentum nélkül mindkét családot listázza. Minden effektushoz megmutatja a
+  vezetékes azonosítót, a gyártó kulcsát és az EN és ZH címkét. Az oldalfény
+  külön listázódik, mert saját táblázata van. A véletlen szín nem parancsként
+  jelenik meg: a SET_LEDPARAM saját dazzle/rainbow nibble-je, nem opcode.
+cli.help.extras: |2-
+  epomaker extras — a B hullám ROYUAN parancsai (gen2 és yc500)
+
+  HASZNÁLAT:
+      epomaker extras VID PID [--family F] <subparancs> [kapcsolók]
+
+  Kiolvasások (GET-et küldenek, --yes nélkül):
+      info
+          GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; yc500-ban ezen felül
+          GET_KEY_MAGNETISM_MODE 0x9D (gen2-ben nincs 0x1D/0x9D).
+      report-rate [--get]
+          GET_REPORT 0x83 (gen2) / 0x84 (yc500), index a 2. bájtban.
+      kboption [--get]
+          Az yc500 GET_KBOPTION 0x86 parancsa (bitmező, 3 bájt). Gen2-ben
+          használd a `settings` parancsot.
+      screen-read --kind 16|24 --frame N --total N --delay N --width W --height H
+                  [--channel N] [--yes]
+          GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 parancsot állít össze és
+          elküldi, és megmutatja az ackot és a nyers puffert. A válasz hasznos
+          terhelésének elrendezése NINCS a csomagban: csak az ack (1. bájt == 1)
+          dekódolódik.
+
+  Írások (terv hexben; --yes a küldéshez; --plan legyőzi a --yes kapcsolót):
+      magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]
+                [--mode comfort|sensitive|gaming|custom]
+          SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,
+          SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (mindkét család) és
+          SET_KEY_MAGNETISM_MODE 0x1D (yc500). A 0x1C/0x1E valóban kalibrál:
+          a firmware 2 mp-ig pásztázza az utat.
+      kboption --set BITFIELD,FN,PS [--channel N]
+          Az yc500 SET_KBOPTION 0x06 parancsa, 8 jelölős bitmező hexben.
+      report-rate --set HZ [--channel N]
+          SET_REPORT 0x03 (gen2) / 0x04 (yc500). Az yc500-ban 250 Hz nem létezik.
+      gif --frame N --frames N --delay MS [--colours PATH]
+          SET_USERGIF 0x12 + start (gen2) vagy 0x18 + 0x19 (yc500). A --colours
+          RGB-hármasok bináris fájlja; a plafon 384 bájt (128 billentyű).
+      weather --forecast T,STATUS [--forecast ...] [--night]
+          SET_OLEDWEATHER 0x2A, yc500, legfeljebb három előrejelzés.
+      sku --set N --company NÉV
+          SET_SKU 0x50, gen2, és csak --company TITANHUB kapcsolóval (a gyártó
+          kapuja).
+      sync-color --colours PATH
+          sendSyncColor 0x0F, gen2, 56 bájtos oldalak.
+      macro-legacy --slot N --blob HEX
+          SET_MACRO 0x0B az yc500 alap osztályából (a konkrét a 0x16-ot használja).
+
+  Egyetlen új parancs sem küld resetet, törlést, rendszerbetöltőt vagy flasht:
+  ezek az opcode-ok a blokklistán vannak, és a parancs az okot írja ki frame
+  összeállítása helyett.
+cli.help.fields: |2-
+  epomaker fields — a gyártói nyilvántartás 34 mezője modellenként
+
+  HASZNÁLAT:
+      epomaker fields [MODELL] [--json] [--check]
+      epomaker fields [MODELL] --set MEZŐ=ÉRTÉK [--key N]
+
+  MODELL    a név egy darabja (`HE65`), a productNum (`3417`) vagy `VID PID`.
+            Argumentum nélkül az alapértelmezett a `HE65 V2`.
+  --json    mezőnként egy JSON sor, értékkel, eredettel és állapottal.
+  --check   ellenőrzi a deklarált tartományokat (min<=max, lépés>0, érték
+            benne) és a gyártó burkolatának tartományait; 1-gyel lép ki, ha
+            bármelyik hibás.
+  --set     az értéket a mező tartományához ellenőrzi, és kiírja az író
+            subparancs dry-run tervét (semmi nem kerül kiküldésre). A
+            billentyűnkénti mezőkhöz (travel, lift, dead-zone, rt-*) --key N
+            szükséges.
+
+  Egy mező, amelyet a gyártói nyilvántartás `null` értékként publikál, `null
+  (hiányzik a gyártónál)` alakban jelenik meg. Ez a gyártó által ahhoz a
+  modellhez nem publikált adat: nem válik 0-vá, és nem záródik le a mi
+  kódunkkal.
+cli.help.fn_read: |2-
+  epomaker fn-read — kiolvassa az Fn réteget (0x90), és kiírja a dekódolt slotokat
+
+  HASZNÁLAT:
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                               [--family F] [--plan] [--gap-ms N]
+
+  A gen2 kérés lepecsételt: [0x90, os, profil, 0xFF, oldal, 0, 0, checksum] — a
+  HE65 V2 alapértelmezett értékeivel `90 00 00 ff 00 00 00 70` jön ki (win,
+  0. profil, őrérték, 0. oldal). A rendszer bájtja NEM az enum code(): a gyártó
+  win 0, mac 1, ios 2, android 3 értéket használ (`_解码fnSys`,
+  base_1ce4de03.pretty.js:1322).
+
+  --page nélkül: a 8 oldal 64 bájtból, egyszerre egy kiolvasás --gap-ms
+  (alapértelmezett 40) közökkel közöttük, 512 bájtba fűzve (128 slot 4 bájtból);
+  csak a bekötött slotok jelennek meg, egy összesítővel. --page N (0..=7)
+  esetén: csak az az oldal, a 16 slottal, az átlátszókat is beleértve.
+
+  Egy oldal, amely bájt bájtra megegyezik a kéréssel, visszhang: ha mind a
+  nyolc visszhangzik, az alaplapnak nincs Fn rétege a 0x90 mögött, és a parancs
+  megszakad (3-as kilépés); ha csak néhány, a figyelmeztetés megnevezi
+  néhányat, és a többi dekódolódik.
+
+  A --plan a 8 kérőoldalt hexben írja ki, és nem nyitja meg az eszközt.
+  --family F (gen2|yc500): az yc500 [0x90, profil, oldal] kérést küld —
+  rendszerbájt és 0xFF őrérték nélkül.
+
+  Semmi nem íródik: a parancs csak GET-eket küld.
+cli.help.keycode: |2-
+  epomaker keycode — firmware keycode-ok + a gyártó speciális billentyűi (dry-run, HID nélkül)
+
+  HASZNÁLAT:
+      epomaker keycode list [--category C] [--advanced] [--json]
+      epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]
+                                 [--slot N] [--os win|mac|android|ios] [--json]
+      epomaker keycode advanced [--json]
+
+  Kategóriák: hid, system, consumer, mouse, firmware.
+
+      list       minden keycode-ot kiír kategóriával, címkével, bájtokkal és
+                 numerikus értékkel. A --category egy kategóriát szűr; az
+                 --advanced a speciális billentyűváltozatokat listázza a
+                 táblázat helyett; a --functions a gyártó funkciótáblázatának
+                 neveit (22. típus) listázza, amelyek NEM keycode-ok.
+      show       NAME-et old fel (kanonikus név vagy alias, kis- és
+                 nagybetű/szóköz megkülönböztetés nélkül) vagy egy speciális
+                 billentyű SPEC-et, és kiírja a slot 4 bájtját és egy slot író
+                 frame-jét. A frame csak kiíródik: ez a parancs soha nem nyitja
+                 meg az eszközt.
+      advanced   a speciális változatokat listázza bájtokkal, mezőkkel és a
+                 gyártó oldalával.
+
+  A FUNKCIÓtáblázat nevei, amelyek nem keycode-ok (22. típus,
+  `index.beauty.js:10404`):
+      枪械切换加            [16 01 00 00]   remap gun+
+      枪械切换减            [16 02 00 00]   remap gun-
+      枪械切换(循环)        [16 03 00 00]   remap gun-loop
+  A `show` elfogadja ezeket a neveket, és kiírja a slotot az eredettel, de nem
+  állít össze billentyűzetframe-et: a kötés gomb→egérfunkció
+  (`epomaker mouse remap … --set N=gun+`).
+
+  Speciális billentyű SPEC-ek (a számok elfogadják a 0x előtagot):
+      dks:LAYER:TARGET:MS   DKS, dupla tap-hold   layer 0-3, MS 10-1000
+      mt:LAYER:TARGET:MS    MT, hold/tap          layer 0-3, MS 10-1000
+      tgl:LAYER             TGL, rétegváltás      layer 0-3
+      fn-lock               Fn Lock               [0a 0d 00 00]
+      restore-key           Restore Key / Reset   [0a 02 00 00]
+      system-key:CODE       System Key            0x81-0x83
+      extended:USAGE        bővített billentyű (HID) 0x04-0xE7
+
+  A gen2 frame-je `0x0A` (egy slot SET_KEYMATRIX-e); az yc500-é `0x13`.
+  Egy ismeretlen név vagy tartományon kívüli érték 1-es kóddal ér véget.
+
+  A `mouse` kategória tartalmazza a `0x14` csoportot (DPI Loop, DPI +, DPI -).
+  Ezek a bájtok SET_BUTTON törzsek az egéren, nem billentyűtérkép-slotok: a
+  `show` kiírja a `wire:` sort figyelmeztetéssel, és a frame tulajdonosa a
+  `ch585_codec::buttons::ButtonFunction`.
+cli.help.lighting: |2-
+  epomaker lighting — kiolvassa és megírja a SET_LEDPARAM parancsot (mód, sebesség, fényerő, szín)
+
+  HASZNÁLAT:
+      epomaker lighting VID PID [--get] \
+          [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \
+          [--plan|--yes] [--family F]
+
+  --set nélkül: GET_LEDPARAM (0x87), egy frame, és kiírja a módot, sebességet,
+  fényerőt és színt — a HE65 V2-n mérve ez 04 02 04 08 ff ff ff értéket ad vissza.
+
+  --set esetében: SET_LEDPARAM (0x07), egyetlen frame. Mezők:
+      mode=N       0..=25 gen2-ben; 0..=24 vagy 66 yc500-ban (0 kikapcsolva, 4 hullám,
+                   8 billentyűárnyék, 20 Music Follow 3, 66 felhasználói szín …)
+                   a család táblázatán kívüli id-t a frame előtt visszautasítunk
+      speed=N      0..=4 a gazdagép skáláján; a vezeték fordít (gen2 4-N, yc500 5-N)
+      brightness=N 0..=255
+      r=H g=H b=H  hex; a ffffff fafafaként utazik, és fehéren tér vissza
+      flags=N      opcionális, 0..=15: 7 rögzíti a színt, 8 szivárvány (alapértelmezett 7)
+      option=N     opcionális, 0..=15 (mód nibble: irány, USERPIC slot)
+  Írás előtt 10 ms-ot alszik; utána 100 ms-ot és egy összehasonlított
+  visszaolvasást. --yes nélkül semmi nem kerül kiküldésre; --plan legyőzi a --yes
+  kapcsolót. Egyetlen billentyűtérkép sem olvasódik ki.
+
+  Egy opcode, amely visszhangként tér vissza, „ebben az alaplapon nem támogatott”
+  alakban íródik a mért okkal (HE65 V2: 0x89 és 0x8C), és nem kerül újraküldésre.
+
+  A --family F (yc500|gen2) a 3151:5030 kétértelmű USB párt oldja fel.
+  Az írás HARDVEREN NEM ELLENŐRZÖTT jelöléssel: a frame a codec-ből jön, nem
+  erről az alaplapról készült rögzítésből.
+cli.help.macro: |2-
+  epomaker macro — billentyűzetmakrók a codec szövegmodelljén keresztül
+
+  HASZNÁLAT:
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'SOR'] [--delete N]
+                             [--plan|--yes] [--profile N] [--os win|mac|ios|android]
+                             [--gap-ms N] [--family F]
+
+  Kiolvasások:
+      --list        az 50 slot mindegyikének 0. oldala; a tartalommal rendelkező
+                    slotok további oldalait is kiolvassa, és az összesítés
+                    makrónként egy sor
+      --show N      az N slot négy oldala és a dekódolt makró szövegben
+
+  Írás:
+      --set N --text 'macro(N) name="Combo" repeat=1: press(A) delay(50) release(A)'
+                    az N slotot írja meg. A sor a codec formátuma (ugyanaz,
+                    amelyet a `--show` kiír), az indexnek N-nek kell lennie, a
+                    slot 256 bájtos, és a blokk 50 slotos. Használt oldalanként
+                    egy frame (legfeljebb 5), gen2 fejléc
+                    [0x0B, slot, oldal, 56, utolsó, 0, 0]; az első előtt 10 ms-ot,
+                    mindegyik után 100 ms-ot alszik; válaszra várás nélkül.
+                    Újraolvassa és bájt bájtra összehasonlítja.
+      --delete N    a helyi modell makróját törli. NINCS TÖRLŐ FRAME: a gyártó
+                    csak helyileg töröl, és a parancs ezt mondja ki; semmi nem
+                    kerül kiküldésre, és a slot az alaplapon marad, amíg egy
+                    későbbi írás felül nem írja.
+
+  --yes nélkül az írás a tervet hexben írja ki, és nem nyitja meg az eszközt;
+  --plan legyőzi a --yes kapcsolót. A --profile N (0..=7) az a profil, amelynek
+  makróblokkját kiolvassa; a --os az Fn kiolvasások rendszerbájtját választja
+  (itt csak a kérést befolyásolja). A --gap-ms (alapértelmezett 40) választja
+  el az azonos makró kiolvasásait.
+
+  A --family F (gen2|yc500) az oldal fejlécét választja: gen2 a
+  [0x0B, slot, oldal, 56, utolsó, 0, 0] értéket használja, yc500 a
+  [0x0B, slot, 0, 1, oldal, 0, 0] értéket.
+
+  Az írás HARDVEREN NEM ELLENŐRZÖTT jelöléssel: a frame-ek a codec-ből jönnek
+  (base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), nem
+  erről az alaplapról készült rögzítésből.
+cli.help.magnetic: |2-
+  epomaker magnetic — a mágneses tengely blokkja (0xE5/0x65) billentyűnként
+
+  HASZNÁLAT:
+      epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]
+                             [--family gen2]
+          Kiolvassa a blokkot (0xE5), és billentyűnként megmutatja a
+          működtetési pontot mm-ben és a modell által kínált további mezőket.
+          Jelenti a használt pontosságot és a billentyűk számát.
+
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                             [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                             [--backup PATH] [--precision P] [--family gen2]
+          A tervet írás NÉLKÜL mutatja: előtte/utána mm-ben, a nyers érték
+          (count = mm × pontosság), a változó oldalak 0x65 frame-jei hexben és
+          az oldalak összesen száma. Az alap MINDIG egy kiolvasás: a most
+          készített 0xE5 kiolvasásé (csak olvasásra) vagy, ha szándékosan
+          --backup PATH kapcsolót adsz, az adott fájl blobja — a terv
+          megmondja, melyiket használta. A sikertelen vagy üres kiolvasás
+          elutasítás (nincs terv, nincs frame); üres alap többé nem létezik.
+
+      epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]
+                            [--precision P] [--family gen2] --yes
+          Kiolvassa a blokkot (0xE5), megírja a biztonsági mentést (magnetic
+          régió), és csak ezután küldi ki a változó oldalakat — csak a cél
+          billentyű bájtjai térnek el a kiolvasottól: átvitel előtt 10 ms,
+          oldalak között 5 ms, az utolsó után 100 ms. Újraolvassa a blokkot,
+          és ellenőrzi a célt; ha bármelyik MÁSIK billentyű megváltozott, az
+          ítélet HIBA listával, és nullától eltérővel lép ki. --yes nélkül a
+          kiolvasás tervét írja ki (semmi nem íródik), és 2-vel lép ki. Itt a
+          --backup a biztonsági mentés célja; az alap mindig a kiolvasás,
+          soha nem a fájl.
+
+      epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]
+          A magnetic régiót a fájlból régiónkénti helyreállítási géppel állítja
+          vissza. --yes nélkül a tervet írja ki.
+
+  Az értékek elfogadják az mm utótagot (1.20mm). Tartomány: 0.10..=4.00 mm
+  travel, lift, rt-press, rt-lift és dynamic esetén; holtzónát a 0xE5 nem
+  olvas, és elutasított.
+cli.help.main: |2-
+  epomaker — EPOMAKER / ROYUAN billentyűzet-eszköz
+
+  HASZNÁLAT:
+      epomaker catalog [family]     a beépített eszköznyilvántartás listázása
+      epomaker families             eszközök számolása OEM protokollcsaládonként
+      epomaker fields [MODEL] [--json] [--check]
+                                    a gyártói nyilvántartás 34 mezője egy
+                                    modellhez: érték, eredet és a dry-run parancs,
+                                    amely megírja; a null nullaként íródik ki,
+                                    soha nem 0-ként
+      epomaker discover             a HID felsorolása és minden ismert modell feloldása
+      epomaker protocol             az elnevezett parancstáblázatok mutatása
+      epomaker scan                  HID-eszközök felsorolása és feloldásuk
+      epomaker identify [VID PID]   egy alaplap azonosítása (vezeték nélküli esetén relay áramlás)
+      epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]
+                                    egy frame kiküldése és a teljes válasz mutatása,
+                                    jelezve egy frame-et, amely csak a saját visszhangunk
+      epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]
+                            [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]
+                            [--family F|--catalogue] [--plan-only] [--candidate N]
+                            [--frame HEX] [--list-candidates] [--resume-after-timeout]
+                            [--resume-wait-ms N]
+                                    csak olvasható frame-ek pásztázása. Az opcode-ok
+                                    listája a royuan-codec read_plan-jéből jön, amikor
+                                    az alaplap gen2, a régiómodellből egyébként, és a
+                                    katalógus fix listájából, amikor a --family
+                                    hiányzik és az USB pár ismeretlen; a --opcodes
+                                    mindhármat felülírja, a --catalogue pedig a fix
+                                    listát kényszeríti. A --plan-only kiírja a tervet,
+                                    és a HID érintése nélkül kilép, a --list-candidates
+                                    megszámozza a codec minden frame-jét, a --candidate N
+                                    egyet megvizsgál, a --frame HEX pedig tetszőleges
+                                    kiolvasó bájtokat vizsgál. A --resume-after-timeout
+                                    a 0x8F-re újra vár egy időtúllépés után a terv
+                                    leállítása helyett.
+      epomaker watch [--socket PATH] [--json] [--count N]
+                                    előfizet a watch.subscribe-re az epomakerdben, és
+                                    kiírja a pillanatképet és minden eseményt a Ctrl-C-ig
+                                    (vagy N eseményig)
+      epomaker status [VID PID]     a 2.4G vevő állapotframe-jének kiolvasása
+      epomaker keycode list [--category C] [--json]
+      epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]
+                                   [--os win|mac|android|ios] [--json]
+                                    a gyártó firmware keycode-táblázata és egy slot
+                                    frame-je dry-runban (HID nélkül); ismeretlen nevet
+                                    és tartományon kívüli értéket visszautasít
+
+      epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]
+                                    minden régiót rögzít, és mentést ír
+      epomaker diff PATH_A PATH_B   szemantikai változások két mentés között
+      epomaker restore PATH [--plan|--yes] [VID PID] [--family F]
+                                    a helyreállítási terv kiírása; a --yes alkalmazza
+      epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]
+                       [--plan|--yes] [VID PID] [--family F]
+                                    egy billentyűt térképez át; dry-run --yes nélkül
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+                                    az aktív profil kiolvasása (GET_PROFILE) vagy
+                                    megváltoztatása egy frame-mel (SET_PROFILE)
+      epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+                                    az alap billentyűtérkép másolása egy profilból
+                                    egy másikba (8 kiolvasás, 10 írás, bájt bájtra
+                                    ellenőrzi)
+      epomaker via-export VID PID --out FILE.json [--family via]
+                                    egy QMK/VIA alaplap dinamikus billentyűtérképének
+                                    kiolvasása és a VIA-ban betölthető JSON írása, a
+                                    definícióval
+      epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]
+                        [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]
+                                    debounce, alvásidőzítők, auto-OS és a KBOPTION
+                                    blokk kiolvasása és írása, egyszerre egy beállítás
+      epomaker lighting VID PID [--get]
+                        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]
+                        [--plan|--yes] [--family F]
+                                    a SET_LEDPARAM (mód, sebesség, fényerő, szín)
+                                    kiolvasása és írása egy frame-mel
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+                                    a billentyűnkénti színréteg: a LOAD_CUSTOM_LAYER
+                                    (0x8C) pontosan hét oldalt olvas (126 × 3 bájt), és
+                                    minden slotot megnevez, amelyet a HE65 V2
+                                    táblázata ismer; a --set SAVE_CUSTOM_LAYER (0x0C)
+                                    frame-eket tervez opcode-dal, oldalakkal,
+                                    checksum-mal és bájt bájtra diff ellen az újonnan
+                                    kiolvasott réteggel, és csak --yes kapcsolóval ír;
+                                    a --verify újraolvassa a hét oldalt, és eltérés
+                                    esetén visszaállítja a memóriabeli pillanatképet
+                                    (ok/visszaállítva/sikertelen); a --restore egy --out
+                                    fájlból írja újra; a --one-key-probe egyetlen
+                                    futásban tesz kiolvasást/írást/újraolvasást/
+                                    visszaállítást. Minden írást teljes kiolvasás előz
+                                    meg; írás --yes nélkül soha.
+      epomaker effects [gen2|yc500|all]
+                                    a gyártó mód- és oldalfény-táblázatai: vezetékes
+                                    id, gyártói kulcs, EN és ZH címke családonként
+      epomaker sled VID PID [--get]
+                        [--set effect=NAME|ID,speed=N,brightness=N[,option=N]
+                              [,dazzle=0|1][,color=RRGGBB]]
+                        [--plan|--yes] [--family F]
+                                    a SET_SLEDPARAM (oldalfény) kiolvasása és írása a
+                                    család saját effektustáblázatával; egy frame
+      epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|
+                            sync-color|screen-read|macro-legacy> [--plan|--yes]
+                                    B hullám: a mágneses blokk (0x1B/0x1C/0x1E/0x1D),
+                                    a panelverziók (0xAD/0xAE), az yc500 bitmezője
+                                    (0x06/0x86), a sebesség (0x03/0x83, 0x04/0x84),
+                                    a billentyűnkénti GIF, az OLED előrejelzése, az SKU,
+                                    a szinkronizált szín és a keretkiolvasás. Terv és hex
+                                    --yes nélkül; a blokklista minden előtt ellenőrizve.
+      epomaker wireless channels [--json]
+                                    az öt Bluetooth-csatorna és a 2.4G, vezetékes,
+                                    ciklus és párosítás céljai, 0x0E bájtokkal
+      epomaker wireless status VID PID [--json]
+                                    a 0x8F kiolvasása (csak GET), és a kapcsolat nyers
+                                    bájtjának mutatása: a gyártó kiolvassa, és nem
+                                    értelmezi
+      epomaker wireless plan --channel 1..5 | --pair 24g|bt
+                               | --target 24g|wired|cycle|bt1..bt5
+                               [--slot N] [--profile N] [--layer base|fn]
+                               [--os win|mac|ios|android] [--family gen2|yc500]
+                                    nincs csatornaváltó frame: a 0x0E slotot és a slot
+                                    író frame-et írja ki (dry-run)
+      epomaker magnetic read [VID PID] [--key N] [--json]
+                              [--precision 0.01|0.005|0.001]
+                                    a 0xE5 mágneses blokk kiolvasása billentyűnként:
+                                    út és a modell által viselt minden mező
+                                    milliméterben, mm-ben, a pontossággal és a
+                                    billentyűszámmal
+      epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]
+                              [--rt-press MM] [--rt-lift MM] [--dynamic MM]
+                              [--backup PATH] [--precision P]
+                                    a terv kiírása írás nélkül: előtte és utána
+                                    mm-ben, a vezeték nyers count értéke, a változó
+                                    oldalak 0x65 frame-jei hexben és az oldalak összesen
+                                    száma. Az alap mindig egy kiolvasás — az élő 0xE5
+                                    blokk, vagy egy explicit --backup fájl blobja — és a
+                                    terv kiírja, melyik lett használva. Egy sikertelen
+                                    vagy üres kiolvasás elutasítva: nincs terv, nincs
+                                    frame
+      epomaker magnetic set [VID PID] --key N --travel MM ... --yes
+                                    a blokk rögzítése, a Magnetic régió mentése az első
+                                    frame előtt, majd csak a változó oldalak írása
+                                    (10 ms előtte, 5 ms oldalak között, 100 ms utána),
+                                    újraolvasása és billentyűnkénti összehasonlítása.
+                                    --yes nélkül: csak a terv, 2-es kilépés
+      epomaker magnetic restore --backup PATH [VID PID] [--yes]
+                                    a mágneses régió visszaállítása a régiónkénti
+                                    helyreállítási úton (Restored/FillerNormalized/
+                                    Unverifiable/Skipped)
+      epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N
+                                    combo/DKS/travel/DPI dry-runok: a bájtokat összeállítja
+                                    és kiírja, soha nem nyitja meg a HID-et
+      epomaker pan1080 VID PID [--device-id N]
+                                    egy Pan1080 egér feloldása a katalógusban és a
+                                    pan1080-codec kiolvasási tervének kiírása; semmit
+                                    nem nyit meg és semmit nem küld (nincs írási út)
+      epomaker mouse VID PID [--get] [--set KULCS=ÉRTÉK ...] [--plan|--yes]
+                               [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                               [--dpi-step N] [--sensor NÉV] [--gap-ms N]
+                                    DPI-szintek, polling sebesség, billentyűválasz,
+                                    motion sync, szögbeállítás, always fire, lift-off,
+                                    debounce, kerékfelengedés, vonalkorrekció, ripple,
+                                    kill mode, vevő LED és a fedélzeti profil kiolvasása
+                                    és írása — változásonként egy frame
+      epomaker macro VID PID [--list] [--show N] [--set N --text 'SOR']
+                               [--delete N] [--plan|--yes] [--profile N] [--family F]
+                                    makrók listázása, mutatása, írása és törlése a codec
+                                    szövegmodelljén keresztül; a --delete csak helyi
+                                    (a gyártónak nincs törlő frame-je)
+      epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]
+                                 [--family F] [--plan]
+                                    az Fn réteg kiolvasása a lepecsételt 0x90 frame-mel,
+                                    és a dekódolt slotok kiírása
+      epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                               [--gain N] [--tilt N] [--contrast N] [--release N]
+                               [--min-db N] [--max-db N] [--attack-frames N]
+                               [--plan|--yes] [--json]
+      epomaker music --list-devices [--json]
+                                    a sink monitorának rögzítése és ritmusframe-ek
+                                    küldése (52 59 0D, 64 B) a --duration értékig;
+                                    a --list-devices a Pulse/PipeWire forrásokat
+                                    listázza; --yes nélkül az első frame-et mutatja,
+                                    és semmit nem ír
+      epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                                     [--plan|--yes]
+                                    a képernyő rögzítése, az átlagos színre redukálása
+                                    és a 14 01 frame küldése; jelenti a portal/X11
+                                    backendet és a tényleges sebességet
+      epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                                    [--plan|--yes] [--json]
+                                    CPU/RAM/lemez/hálózat/hőmérséklet mintavételezése a
+                                    0x22 panel frame-ben; a --once mér és kilép
+      epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                              [--plan|--yes]
+      epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]
+      epomaker screen VID PID --clock|--clear|--language zh|en|ja
+                              |--brightness N|--effect N [--plan|--yes]
+                                    egy kép vagy animáció küldése a 0x25/0x29 panel
+                                    csatornára, vagy panelparancs küldése; a --plan az
+                                    első és az utolsó oldalt hexben írja ki
+      epomaker regions              régiómátrix családonként (támogatott/miért nem)
+
+    A --plan mindig legyőzi a --yes kapcsolót: minden régiót és minden opcode-ot
+    megnevez, és semmit nem ír. A --family F felülírja a családot, amikor a
+    katalógus kétértelmű: yc500 | gen2 | via | ruilianwei. Nélküle egy alaplap,
+    amely több családra oldódik fel, minden kiolvasás vagy írás előtt elutasítva.
+
+    A probe-sweep soha nem küld írást: csak a kiolvasási allowlist fogadott el, és
+    a terv a royuan-codec read_plan-jéből (gen2) vagy a régiómodellből áll össze,
+    ugyanazzal az allowlisttel szűrve minden küldés előtt (2-es kilépés egyébként).
+    Az első szondáig legfeljebb --wait-ms értékig várja a 0x8F válaszát,
+    frame-ek között --gap-ms értékig alszik, és a --out a JSON térképet akkor is
+    megírja, amikor a pásztázás megszakad. Egy időtúllépés leállítja a tervet,
+    kimondja, hogy az alaplap süket, és a kábel újracsatlakoztatását kéri, és az
+    állapotot a JSON-ban rögzíti (deaf, deafAt, deafMessage) — 3-as kilépés.
+    A --resume-after-timeout --resume-wait-ms értékig vár (alapértelmezett:
+    --wait-ms), és csak akkor folytatódik, ha a 0x8F újra válaszol. A --stop-on-deaf
+    a visszhang aláírásakor is megszakodik (a saját frame-ünk vissza, amit a
+    HE65 V2 egy GET-sorozat után tesz); ez és a --resume-after-timeout kölcsönösen
+    kizárják egymást. Egy frame választható a terv helyett: --candidate N
+    (listázd az összeset a --list-candidates kapcsolóval) vagy --frame
+    e5 07 00, egy nyers kiolvasó frame, amelyet az opcode ítél meg egy opcionális
+    0xAA szállítási előtag mögött.
+
+    Az írások SOHA nem történnek --yes nélkül. Minden írási útvonal a csatlakoztatott
+    alaplap lemezen lévő biztonsági mentését igényli, és kiírja a pontos opcode-okat,
+    amelyeket elküld. A --keymap VALUE alakjai: hid:04, consumer:00E9, macro:1,3,
+    raw:0A010000. A backup, diff, restore és apply a régiómodellt használja mind a
+    négy családhoz, a ROYUAN-t is beleértve: a rögzített készletnek hat régiója van,
+    és a per_key_lighting ezek egyike. A régi ROYUAN oldalútvonal továbbra is
+    elérhető a --legacy-pages (vagy EPOMAKER_LEGACY_PAGES=1) mögött, és soha nem
+    rögzít billentyűszínt; a parancs kiírja, melyik utat használta.
+    A VID/PID elfogad hexet (3151) vagy a 0x előtagos alakot.
+cli.help.mouse: |2-
+  epomaker mouse — a CH585 egér minden beállítását külön olvassa és írja
+
+  HASZNÁLAT:
+      epomaker mouse VID PID [--get] [--set KULCS=ÉRTÉK ...] [--plan|--yes]
+                             [--profile N] [--family F] [--dpi-min N] [--dpi-max N]
+                             [--dpi-step N] [--sensor NÉV] [--gap-ms N]
+
+  Kiolvasások (--get, vagy semmi): beállításonként egy GET, egy-egy frame,
+  --gap-ms közökkel közöttük, és a kiolvasott érték:
+      dpi        GET_SENSOR_DPI  0x90 [profil]   (8 szint)
+      polling    GET_POLLING_RATE 0x88
+      keyresp    GET_KEY_RESPONSE 0x8C
+      motion     GET_MOTION_SYNC  0x94
+      angle      GET_ANGLE_TUNE   0x98
+      alwaysfire GET_DOWNCOUNT    0x8B
+      lift       GET_LIFT_CUTOFF  0x91
+      debounce   GET_DEBOUNCE     0x84
+      wheel      GET_WHEEL_RELEASE_TIME 0x85
+      line       GET_LINE_CORRECTION 0x92
+      ripple     GET_RIPPLE_CONTROL  0x93
+      killmode   GET_FPS_20000    0x95
+      led        GET_RECEIVER_LED 0x99
+      profile    GET_PROFILE      0x82
+
+  Írások (--set, mindegyik egy frame):
+      --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — a lista válik a szintekké
+                                  (1..=8); az aktuális slot tovább él, ha még létezik
+      --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)
+      --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)
+      --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)
+      --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)
+      --set always-fire=120       SET_DOWNCOUNT 0x0B (másodperc, 1..=255)
+      --set lift-off=1            SET_LIFT_CUTOFF 0x11 (a szenzor 0..=2 indexe)
+      --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)
+      --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)
+      --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)
+      --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)
+      --set kill-mode=on          SET_FPS_20000 0x15 (on|off; ugyanaz a frame)
+      --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (mód, sebesség,
+                                  fényerő, RGB; bekapcsolja a LED-et)
+      --set receiver-led=off      SET_RECEIVER_LED 0x19 8. bájt = 1 értékkel
+      --set profile=1             SET_PROFILE 0x02 (fedélzeti profil 0..=7)
+
+  Minden írás: kiolvassa az értéket előtte (1 frame, ugyanannak a blokknak a
+  GET-je), kiírja a frame-et hexben, 10 ms-ot alszik, elküldi, 100 ms-ot alszik,
+  ugyanazt a blokkot újraolvassa, és összehasonlítja. --yes nélkül semmi nem
+  kerül kiküldésre; --plan legyőzi a --yes kapcsolót.
+
+  A --dpi-min N (alapértelmezett 50), a --dpi-max N (alapértelmezett 12000) és a
+  --dpi-step N (alapértelmezett 50) az a tartomány, amelyet ez a parancs használ:
+  mindhárom a parancssorból jön, soha nem a modellből (a parancs nem kérdez le a
+  katalógust), és a plafon az, amelyet a vezeték ismer — 16 bit. A `--set dpi=`
+  minden szintje az adott tartományhoz és lépéshez ellenőrizve van minden frame
+  előtt; a `--dpi-min` a `--dpi-max` felett, 0 lépés, vagy a u16-ba nem férő érték
+  típusos használati hiba, a parancs a HID érintése nélkül lezárul. A --sensor NÉV
+  (paw3395 alapértelmezett, paw3399, paw3950, paw3311, s205) a lift-off
+  táblázatot választja, és visszautasítja, amit a szenzor nem deklarál.
+
+  A --set polling az egész táblázatot elfogadja (125..8000 Hz); egy 8K nélküli
+  modell másik sebességet ad vissza az újraolvasásban, és a parancs megszakad —
+  az ellenőrzés az, amelyik dönt. A --family F csak a kétértelmű USB párt
+  ellenőrzi (ch585|gen2|yc500); a parancs miatta nem változtat frame-et.
+
+  Az írások HARDVEREN NEM ELLENŐRZÖTT jelöléssel: a frame-ek a codec-ből jönnek
+  (re/vendor/bundle.pretty.js:73819-73822, 75700-76230), nem rögzítésből.
+cli.help.mouse_remap: |2-
+  epomaker mouse remap — az egér 16 gombjának áttérképezése (改键设置 felület)
+
+  HASZNÁLAT:
+      epomaker mouse remap VID PID [--get] [--set N=FUNKCIÓ ...] [--profile N] [--plan|--yes]
+
+  --set nélkül a parancs kiolvassa és kiírja az aktuális térképet, egy GET_ALL_BUTTONS 0x81
+  kéréssel (1 frame). --set esetében az alapértelmezett a terv: egyetlen frame sem
+  kerül kiküldésre --yes nélkül. A --plan legyőzi a --yes kapcsolót. Minden megváltoztatott
+  gomb egy SET_BUTTON 0x00, a gyártó ütemével (10 ms előtte, 1 frame, 100 ms
+  utána); a végén az egész blokk újraolvasódik, és minden gomb összehasonlítva —
+  az eltérés újraküldés nélkül megszakad.
+
+  FUNKCIÓK (a 改键设置 felület funkciói; bundle.pretty.js:80451-80575):
+      left|esquerdo        bal gomb               01 00 F0 00
+      right|direito        jobb gomb              01 00 F1 00
+      middle|meio          középső gomb (kattintás) 01 00 F2 00
+      back|voltar          vissza                 01 00 F3 00
+      forward|avançar      előre                  01 00 F4 00
+      scroll-up            kerék fel              01 00 F5 01
+      scroll-down          kerék le               01 00 F5 FF
+      dpi                  DPI-ciklus             14 00 00 00
+      dpi+ | dpi-          DPI plusz / DPI mínusz 14 00 01|02 00
+      profile              profilciklus          08 00 03 00
+      profile+ | profile-  profil plusz / mínusz 08 00 01|02 00
+      disabled             gomb letiltása         00 00 00 00
+      key:COD              egy billentyű (HID, 1..255) 00 00 COD 00
+      shortcut:C1,C2       legfeljebb 3 kódos parancsikon 00 C1 C2 C3
+      macro:ID[:MODO]      makró (MODO = repeat|always|release)
+      media:COD            médiabillentyű (16 bit)
+      system:COD           nyers rendszerkód (16 bit)
+      fire:ALVO[:MS[:N]]   kattintóbillentyű (cél 0x04..0xF2)
+      recoil:ARMA[:MODO]   visszarúgás az ARMA fegyvernél 0..=15 16 04|06|07 ARMA 00
+                          (MODO = sensitive|hold|toggle; alapértelmezett sensitive)
+      gun+ | gun-          fegyverváltás billentyűn 16 01 | 16 02 00 00
+      gun-loop             fegyverváltás ciklusban 16 03 00 00
+
+  A 22-es csoport négy sora (`recoil`, `gun+`, `gun-`, `gun-loop`) nem
+  keycode: a gyártó gombfunkcióként írja meg őket, 1. bájt = módszer és 2. bájt =
+  fegyver (`re/analysis/js/index.beauty.js:10401-10406` és `:98927`). Csak a
+  `other.hasRecoilControl` tulajdonságú modellen, a 改键设置 felületen jelennek meg;
+  visszarúgás nélküli alaplapon a frame összeáll, de a firmware-nek nincs mire
+  válaszolnia.
+
+  Példák:
+      epomaker mouse remap 3151 5030
+      epomaker mouse remap 3151 5030 --set 3=forward --set 4=back
+      epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes
+cli.help.music: |2-
+  epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]
+                         [--gain N] [--tilt N] [--contrast N] [--release N]
+                         [--min-db N] [--max-db N] [--attack-frames N]
+                         [--plan|--yes] [--json]
+  epomaker music --list-devices [--json]
+
+  A sink monitorát rögzíti (Pulse/PipeWire a libpulse-simple-en keresztül, vagy
+  parec), 2048 mintát elemez 1024 hop-pal, és iterációnként egy 64 bájtos
+  ritmusframe-et küld (52 59 0d 00 ...) a --duration értékig vagy a Ctrl-C-ig.
+
+    --family F        család címkéje a jelentésben (yc500|gen2|via|ruilianwei)
+    --duration S      teljes idő másodpercben (alapértelmezett: Ctrl-C-ig)
+    --device SINK     Pulse-forrás; alapértelmezett @DEFAULT_MONITOR@ (az aktuális sink monitora)
+    --list-devices    listázza a hangkiszolgáló által kínált forrásokat, és kilép
+    --fps N           frame-plafon másodpercenként (alapértelmezett: plafon nélkül, ~46.9 fps)
+    --gain N          1..20 (alapértelmezett 10)
+    --tilt N          0..2 (alapértelmezett 0.5)
+    --contrast N      0.5..4 (alapértelmezett 2)
+    --release N       0.5..0.99 (alapértelmezett 0.85)
+    --min-db N        -80..-20 (alapértelmezett -60)
+    --max-db N        -20..20 (alapértelmezett 0)
+    --attack-frames N 1..20, egész (alapértelmezett 5)
+    --plan            az első frame-et és a konfigurációt mutatja, a HID megnyitása nélkül
+    --yes             megnyitja a HID-et, és megírja a frame-eket
+    --json            végső összefoglaló egy JSON sorban
+
+  A fenti hét tartomány és az alapértelmezettek a gyártó ritmusszolgáltatásának
+  Configure értékei (rhythm_analysis.RhythmAnalysisService), ellenőrizve a
+  csomagban, a crates/epomaker-daemon/src/music.rs fájlban. A tartományon kívüli
+  értéket a HID megnyitása előtt típusos hibával elutasítjuk. A frame maga
+  továbbra is a gyártó daemonjának mért görbéjét (epomaker-music) használja;
+  ezek a paraméterek a kitett és ellenőrzött konfigurációs felület, nem egy
+  második elemző.
+
+  --yes nélkül semmi nem íródik: egy frame rögzítődik, hexben kinyomtatódik, és a
+  parancs kilép. HARDVEREN NEM ELLENŐRZÖTT: az 52 59 0D frame az iot_manager
+  útjáról jön, és egy HE65 V2 3151:5030 alapon soha nem lett megerősítve.
+cli.help.oled_panel: |2-
+  epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]
+                              [--plan|--yes] [--json]
+
+  A kerneltől CPU-t, RAM-ot, lemezt, hálózatot és hőmérsékletet olvas, összeállítja
+  a rendszer OLED panel 0x22 frame-jét, és elküldi. A --once egyszer mér, és
+  kilép; az --interval a Ctrl-C-ig ismétli.
+
+    --family F     család címkéje a jelentésben (yc500|gen2|via|ruilianwei)
+    --mount PATH   statvfs-sel mért csatolási pont (alapértelmezett: /)
+    --once         egy mérés és kilépés (alapértelmezett, amikor --interval nincs megadva)
+    --interval S   másodperc a mérések között; a Ctrl-C-ig ismétli
+    --plan         a panelt és a frame-et mutatja, a HID megnyitása nélkül
+    --yes          megnyitja a HID-et, és megírja a frame-et
+    --json         összefoglaló egy JSON sorban
+
+  --yes nélkül semmi nem íródik. Az összes forrás olvasási hibája világos
+  üzenettel szakít meg nullapanel küldése helyett. HARDVEREN NEM ELLENŐRZÖTT:
+  a 0x22 frame egy HE65 V2 3151:5030 alapon soha nem lett megerősítve.
+cli.help.perkey: |2-
+  epomaker light perkey — billentyűnkénti színréteg (0x8C olvas, 0x0C ír, 126×3)
+
+  HASZNÁLAT:
+      epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]
+      epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]
+      epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]
+
+  A --get pontosan a LOAD_CUSTOM_LAYER (0x8C) hét oldalát olvassa ki, és kiírja a
+  126 hármast; a HE65 V2 mért táblázatában létező slot a billentyű nevével jön ki.
+  Az --out a 378 bájtot és az eredetet (vid:pid, család, dátum) fájlba írja; a
+  --json ugyanazt az információt JSON-ban írja ki.
+
+  A --set összeállítja a SAVE_CUSTOM_LAYER (0x0C) frame-et, és kiírja az opcode-ot,
+  az oldalakat, a checksum-ot és a bájt bájtra diff-et a kiolvasott réteggel
+  szemben. --yes nélkül semmi nem kerül kiküldésre. Az írás előbb az egész
+  réteget kiolvassa (pillanatkép), hét oldalt küld, és --verify kapcsolóval a
+  hetet újraolvassa, és bájt bájtra összehasonlítja; az eltérés visszaállítja a
+  memóriabeli pillanatképet, újraolvassa, és kimondja a végső ítéletet (ok /
+  visszaállítva / sikertelen).
+
+  A --restore FILE a réteget egy --out fájl bájtjaival írja újra, ellenőrzi a
+  méretet (378) és a családot, és mindig a hét oldal újraolvasásával ellenőrzi.
+
+  A --one-key-probe egyetlen futásban végzi a padtesztet: kiolvas, csak azt a
+  hármast módosítja, megírja, újraolvassa, összehasonlítja, és visszaállítja az
+  eredeti bájtokat. Ha bármilyen lépés sikertelen, megpróbálja a visszaállítást,
+  és jelenti — második kézi parancs nem létezik. --yes szükséges.
+
+  A SLOT a réteg 0..125 indexe (a 0x.. alakot is elfogadja), de csak akkor megy
+  át, ha a mért táblázatban van; a KEY a billentyű neve (Q, ShiftLeft, Space,
+  ArrowUp …), amelyet a led_map old fel. Az RRGGBB hat hex számjegy.
+
+  Típusos elutasítások: hibás méretű fájl (vagy fejléc nélkül), táblázaton kívüli
+  slot/billentyű, tartományon kívüli szín és sikertelen kiolvasás (a réteg soha
+  nincs kitalálva). Írás --yes nélkül soha; a --one-key-probe --yes nélkül az
+  alaplap megnyitása előtt elutasítva. Az írás HARDVEREN NEM ELLENŐRZÖTT
+  jelöléssel: a frame-ek a codec-ből jönnek.
+
+  Olyan kiolvasás, amely nem válaszol: a parancs megmondja, melyik hiba volt —
+  visszhang (a 0x8C frame a kéréssel azonos jön vissza, mérve a valódi
+  HE65 V2-n 2026-12-05-én) vagy opcode-eltérés (a válasz másik opcode-dal
+  érkezett) — és soha nem ír. A --get --json kapcsolóval a hiba
+  {"error": {"kind": "echo" | "opcode_mismatch", ...}, "sent": false} alakban
+  jelenik meg; a következő lépés az újraolvasás új munkamenetben, automatikus
+  újracsatlakoztatás nélkül. Ebben a firmware-ben a billentyűnkénti színcsatorna
+  nem válaszolt, ezért nincs kínálandó terv vagy írás.
+cli.help.profile: |2-
+  epomaker profile — kiolvassa az aktív profilt, és egy frame-mel profilt vált
+
+  HASZNÁLAT:
+      epomaker profile VID PID [--set N] [--plan|--yes] [--family F]
+
+  --set nélkül: a GET_PROFILE paranccsal olvassa ki az aktív profilt (0x84 gen2-ben,
+  0x85 yc500-ban), és kiírja a számát. Egy frame, más semmi.
+
+  --set N esetében: a SET_PROFILE paranccsal vált profilt (0x04 gen2-ben, 0x05
+  yc500-ban). Egyetlen frame: 10 ms-ot alszik, elküldi, 100 ms-ot alszik, a
+  0x84-et újraolvassa, és összehasonlítja. --yes nélkül a parancs a tervet hexben
+  írja ki, és nem nyitja meg az eszközt; --plan legyőzi a --yes kapcsolót.
+  Egyetlen billentyűtérkép sem olvasódik ki írás előtt.
+
+  A --family F (yc500|gen2) egy kétértelmű USB párt old fel — a 3151:5030
+  mindkét családra van leképezve a katalógusban, ezért a HE65 V2 a --family gen2
+  kapcsolót igényli.
+
+  Az írás HARDVEREN NEM ELLENŐRZÖTT jelöléssel: a frame a codec-ből jön
+  (base_1ce4de03.pretty.js:167-171), nem erről az alaplapról készült rögzítésből.
+cli.help.profile_copy: |2-
+  epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]
+
+  Az N profil alap billentyűtérképét (128 slot) az M profilba másolja, gen2-ben:
+
+    1. nyolc 0x8A kiolvasás a forrásprofilból, oldalak között 30 ms (512 B);
+    2. 300 ms leülepedés — a kiolvasási sorozat az írás előtt véget ér;
+    3. tíz 56 B-os 0x0A írás a célprofilba, commit az utólsón;
+    4. nyolc 0x8A kiolvasás a célból, összehasonlítva bájt bájtra a forrással.
+
+  A célprofilból semmi nem olvasódik ki írás előtt. --yes nélkül a parancs a
+  tervet hexben írja ki (az első és utolsó íróframe fejlécét), a frame-ek számát
+  és a HARDVEREN NEM ELLENŐRZÖTT címkét; --plan legyőzi a --yes kapcsolót, és nem
+  nyitja meg az eszközt.
+
+  --from/--to: 0..=3 gen2-ben (4 profil). Az yc500 elutasítva: a réteg 512
+  bájtjából 504-et közvetít, ezért a cél 126. és 127. slotja meghatározatlan
+  maradna.
+
+  A --family F (yc500|gen2) egy kétértelmű USB párt old fel minden frame előtt.
+cli.help.screen: |2-
+  epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]
+                          [--plan|--yes]
+  epomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]
+                          [--page-ms N] [--plan|--yes]
+  epomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N
+                          |--effect N [--plan|--yes]
+
+  Az alkalmazás kép/OLED csatornája (0x25 RGB565, 0x29 RGB888, 0x27 nyelv,
+  0x28 óra, 0x2B effektus, 0x2E fényerő, 0xAC törlés), a 64 bájtos feature
+  reporton. Egy másik út a `screen-sync`, amely az átlagos színt a 14 01
+  billentyűzet frame-ben küldi.
+
+  KÉP  --image PATH
+    A panel a fájl méreteiből jön; csak a codec presetei fogadottak el:
+    320x172, 240x240 és 394x142. Bármilyen más méret típusos hibával elutasított
+    a HID megnyitása előtt. A kép RGB565-re (2 B/pixel, big-endian) vagy RGB888-ra
+    (3 B/pixel, a gyártó artefaktuma által meg nem állapított csatornasorrend)
+    alakul. A feltöltés az 1. réteget foglalja el.
+
+    --format rgb565|rgb888  a hasznos terhelés formátuma (alapértelmezett: rgb565)
+    --page-ms N             szünet az oldalak között (alapértelmezett: 5 ms)
+
+  ANIMÁCIÓ  --animation DIR --delay-ms N
+    A könyvtár képfájljai, név szerinti sorrendben, a fejléc 0., 1., 2…
+    kereteivé válnak (frameCount = összesen, delay = N mindegyikben). Mindegyiknek
+    ugyanaz a geometriája kell, és az összesen nem lépi túl a panel határát
+    (50 a 320x172-höz). A --delay-ms kötelező, és 1..=255 értéket vehet fel: a 0 a
+    statikus kép jelölése.
+
+  EGYSZERŰ PARANCSOK
+    --clock           rendszeróra a 0x28 frame-ben (helyi idő)
+    --clear           a képernyőt 0xAC paranccsal törli, és ellenőrzi az AC AA AA 55 55 ackot
+    --language L      zh | en | ja (0x27)
+    --brightness N    0..=100 (0x2E)
+    --effect N        0..=255, nyers bájt — a gyártó nem publikált szókincset (0x2B)
+
+  A --plan a tervet hexben írja ki, és nem nyitja meg az eszközt; --plan legyőzi a
+  --yes kapcsolót. --yes nélkül semmi nem kerül kiküldésre. HARDVEREN NEM
+  ELLENŐRZÖTT: a frame-ek a codec-ből jönnek, nem ezen a padon készült
+  rögzítésből. A képút írás előtt semmit nem olvas ki (egyetlen kiolvasási
+  sorozat sem).
+cli.help.screen_sync: |2-
+  epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]
+                               [--plan|--yes]
+
+  A képernyőt rögzíti (portal ScreenCast, amikor a munkamenet Wayland, különben
+  X11 MIT-SHM), az átlagos színre redukálja, és a 64 bájtos képernyőszín frame-et
+  küldi (14 01 RR GG BB ...), iterációnként egyszer, a --duration értékig vagy a
+  Ctrl-C-ig. Jelenti, melyik backend rögzített, és a tényleges sebességet.
+
+    --monitor N    a monitor indexe; 0 = elsődleges (alapértelmezett)
+    --fps N        frame-plafon másodpercenként (alapértelmezett: 10)
+    --duration S   teljes idő másodpercben (alapértelmezett: Ctrl-C-ig)
+    --plan         a színt, a frame-et és a backendet mutatja, a HID megnyitása nélkül
+    --yes          megnyitja a HID-et, és megírja a frame-eket
+
+  --yes nélkül semmi nem íródik. HARDVEREN NEM ELLENŐRZÖTT: a 0x0114 szó
+  (14 01 bájtok) és a checksum az iot_manager útjáról jönnek, és egy
+  HE65 V2 3151:5030 alapon soha nem lettek megerősítve.
+cli.help.settings: |2-
+  epomaker settings — minden konfigurációs beállítást külön olvas ki és ír meg
+
+  HASZNÁLAT:
+      epomaker settings VID PID [--get] [--set KULCS=ÉRTÉK ...] [--plan|--yes]
+                                [--family F]
+
+  Kiolvasások (--get, vagy semmi): beállításonként egy GET, egy-egy frame, és a
+  kiolvasott érték:
+      debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)
+      sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)
+      autoos    GET_AUTOOS    0x97
+      kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)
+
+  Írások (--set, kapcsolónként egy, mindegyik egy frame):
+      --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)
+      --set sleeptime=N         SET_SLEEPTIME 0x11, N mind a négy időzítőben
+      --set sleeptime=a,b,c,d   ugyanaz, BT/2.4G/BT nyugalom/2.4G nyugalom percben
+      --set autoos=0|1          SET_AUTOOS    0x17
+      --set kboption=HEX        SET_KBOPTION  0x09, öt bájt: os, fn, anti,
+                                rt/25, wasd (csak gen2: az yc500-nak nincs beállítója)
+  A --debounce=N, --sleeptime=N, --autoos=N és --kboption=HEX alakok ugyanúgy
+  érvényesek.
+
+  Minden írás: kiírja az „előttit”, a frame-et hexben, 10 ms-ot alszik, elküldi,
+  100 ms-ot alszik, ugyanazt a blokkot újraolvassa, és összehasonlítja. --yes
+  nélkül semmi nem kerül kiküldésre; --plan legyőzi a --yes kapcsolót. Egyetlen
+  billentyűtérkép sem olvasódik ki írás előtt.
+
+  Egy opcode, amely visszhangként tér vissza, „ebben az alaplapon nem támogatott”
+  alakban íródik a mért okkal (HE65 V2: 0x89 és 0x8C), és nem kerül újraküldésre;
+  az ettől függő írás nem történik meg. 3-as kilépés, amikor valamelyik kiolvasás
+  nem támogatott.
+
+  A --family F (yc500|gen2) a 3151:5030 kétértelmű USB párt oldja fel.
+  Az írások HARDVEREN NEM ELLENŐRZÖTT jelöléssel: a frame-ek a codec-ből jönnek
+  (base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), nem rögzítésből.
+cli.help.sled: |2-
+  epomaker sled — oldalfény (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)
+
+  HASZNÁLAT:
+      epomaker sled VID PID [--get] \
+          [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \
+                [,color=RRGGBB]] [--plan|--yes] [--family F]
+
+  Az effect elfogadja a gyártó kulcsát (LightBreath), az EN címkét (Dynamic
+  Breathing) vagy a ZH-t (呼吸), és a család vezetékes azonosítóját is. Gen2 a
+  {0,1,2,3,4,5,6,14,15} halmazt használja; yc500 a {0,1,2,3,4,5,20,21,22} halmazt —
+  egy csak a másik családban létező effektust az okkal elutasítunk, nem térképezzük át.
+
+  Az oldalfény sebessége szó szerint megy (gyakorlatban 1..4, fordítás nélkül).
+  --yes nélkül semmi nem kerül kiküldésre; --plan legyőzi a --yes kapcsolót.
+  Írás = egy frame + összehasonlított visszaolvasás, HARDVEREN NEM ELLENŐRZÖTT
+  jelöléssel.
+cli.help.via_export: |2-
+  epomaker via-export VID PID --out FILE.json [--family via]
+
+  A katalógus tíz QMK/VIA alaplapjának egyikétől kiolvassa a dinamikus
+  billentyűtérképet, és egy JSON-t ír, amelyet a VIA megnyit:
+
+    * a beépített hivatalos definíció (ugyanaz, mint a via-registryé, bájt
+      bájtra a gyártóé): name, vendorId, productId, matrix, layouts.keymap,
+      keycodes…;
+    * `version: 1`, `layout_options: 0` és `layers: N` (az N az alaplap 0x11
+      értékéből jön);
+    * `keymap`: N réteg, egy bejegyzés a hivatalos kiosztás minden fizikai
+      slotjára, abban a sorrendben, amelyet a KLE publikál.
+
+  Kiolvasások: 0x01 (protokollverzió, ellenőrizve a 9-es minimumhoz), 0x11 (a
+  rétegek száma) és a billentyűtérkép 0x12 blokkjai (28 B riportonként). Írás az
+  eszközre soha — a kimeneti fájlnak nem kell --yes kapcsoló.
+
+  A --family via megerősítésként elfogadott; nélküle az alaplap az USB pár alapján
+  oldódik fel a via-registryben. Egy pár, amely a tíz lap között nincs, a
+  modellek listájával elutasított.
+cli.help.wireless: |2-
+  epomaker wireless — 2.4G/Bluetooth kapcsolat billentyűtérkép-funkcióval (0x0E címke)
+
+  HASZNÁLAT:
+      epomaker wireless channels [--json]
+                                    az öt Bluetooth-csatorna és a rögzített célok,
+                                    azzal a négy bájttal, amely a slotba megy
+      epomaker wireless status VID PID [--json]
+                                    a 0x8F kiolvasása, és a kapcsolat nyers
+                                    bájtjának mutatása
+      epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]
+                             [--os win|mac|android|ios] [--family gen2|yc500] [--json]
+      epomaker wireless plan --pair 24g|bt [...]        (ugyanaz)
+      epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (ugyanaz)
+
+  Gen2/yc500-ban nem létezik csatornaváltó frame: a terv egy 0x0E funkciót ír a
+  billentyűtérképbe. A `plan` soha nem küld semmit; a slotot és a slot író
+  frame-et (0x0A gen2-ben, 0x13 yc500-ban) írja ki a writeflow alkalmazásához.
+
+  A `status` csak GET-et végez. A 2.4G dongle 0xF7 értéke másik parancs
+  (`epomaker status`).
+cli.advanced.combo: "combo  : %{a0}"
+cli.advanced.counts: "counts : %{a0}"
+cli.advanced.dks_make_break_mm: "dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm"
+cli.advanced.dpi: "dpi    : %{a0}"
+cli.advanced.dpi_expects_an_integer_value: "a dpi egész értéket vár"
+cli.advanced.entry_bytes: "entry  : %{a0} (%{a1} bájt)"
+cli.advanced.expected_a_byte_got: "egy bájtot vár, ez érkezett: `%{a0}`"
+cli.advanced.expected_an_integer_got: "egészet vár, ez érkezett: `%{a0}`"
+cli.advanced.expected_millimetres_got: "millimétert vár, ez érkezett: `%{a0}`"
+cli.advanced.expects_four_bytes_a_b_c: "%{a0} négy bájtot vár: a,b,c,d"
+cli.advanced.levels: "szintek : %{a0}"
+cli.advanced.os_unknown: "ismeretlen --os: `%{a0}`"
+cli.advanced.range: "tartomány  : %{a0}..=%{a1}"
+cli.advanced.range_expects_min_max_got: "a --range a MIN-MAX alakot várja, ez érkezett: `%{a0}`"
+cli.advanced.range_expects_min_max_step: "a --range a MIN-MAX:STEP alakot várja"
+cli.advanced.range_expects_min_max_step_got: "a --range a MIN-MAX:STEP alakot várja, ez érkezett: `%{a0}`"
+cli.advanced.range_mm_step: "tartomány  : %{a0}..=%{a1} mm, lépés %{a2}"
+cli.advanced.slot: "slot   : %{a0}"
+cli.advanced.step_override: "lépés  : %{a0} (%{a1} felülírás)"
+cli.advanced.travel_expects_an_mm_value: "a travel mm-ben mért értéket vár"
+cli.advanced.travel_mm: "travel : %{a0} mm"
+cli.advanced.unknown_advanced_subcommand: "ismeretlen advanced subparancs: `%{a0}`"
+cli.advanced.unknown_sensor: "ismeretlen szenzor: `%{a0}`"
+cli.board.is_not_in_the_catalogue_nothing: "%{a0}:%{a1} nincs a katalógusban; semmi nem nyílt meg"
+cli.board.no_reversible_family_in_the_catalogue: "egyetlen visszafordítható család sincs a katalógusban"
+cli.board.uses_the_per_region_path_not: "%{a0} a régiónkénti utat használja, nem a ROYUAN profilt"
+cli.cli.family_unknown_use_gen2_or_yc500: "ismeretlen --family: `%{a0}`; használj gen2 vagy yc500 értéket"
+cli.cli.family_unknown_use_yc500_gen2_via: "ismeretlen --family: `%{a0}`; használj yc500, gen2, via vagy ruilianwei értéket"
+cli.cli.os_unknown_use_win_mac_android: "ismeretlen --os: `%{a0}`; használj win, mac, android vagy ios értéket"
+cli.cli.os_unknown_use_win_mac_ios: "ismeretlen --os: %{a0}; használj win, mac, ios vagy android értéket"
+cli.cli.unknown_argument: "ismeretlen argumentum: %{a0}\n%{a1}"
+cli.cli.unknown_flag: "ismeretlen kapcsoló: %{a0}"
+cli.cli.unknown_subcommand: "ismeretlen subparancs: %{a0}\n%{a1}"
+cli.cli.unknown_subcommand_2: "ismeretlen subparancs: `%{a0}`\n\n%{a1}"
+cli.common.dry_run_nothing_was_sent: "dry-run: semmi nem került kiküldésre"
+cli.common.dry_run_nothing_was_sent_use: "dry-run: semmi nem került kiküldésre; íráshoz használd a --yes kapcsolót"
+cli.common.frame: "frame  : %{a0}"
+cli.common.frame_2: "  frame     : %{a0}"
+cli.common.frame_3: "frame: %{a0}"
+cli.common.frame_4: "     frame: %{a0}"
+cli.common.no_keymap_is_read_before_the: "  írás előtt egyetlen billentyűtérkép sem olvasódik ki"
+cli.common.off: "kikapcsolva"
+cli.common.on: "bekapcsolva"
+cli.common.page: "  oldal %{a0}: %{a1}"
+cli.common.path_region: "útvonal: régió (%{a0})"
+cli.common.read_back: "visszaolvasás: %{a0}"
+cli.common.target: "cél: %{a0}"
+cli.common.text: "%{a0}: %{a1}"
+cli.common.unverified: "HARDVEREN NEM ELLENŐRZÖTT"
+cli.effects.color_is_not_hex: "color: %{a0} nem hex"
+cli.effects.color_is_not_rrggbb: "color: %{a0} nem RRGGBB"
+cli.effects.effect_does_not_exist_in_side: "effektus %{a0} nem létezik a(z) %{a1} oldalfényében (id-k %{a2})"
+cli.effects.effects_ids: "\n%{a0} — %{a1} effektus, id-k %{a2}"
+cli.effects.error_get_reads_and_set_writes: "hiba: a --get olvas, a --set ír: válassz egyet hívásoként"
+cli.effects.fixed_colour: "fix szín"
+cli.effects.get_sledparam_outside_the_layout: "GET_SLEDPARAM az elrendezésen kívül: %{a0}"
+cli.effects.id_vendor_key_en_zh: "    id  gyártói kulcs    EN                    ZH"
+cli.effects.led_effects_of_the_mode_field: "LED-effektusok a mód mezőből (SET_LEDPARAM 0x07)"
+cli.effects.plan_side_light_change_1_write: "terv: oldalfény-változtatás (%{a0}), 1 íróframe"
+cli.effects.read_1_get_sledparam_0x88_the: "  olvasás 1 : GET_SLEDPARAM 0x88 — az előtte lévő állapot (1 frame)"
+cli.effects.read_2_get_sledparam_0x88_the: "  olvasás 2 : GET_SLEDPARAM 0x88 — az ellenőrzés (1 frame)"
+cli.effects.set_does_not_know_use_effect: "a --set nem ismeri a következőt: %{a0}; használd: effect, speed, brightness, option, dazzle, color"
+cli.effects.set_expects_key_value_got: "a --set KULCS=ÉRTÉK alakot vár, ez érkezett: %{a0}"
+cli.effects.set_needs_color_rrggbb_or_r: "a --set a következőket igényli: color=RRGGBB (vagy r=, g= és b=)"
+cli.effects.set_needs_effect_speed_and_brightness: "a --set a következőket igényli: effect, speed és brightness"
+cli.effects.side_light: "oldalfény: %{a0}"
+cli.effects.side_light_before: "oldalfény előtte: %{a0}"
+cli.effects.side_light_set_sledparam_0x08_effects: "\n    oldalfény (SET_SLEDPARAM 0x08) — %{a0} effektus, id-k %{a1}"
+cli.effects.side_light_speed_brightness_option_colour: "oldalfény %{a0} (%{a1} / %{a2}), sebesség %{a3}, fényerő %{a4}, opció %{a5}, %{a6}, szín %{a7} %{a8} %{a9}"
+cli.effects.speed_brightness_option_colour: "%{a0} (%{a1}), sebesség %{a2}, fényerő %{a3}, opció %{a4}, %{a5}, szín %{a6} %{a7} %{a8}"
+cli.effects.unknown_family_use_gen2_yc500_all: "ismeretlen család: %{a0} (használd: gen2|yc500|all)"
+cli.effects.verdict_the_side_light_changed_in: "ítélet: az oldalfény megváltozott a firmware-ben"
+cli.effects.write_set_sledparam_0x08: "  írás   : SET_SLEDPARAM 0x08 — %{a0}"
+cli.error.above_the_maximum: "%{a0}: %{a1} a %{a2} maximum felett"
+cli.error.error: "hiba: %{a0}"
+cli.error.family_does_not_match_the_one: "a(z) %{a0} család nem egyezik azzal, amelyet a katalógus az alaplaphoz deklarál (%{a1})"
+cli.error.gap_ms_is_not_a_number: "--gap-ms: %{a0} nem szám"
+cli.error.hardware: "hardver: %{a0}"
+cli.error.invalid_backup: "érvénytelen mentés: %{a0}"
+cli.error.io_at: "io itt: %{a0}: %{a1}"
+cli.error.is_not_a_hex_byte: "%{a0}: %{a1} nem hex bájt"
+cli.error.is_not_a_number: "%{a0}: %{a1} nem szám"
+cli.error.operation_refused: "művelet elutasítva: %{a0}"
+cli.error.outside_0: "%{a0}: %{a1} kívül ezen: 0..=%{a2}"
+cli.error.requires_a_value: "%{a0} értéket igényel"
+cli.error.speaks_neither_royuan_yc500_nor_gen2: "%{a0} nem ROYUAN yc500/gen2 nyelven beszél; ez az írási útvonal nem irányítja"
+cli.error.the_board_resolves_to_more_than: "az alaplap több mint egy családra oldódik fel (%{a0}); írás előtt add meg a --family yc500|gen2|via|ruilianwei kapcsolót"
+cli.error.there_is_no_on_disk_backup: "ehhez az alaplaphoz nincs lemezes mentés itt: %{a0}; írás előtt futtasd az `epomaker backup` parancsot"
+cli.error.this_backup_is_from_but_the: "ez a mentés a(z) %{a0} alaplapé, de a csatlakoztatott alaplap %{a1} (eltérés itt: %{a2}); helyreállítás elutasítva, semmi nem íródott"
+cli.error.unknown_command: "ismeretlen parancs: %{a0}"
+cli.extras.0x_is_on_the_blocklist: "0x%{a0} %{a1} a blokklistán van: %{a2}"
+cli.extras.ack_outside_the_layout: "ack az elrendezésen kívül: %{a0}"
+cli.extras.bitfield_is_not_hex: "bitmező %{a0} nem hex"
+cli.extras.bytes_20_64_are_padding_yes: "  (a 20..64 bájtok kitöltés; a --yes elküldi)"
+cli.extras.colours: "--colours %{a0}: %{a1}"
+cli.extras.expected_on_off_or_1_0: "%{a0}: on/off értéket várt (vagy 1/0), ez érkezett: %{a1}"
+cli.extras.forecast_expected_temp_status: "--forecast %{a0}: TEMP,STATUS alakot várt"
+cli.extras.forecast_expects_temp_status_e_g: "a --forecast a TEMP,STATUS alakot várja (pl.: 22,1)"
+cli.extras.forecast_status: "--forecast status"
+cli.extras.forecast_temp: "--forecast temp"
+cli.extras.frame_s_nothing_was_sent: "%{a0}: %{a1} frame, semmi nem került kiküldésre"
+cli.extras.frame_s_sent_not_verified_on: "%{a0}: %{a1} elküldött frame (HARDVEREN NEM ELLENŐRZÖTT)"
+cli.extras.get_kboption_outside_the_layout: "GET_KBOPTION az elrendezésen kívül: %{a0}"
+cli.extras.get_report_outside_the_layout: "GET_REPORT az elrendezésen kívül: %{a0}"
+cli.extras.hex_with_odd_number_of_digits: "%{a0}: hex páratlan számú számjeggyel"
+cli.extras.invalid_pid: "érvénytelen PID"
+cli.extras.invalid_vid: "érvénytelen VID"
+cli.extras.is_not_hexadecimal: "%{a0} nem hexadecimális"
+cli.extras.kbopt: "kbopt: %{a0}"
+cli.extras.kbopt_bitfield: "kbopt: bitmező %{a0}"
+cli.extras.kbopt_reply_outside_the_layout: "kbopt: válasz az elrendezésen kívül: %{a0}"
+cli.extras.kboption_0x06_0x86_is_the_yc500: "a kboption 0x06/0x86 az yc500 bitmezője; gen2-ben a beállítások a `settings` paranccsal vannak"
+cli.extras.kboption_channel_bitfield_mac_win_lock: "kboption : csatorna %{a0} bitmező %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}"
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: "a kboption --set a BITFIELD,FNMATRIX,POWERSAVE alakot várja (pl.: C4,1,1)"
+cli.extras.kind_is_not_16_or_24: "--kind: %{a0} sem 16, sem 24"
+cli.extras.macro_legacy_empty_blob: "macro-legacy: üres --blob"
+cli.extras.macro_legacy_is_yc500_base_class: "a macro-legacy az yc500 alap osztályának 0x0B értéke; gen2-ben a SET_MACRO már 0x0B az `epomaker macro` paranccsal"
+cli.extras.macro_legacy_slot_n_blob_hex: "macro-legacy --slot N --blob HEX"
+cli.extras.magnetism_pick_at_least_one_of: "magnetism: válassz legalább egyet ezek közül: --stream, --cal-min, --cal-max, --mode"
+cli.extras.mled: "mled : %{a0}"
+cli.extras.mled_reply_outside_the_layout: "mled : válasz az elrendezésen kívül: %{a0}"
+cli.extras.mode: "mode : %{a0}"
+cli.extras.mode_is_not_comfort_sensitive_gaming: "--mode: %{a0} nem comfort, sensitive, gaming vagy custom"
+cli.extras.mode_reply_outside_the_layout: "mode : válasz az elrendezésen kívül: %{a0}"
+cli.extras.not_reported: "nincs jelentve"
+cli.extras.oled: "oled : %{a0}"
+cli.extras.oled_flash: "oled : %{a0} (flash %{a1})"
+cli.extras.oled_reply_outside_the_layout: "oled : válasz az elrendezésen kívül: %{a0}"
+cli.extras.rate: "rate : %{a0}"
+cli.extras.rate_reply_outside_the_layout: "rate : válasz az elrendezésen kívül: %{a0}"
+cli.extras.rate_unknown_index: "rate : ismeretlen index"
+cli.extras.reply_first_20_bytes: "  válasz (első 20 bájt): %{a0}"
+cli.extras.report_rate_index: "report-rate: %{a0} (index %{a1})"
+cli.extras.report_rate_is_not_a_known: "report-rate: %{a0} nem ismert sebesség (8000/4000/2000/1000/500/250/125)"
+cli.extras.report_rate_unknown_index_for_this: "report-rate: ismeretlen index ehhez a családhoz (a gyártó üreset ad vissza)"
+cli.extras.screen_read_0x_ack_reply_payload: "screen-read 0x%{a0}: ack %{a1} — a válasz hasznos terhelése nincs dekódolva (az elrendezés hiányzik a csomagból)"
+cli.extras.screen_read_width_and_height_are: "screen-read: a --width és a --height kötelező"
+cli.extras.set_key_magnetism_mode_0x1d: "SET_KEY_MAGNETISM_MODE 0x1D = %{a0}"
+cli.extras.set_magnetism_cal_0x1c: "SET_MAGNETISM_CAL 0x1C = %{a0}"
+cli.extras.set_magnetism_maximum_calibration_0x1e: "SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}"
+cli.extras.set_magnetism_repor_0x1b: "SET_MAGNETISM_REPOR 0x1B = %{a0}"
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: "a SET_OLEDWEATHER 0x2A az yc500-é; gen2-ben nincs ilyen parancs"
+cli.extras.sku_set_n_company_titanhub: "sku --set N --company TITANHUB"
+cli.extras.sync_color_colours_path_is_required: "sync-color: a --colours PATH kötelező (RGB-hármasok, legfeljebb 384 bájt)"
+cli.extras.the_vendor_only_sends_set_sku: "%{a0} (a gyártó csak akkor küld SET_SKU parancsot, amikor company == \"%{a1}\"; add meg: --company %{a2})"
+cli.extras.warning_0x1c_0x1e_start_the_calibration: "figyelmeztetés: a 0x1C/0x1E elindítja a kalibráló pásztázást (a gyártónál 2 mp); a pásztázás alatt a billentyűnek nincs használható útja"
+cli.extras.weather_give_at_least_one_forecast: "weather: adj meg legalább egy --forecast TEMP,STATUS értéket"
+cli.fields.band_profiles: "sáv %{a0}, profilok %{a1}"
+cli.fields.brightness_speed: "fényerő %{a0}, sebesség %{a1}"
+cli.fields.does_not_land_on_step: "%{a0}=%{a1} nem esik a(z) %{a2} lépésre (%{a3})"
+cli.fields.duplicate_range_in_the_record_two: "duplikált tartomány a nyilvántartásban (két blokk ugyanarra a mezőre)"
+cli.fields.epomaker_lighting_set_mode_0_brightness: "epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}"
+cli.fields.epomaker_magnetic_plan_key: "epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}"
+cli.fields.epomaker_magnetic_plan_key_dead_zone: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}"
+cli.fields.epomaker_magnetic_plan_key_lift: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}"
+cli.fields.epomaker_magnetic_plan_key_travel: "epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}"
+cli.fields.epomaker_mouse_set_dpi: "epomaker mouse %{a0} %{a1} --set dpi=%{a2}"
+cli.fields.epomaker_settings_set_debounce: "epomaker settings %{a0} %{a1} --set debounce=%{a2}"
+cli.fields.epomaker_settings_set_sleeptime: "epomaker settings %{a0} %{a1} --set sleeptime=%{a2}"
+cli.fields.field_with_no_cli_write_see: "mező CLI-írás nélkül: `%{a0}`; lásd az `írás` oszlopot a táblázatban"
+cli.fields.fnlayer_does_not_fit_in_layers: "fnLayer %{a0} nem fér bele ebbe: %{a1} réteg"
+cli.fields.inherited_step: "örökölt lépés"
+cli.fields.invalid_vid_pid: "érvénytelen VID/PID: %{a0} %{a1}"
+cli.fields.ios: "ios %{a0}"
+cli.fields.key_expects_a_key_index: "a --key billentyűindexet vár"
+cli.fields.key_n_is_required_for_a: "egy billentyűnkénti mezőhöz --key N szükséges"
+cli.fields.key_n_is_required_for_deadzone: "deadzone esetén --key N szükséges"
+cli.fields.key_n_is_required_for_lift: "lift esetén --key N szükséges"
+cli.fields.key_n_is_required_for_travel: "travel esetén --key N szükséges"
+cli.fields.mac: "mac %{a0}"
+cli.fields.min_max: "min %{a0} > max %{a1} (%{a2})"
+cli.fields.min_max_step_default: "min %{a0}, max %{a1}, lépés %{a2}, alapértelmezett %{a3}"
+cli.fields.mode_layers: "mód %{a0}, rétegek [%{a1}]"
+cli.fields.model_max_dpi: "modell %{a0}, max DPI %{a1}"
+cli.fields.models_match_pick_a_more_specific: "%{a0} modell egyezik ezzel: %{a1}; válassz pontosabb nevet:\n  %{a2}"
+cli.fields.no: "nem"
+cli.fields.no_model_matched: "egyetlen modell sem egyezett ezzel: %{a0}"
+cli.fields.no_range_of_its_own: "saját tartomány nélkül"
+cli.fields.null_absent_from_the_vendor: "null (hiányzik a gyártónál)"
+cli.fields.null_the_vendor_record_for_productnum: "\nnull = a gyártó nyilvántartása ehhez: %{a0} (productNum %{a1}) a mezőt null értékként publikálja.\nNem nulla: olyan adat, amelyet a gyártó nem publikál."
+cli.fields.out: "KÍVÜL %{a0} %{a1}"
+cli.fields.outside: "%{a0}=%{a1} kívül ezen: %{a2} (%{a3})"
+cli.fields.plan_dry_run_nothing_written_epomaker: "terv (dry-run, semmi nem íródik): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             tartomány: %{a3} Hz — a modell értéke (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: "terv (dry-run, semmi nem íródik): %{a0}\ntartomány: %{a1} — %{a2} benne, lépés ok (%{a3})"
+cli.fields.press_range_mm_ends_at_mm: "press_range_mm itt ér véget: %{a0} mm, a gyártó felületi burkolatán kívül (%{a1})"
+cli.fields.productnum_fields_with_value_null_from: "%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} mező (%{a5} értékkel, %{a6} null a gyártónál)\n"
+cli.fields.range_not_declared: "tartomány nincs deklarálva"
+cli.fields.range_problem_s: "%{a0} tartományprobléma"
+cli.fields.ranges_ok_declared_vendor_envelope_respected: "%{a0}: tartományok ok (%{a1} deklarált, a gyártó burkolata tiszteletben tartva)"
+cli.fields.reportrate_is_not_among_the_model: "reportRate=%{a0} nincs a modell értékei között (%{a1} Hz)"
+cli.fields.screen_size_has_a_zero_side: "a screen.size oldala nulla"
+cli.fields.screen_size_publishes_only_one_side: "a screen.size csak az egyik oldalt publikálja (width/height)"
+cli.fields.set_expects_field_value: "a --set a MEZŐ=ÉRTÉK alakot várja"
+cli.fields.set_expects_field_value_got: "a --set a MEZŐ=ÉRTÉK alakot várja, ez érkezett: `%{a0}`"
+cli.fields.stages_step: "%{a0} szint, %{a1}..%{a2}, lépés %{a3}"
+cli.fields.step: "%{a0}..=%{a1} (lépés %{a2})"
+cli.fields.step_is_not_positive: "lépés %{a0} nem pozitív (%{a1})"
+cli.fields.step_mm: "lépés %{a0} mm"
+cli.fields.supported_press_lift: "támogatott=%{a0} press %{a1}, lift %{a2}, %{a3}"
+cli.fields.this_model_s_record_declares_no: "ennek a modellnek a nyilvántartása nem deklarál tartományt ehhez: `%{a0}`; nincs hogyan ellenőrizni az értéket"
+cli.fields.this_model_s_record_does_not: "ennek a modellnek a nyilvántartása nem publikál reportRate értéket; nincs ellenőrizendő tartomány"
+cli.fields.too_many_selectors: "túl sok választó: %{a0}"
+cli.fields.unknown_flag: "ismeretlen kapcsoló: %{a0}\n\n%{a1}"
+cli.fields.unnamed: "<név nélkül>"
+cli.fields.value_of_is_not_a_number: "a(z) %{a0} értéke nem szám: `%{a1}`"
+cli.fields.win: "win %{a0}"
+cli.fnread.0x90_get_fn_page_the_board: "0x90 GET_FN oldal %{a0}: az alaplap a saját kérést adta vissza (visszhang) — ezen az oldalon nincs kiolvasandó Fn réteg"
+cli.fnread.0x90_get_fn_the_pages_came: "0x90 GET_FN: a(z) %{a0} oldal mind a saját kérésként tért vissza; semmi nem íródott, és nincs kiírandó Fn réteg"
+cli.fnread.all_pages_came_back_as_echo: "mind a(z) %{a0} oldal visszhangként tért vissza — ennek az alaplapnak nincs Fn rétege a 0x90 mögött (vagy a frame nincs lepecsételve)"
+cli.fnread.bound_slot_s_in_pages_of: "%{a0} bekötött slot %{a1} oldalban (64 bájtos) (%{a2} slot)"
+cli.fnread.combo: "combo %{a0} + %{a1}"
+cli.fnread.consumer_0x: "consumer 0x%{a0}"
+cli.fnread.dry_run_plan_does_not_open: "dry-run: a --plan nem nyitja meg az eszközt"
+cli.fnread.fn_layer_family_profile_os: "Fn réteg — család %{a0}, profil %{a1}, os %{a2} (%{a3}), %{a4}"
+cli.fnread.hid: "HID %{a0}"
+cli.fnread.macro_mode: "makró %{a0} (%{a1} mód)"
+cli.fnread.mds_group_key: "mds csoport %{a0} billentyű %{a1}"
+cli.fnread.mouse_button: "egérgomb %{a0}"
+cli.fnread.no_function: "funkció nélkül"
+cli.fnread.page: "oldal %{a0}"
+cli.fnread.page_echo_of_the_request_itself: "oldal %{a0}: a saját kérés visszhangja — az alaplap ezen az oldalon nem válaszolt a 0x90-re, ezért nincs dekódolandó slot"
+cli.fnread.pages: "%{a0} oldal"
+cli.fnread.plan_read_the_fn_layer_0x90: "terv: az Fn réteg kiolvasása (0x90) — %{a0} oldal, oldalanként egy kiolvasóframe, semmi nem íródik"
+cli.fnread.raw: "nyers %{a0}"
+cli.fnread.slot: "  slot %{a0}  [%{a1}]  %{a2}"
+cli.fnread.snapkey_group_key: "snapkey csoport %{a0} billentyű %{a1}"
+cli.fnread.special: "speciális %{a0}"
+cli.fnread.the_frame_is_what_the_codec: "  %{a0}: a frame az, amelyet a codec állít össze (base_1ce4de03.pretty.js:1336-1345); a lepecsételt 7. bájt az, amely a HE65 V2 válaszát visszhang helyett kényszeríti"
+cli.fnread.there_are_echoed_page_s_in: "  (ebben a kiolvasásban van visszhangoldal)"
+cli.fnread.transparent_falls_to_base: "átlátszó (az alapra esik vissza)"
+cli.fnread.warning_of_page_s_came_back: "figyelmeztetés: a(z) %{a1} oldal közül %{a0} visszhangként tért vissza"
+cli.identify.device_id_0x: "eszközazonosító       : %{a0} (0x%{a1})"
+cli.identify.device_id_unknown: "eszközazonosító       : ismeretlen"
+cli.identify.identify_opcode_does_not_echo_the: "identify opcode : %{a0} (nem visszhangozza a kérést — alternatív elrendezés elfogadva)"
+cli.identify.identify_opcode_echoes_the_request: "identify opcode : %{a0} (visszhangozza a kérést)"
+cli.identify.internal_id_0x_u16_le_in: "belső azonosító     : %{a0} (0x%{a1}) — u16 LE a 0-1 bájtokban"
+cli.identify.remaining_fields_no_non_zero_byte: "maradék mezők: a dekódolton kívül egyetlen nemnulla bájt sincs"
+cli.identify.remaining_fields_unknown: "maradék mezők: ismeretlenek (%{a0})"
+cli.keycode.advanced_variant_s: "\n%{a0} speciális változat"
+cli.keycode.aliases: "aliasok:  %{a0}"
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: "kötés:  egérgomb — `epomaker mouse remap VID PID --set N=%{a0}`"
+cli.keycode.button_function_s_they_are_not: "\n%{a0} gombfunkció: nem keycode-ok, és nem lépnek be ebbe a táblázatba: %{a1}"
+cli.keycode.category: "kategória: %{a0} (%{a1})"
+cli.keycode.detail: "részlet:   %{a0}"
+cli.keycode.dry_run_frame: "dry-run:  frame %{a0}"
+cli.keycode.dry_run_no_keymap_frame_built: "dry-run:  egyetlen billentyűtérkép-frame sem állt össze; az egész slot a remapbe megy (SET_BUTTON 0x00), nem 0x0A/0x13-ba"
+cli.keycode.expects_one_byte_0_255_got: "%{a0} egy bájtot vár (0-255), ez érkezett: `%{a1}`"
+cli.keycode.family: "család:   %{a0}"
+cli.keycode.invalid_sample: "a(z) `%{a0}` minta érvénytelen: %{a1}"
+cli.keycode.keycode_s: "\n%{a0} keycode"
+cli.keycode.kind: "típus:     %{a0}"
+cli.keycode.kind_not_a_keycode: "típus:     %{a0} — NEM keycode"
+cli.keycode.name: "név:     %{a0}"
+cli.keycode.show_requires_a_name_or_a: "a show NAME vagy egy SPEC értéket igényel"
+cli.keycode.slot_method: "slot:     [%{a0}]  módszer %{a1}"
+cli.keycode.slot_value: "slot:     [%{a0}]  érték %{a1}"
+cli.keycode.slot_vendor_page: "slot:     [%{a0}]  a gyártó oldala %{a1}"
+cli.keycode.source: "forrás:   %{a0}"
+cli.keycode.unknown_category_use_hid_system_consumer: "ismeretlen kategória: `%{a0}`; használd: hid, system, consumer, mouse vagy firmware"
+cli.keycode.wire: "vezeték:     %{a0}"
+cli.kmread.page_came_back_as_echo_the: "oldal %{a0} visszhangként tért vissza: az alaplap nem válaszolt (újracsatlakoztatásra lehet szükség)"
+cli.kmread.profile_son_pages_bytes: "profil %{a0} son %{a1}: %{a2} oldal, %{a3} bájt"
+cli.kmread.slot: "  slot %{a0} = %{a1}  %{a2}"
+cli.kmread.slot_led: "  slot %{a0} = %{a1}  %{a2}  led %{a3}"
+cli.lighting.get_ledparam_outside_the_layout: "GET_LEDPARAM az elrendezésen kívül: %{a0}"
+cli.lighting.get_reads_and_set_writes_pick: "a --get olvas, a --set ír: válassz egyet hívásoként"
+cli.lighting.lighting: "világítás: %{a0}"
+cli.lighting.lighting_before: "világítás előtte: %{a0}"
+cli.lighting.mode_speed_4_brightness_colour_flags: "mód %{a0} (%{a1}), sebesség %{a2}/4, fényerő %{a3}, szín %{a4}%{a5}, jelölők %{a6}"
+cli.lighting.plan_lighting_change_1_write_frame: "terv: világításcsere (%{a0}), 1 íróframe"
+cli.lighting.read_1_get_ledparam_0x_the: "  olvasás 1 : GET_LEDPARAM 0x%{a0} — az előtte lévő állapot (1 frame)"
+cli.lighting.read_2_get_ledparam_0x_the: "  olvasás 2 : GET_LEDPARAM 0x%{a0} — az ellenőrzés (1 frame)"
+cli.lighting.set_does_not_know_use_mode: "a --set nem ismeri a következőt: %{a0}; használd: mode, speed, brightness, r, g, b (és opcionálisan flags, option)"
+cli.lighting.set_expects_comma_separated_key_value: "a --set vesszővel elválasztott KULCS=ÉRTÉK alakot vár, ez érkezett: %{a0}"
+cli.lighting.set_needs_all_three_colour_components: "a --set a szín mindhárom összetevőjét igényli: r=H, g=H, b=H"
+cli.lighting.set_needs_mode_speed_and_brightness: "a --set a következőt igényli: mode, speed és brightness (r, g és b mellett)"
+cli.lighting.speed: "sebesség: %{a0}"
+cli.lighting.the_frame_comes_from_the_codec: "  %{a0}: a frame a codec-ből jön (led.rs, SET_LEDPARAM), nem erről az alaplapról készült rögzítésből"
+cli.lighting.verdict_the_lighting_changed_in_the: "ítélet: a világítás megváltozott a firmware-ben"
+cli.lighting.white_travels_as_fa_fa_fa: " (fehér, fa fa faként utazik)"
+cli.lighting.write_set_ledparam_0x: "  írás   : SET_LEDPARAM 0x%{a0} — %{a1}"
+cli.macro.0x8b_get_macro_the_board_returned: "0x8b GET_MACRO: az alaplap a saját kérést adta vissza (visszhang) — nem válaszolt; semmi nem olvasódott ki és semmi nem íródott. Újabb próbálkozás előtt dugd vissza a kábelt"
+cli.macro.all_bytes_zero: "minden bájt nulla"
+cli.macro.bytes: "  bájtok: %{a0}"
+cli.macro.cadence_ms_before_the_first_1: "  ütem: %{a0} ms az első előtt, oldalanként 1 frame, mindegyik után %{a1} ms, válaszra várás nélkül"
+cli.macro.delete_slot_the_vendor_only_deletes: "slot %{a0} törlése: a gyártó csak helyileg töröl — NINCS törlő frame"
+cli.macro.dry_run_plan_only_confirms_there: "dry-run: a --plan csak megerősíti, hogy nincs mit elküldeni"
+cli.macro.erased_flash_bytes_0x00_0xff: "kitörölt flash, 0x00/0xff bájtok"
+cli.macro.example_frame: "  példaframe: %{a0}"
+cli.macro.frame: "frame %{a0}: %{a1}"
+cli.macro.freed: "felszabadítva"
+cli.macro.is_not_a_slot_number: "%{a0}: %{a1} nem slot szám"
+cli.macro.keys: "  billentyűk: %{a0}"
+cli.macro.last: ", utolsó"
+cli.macro.list_show_set_and_delete_are: "a --list, --show, --set és --delete kölcsönösen kizárják egymást; válassz egyet"
+cli.macro.macro: "Makró %{a0}"
+cli.macro.macro_pick_list_show_n_set: "macro: válassz a következők közül: --list, --show N, --set N --text '…' vagy --delete N"
+cli.macro.no_occupied_slot_among_the_block: "egyetlen foglalt slot sincs a blokk %{a0} slotja között"
+cli.macro.occupied_slot_s_of: "%{a0} foglalt slot %{a1} közül"
+cli.macro.page_opcode_0x_slot_bytes: "  oldal %{a0}: opcode 0x%{a1}, slot %{a2}, %{a3} bájt%{a4}"
+cli.macro.plan_list_reads_page_0_of: "terv: a --list a(z) %{a0} slot 0. oldalát olvassa (egy-egy frame), a többi oldalt pedig csak a tartalommal rendelkező slotokét; semmi nem íródik"
+cli.macro.plan_macro_in_slot_page_s: "terv: makró a(z) %{a0} slotban (%{a1}), %{a2} oldal egy-egy frame-mel"
+cli.macro.plan_show_reads_the_pages_of: "terv: a --show %{a0} a(z) %{a0} slot %{a1} oldalát olvassa (0x8B frame-ek), semmi nem íródik"
+cli.macro.profile_is_not_a_number: "--profile %{a0} nem szám"
+cli.macro.profile_outside_0_7: "profil %{a0} kívül ezen: 0..=7"
+cli.macro.repeat_event_s_wire_byte_s: "  repeat %{a0} — %{a1} esemény, %{a2} vezetékes bájt (írás: legfeljebb %{a3} oldal %{a4} bájtból)"
+cli.macro.set_requires_text_macro_n_with: "a --set az egész makróval --text 'macro(N) …' alakot igényel"
+cli.macro.size_slot_bytes_event_s_repeat: "  méret: a(z) %{a0}/%{a1} slotbájt — %{a2} esemény, repeat %{a3}"
+cli.macro.slot: "slot %{a0}: %{a1}"
+cli.macro.slot_before: "slot %{a0} előtte: %{a1}"
+cli.macro.slot_before_empty: "slot %{a0} előtte: üres"
+cli.macro.slot_before_unreadable_the_write_does: "slot %{a0} előtte: olvashatatlan — az írás nem történik meg"
+cli.macro.slot_empty: "slot %{a0}: üres (%{a1})"
+cli.macro.slot_event_s_byte_s_repeat: "slot %{a0}: %{a1} esemény, %{a2} bájt, repeat %{a3} — %{a4}"
+cli.macro.slot_outside_0_the_block_has: "%{a0}: slot %{a1} kívül ezen: 0..=%{a2}: a blokknak %{a3} slotja van %{a4} bájttal"
+cli.macro.slot_stays_on_the_board_until: "  a(z) %{a0} slot az alaplapon marad, amíg egy későbbi írás felül nem írja az oldalakat"
+cli.macro.slot_with_byte_s: "slot %{a0} %{a1} bájttal — %{a2}"
+cli.macro.slot_with_wire_byte_s: "slot %{a0} %{a1} vezetékes bájttal"
+cli.macro.text: "--text: %{a0}"
+cli.macro.text_2: "  szöveg: %{a0}"
+cli.macro.text_names_slot_but_set_asks: "a --text a(z) %{a0} slotot nevezi meg, de a --set <%{a1}> értéket kér; a kettőnek egyeznie kell"
+cli.macro.text_only_works_together_with_set: "a --text csak --set N kapcsolóval együtt érvényes"
+cli.macro.the_frames_come_from_the_codec: "  %{a0}: a frame-ek a codec-ből jönnek (base_1ce4de03.pretty.js:718-731), nem erről az alaplapról készült rögzítésből"
+cli.macro.the_local_model_the_slot_to: "  a helyi modell %{a0} a slotot; a valódi törléshez írj egy új makrót a helyére"
+cli.macro.verdict_slot_confirmed_by_read_back: "ítélet: a(z) %{a0} slot kiolvasással megerősítve (%{a1} bájt, %{a2} oldal)"
+cli.macro.was_none: "nem volt"
+cli.macro.write_frames_nothing_was_sent_to: "  íróframe-ek: %{a0} — semmi nem került az alaplapra"
+cli.magnetic.0x65_frames_page_s_to_send: "0x65 frame-ek: %{a0} elküldendő oldal a mező által használt %{a1} közül%{a2}"
+cli.magnetic.0xe5_came_back_echo_the_board: "a 0xE5 ECO-ként tért vissza (az alaplap a saját kérést adta vissza); nincs mágneses blokkja, vagy süket, semmi nem íródott"
+cli.magnetic.backup: "mentés: %{a0}"
+cli.magnetic.backup_bytes_magnetic_region: "mentés: %{a0} (%{a1} bájt, magnetic régió)"
+cli.magnetic.backup_has_no_captured_magnetic_region: "a(z) %{a0} mentésben nincs rögzített magnetic régió (séma %{a1}); helyreállítás előtt rögzítsd az `epomaker magnetic set` vagy az `epomaker backup` paranccsal"
+cli.magnetic.base: "alap  : %{a0}"
+cli.magnetic.board: "alaplap: %{a0} %{a1}"
+cli.magnetic.board_read: "alaplap-kiolvasás"
+cli.magnetic.cannot_open_the_hid_of_run: "nem tudom megnyitni a(z) %{a0} HID-jét: %{a1}; futtasd EPOMAKER_SIM=1 kapcsolóval a szimulált backend útvonalának gyakorlásához"
+cli.magnetic.dry_run_nothing_was_sent_use: "dry-run: semmi nem került kiküldésre; íráshoz használd az `epomaker magnetic set ... --yes` parancsot"
+cli.magnetic.dry_run_nothing_written_use_yes: "dry-run: semmi nem íródott; a magnetic régió helyreállításához használd a --yes kapcsolót itt: %{a0}"
+cli.magnetic.dry_run_read_done_nothing_written: "dry-run: kiolvasás kész, semmi nem íródott; ismételd a --yes kapcsolóval az íráshoz (a mentés ide megy: %{a0})"
+cli.magnetic.error_the_write_was_not_completed: "hiba: %{a0}; az írás nem fejeződött be itt: %{a1}"
+cli.magnetic.field_came_back_empty_in_the: "a(z) %{a0} mező üresen érkezett a kiolvasásban (0x0000/0xFFFF mind a(z) %{a1} billentyűn); nincs alap a ráírásra"
+cli.magnetic.file: "fájl %{a0}"
+cli.magnetic.get_0xe5_sub_page: "GET 0xE5 sub %{a0} oldal %{a1}: %{a2}"
+cli.magnetic.is_not_a_finite_millimetre_number: "`%{a0}` nem véges milliméter-szám"
+cli.magnetic.is_not_a_millimetre_value_use: "`%{a0}` nem milliméterben mért érték (használd: 1.20 vagy 1.20mm)"
+cli.magnetic.key: "billentyű %{a0} (%{a1})"
+cli.magnetic.key_expects_a_key_index_got: "a --key billentyűindexet vár, ez érkezett: `%{a0}`"
+cli.magnetic.key_is_not_in_this_block: "billentyű %{a0} nincs ebben a blokkban (0..%{a1})"
+cli.magnetic.key_is_outside_the_model_s: "billentyű %{a0} a modell %{a1} billentyűjén kívül van"
+cli.magnetic.key_n_is_required_the_block: "--key N kötelező: a blokk billentyűnkénti"
+cli.magnetic.key_s: "+%{a0} billentyű"
+cli.magnetic.key_was_not_read_on_this: "a(z) %{a0} billentyű nem olvasódott ki ezen az alaplapon (0xFFFF/0x0000 őrérték), és a tervnek nincs nyers értéke az újraküldéshez; elutasítva 0 írása helyett — add meg az értéket explicit módon"
+cli.magnetic.magnetic_block_keys_2_bytes_per: "mágneses blokk: %{a0} billentyű, billentyűnként 2 bájt, pontosság %{a1} (1 count = %{a2} mm, ×%{a3})"
+cli.magnetic.magnetic_plan_key_model_keys_precision: "magnetic terv — billentyű %{a0} (modell: %{a1} billentyű, pontosság %{a2} ×%{a3})"
+cli.magnetic.magnetic_region_write_s_verified: "magnetic régió: %{a0} írás, %{a1} ellenőrizve"
+cli.magnetic.no_change_pass_travel_lift_rt: "nincs változás: add meg a következőt: --travel, --lift, --rt-press, --rt-lift vagy --dynamic"
+cli.magnetic.nothing_the_key_came_back_with: "semmi (a billentyű érték nélkül tért vissza)"
+cli.magnetic.nothing_to_change_key_already_has: "nincs mit megváltoztatni: a(z) %{a0} billentyű már ezekkel az értékekkel van; egyetlen frame sem került kiküldésre"
+cli.magnetic.opcode_is_not_set_multi_magnetism: "az opcode %{a0} nem SET_MULTI_MAGNETISM"
+cli.magnetic.pass_at_least_one_field_travel: "adj meg legalább egy mezőt: --travel, --lift, --rt-press, --rt-lift vagy --dynamic"
+cli.magnetic.precision_unknown_use_0_01_0: "ismeretlen --precision: `%{a0}`; használd: 0.01, 0.005 vagy 0.001"
+cli.magnetic.read_across_pages_of_64_bytes: "kiolvasva %{a0} oldalban (64 bájtos): %{a1}"
+cli.magnetic.refused_no_plan_was_built_and: "elutasítva: %{a0}; egyetlen terv sem állt össze, és egyetlen frame sem került volna kiküldésre"
+cli.magnetic.refused_the_baseline_0xe5_read_failed: "elutasítva: az alap 0xE5 kiolvasása sikertelen (%{a0}); egyetlen terv sem állt össze, és egyetlen frame sem került volna kiküldésre"
+cli.magnetic.refused_the_baseline_file_does_not: "elutasítva: az alapfájl %{a0} nem létezik; alap nélkül egyetlen terv sem áll össze"
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: "Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}"
+cli.magnetic.sent_frame_s_0x65_across_page: "elküldve: %{a0} 0x65 frame %{a1} oldalon"
+cli.magnetic.set_0x65_sub_page: "SET 0x65 sub %{a0} oldal %{a1}: %{a2}"
+cli.magnetic.state_before_epomaker_magnetic_set: "állapot az `epomaker magnetic set` előtt"
+cli.magnetic.sub: " (sub %{a0}: %{a1})"
+cli.magnetic.sub_does_not_exist_in_this: "a(z) %{a0} sub nem létezik ebben a modellben"
+cli.magnetic.summary_of_keys_with_value_without: "összesítő: a(z) %{a1} billentyű közül %{a0} értékkel; %{a2} érték nélkül; %{a3} nem benépesített billentyű őrértéke (—)"
+cli.magnetic.the_0xe5_read_decoded_all_128: "a 0xE5 kiolvasás mind a 128 billentyűt érték nélkülinek dekódolta (üres blokk); erre írni kitörölné a billentyűk működtetési pontját"
+cli.magnetic.the_0xe5_read_returned_no_page: "a 0xE5 kiolvasás erről az alaplapról egyetlen oldalt sem adott vissza"
+cli.magnetic.the_field_frame_would_differ_from: "a(z) %{a0} mező frame-je a(z) %{a1} billentyűn kívül eltérne a kiolvasottól; elutasítva ahelyett, hogy a kiolvasott blokkra írna rá"
+cli.magnetic.the_measured_magnetic_block_is_gen2: "a mért mágneses blokk a gen2-é (0xE5/0x65); a(z) %{a0} (%{a1}) nem beszéli ezt a parancsot — egyetlen frame sem került kiküldésre"
+cli.magnetic.the_read_baseline_does_not_have: "a kiolvasott alap nem tartalmazza a(z) %{a0} mezőt (a blob nem fedi ezt a subot)"
+cli.magnetic.the_read_baseline_does_not_have_2: "a kiolvasott alap az összehasonlításkor nem tartalmazza a(z) %{a0} mezőt"
+cli.magnetic.this_board_declares_no_magnetic_axis: "ez az alaplap (%{a0} %{a1}) nem deklarál mágneses tengelyt (a katalógusban hiányzik a rapid_trigger/magnetic_axis képesség); egyetlen frame sem került kiküldésre"
+cli.magnetic.this_board_s_0xe5_block_does: "ennek az alaplapnak a 0xE5 blokkja nem viszi a következőt: %{a0} (a gyártó megírja ezt a subot, de nem olvassa ki); újraolvasás nélkül nincs hogyan ellenőrizni, ezért semmi nem íródott"
+cli.magnetic.timeout_the_board_did_not_answer: "időtúllépés: az alaplap nem válaszolt a 0xE5-re"
+cli.magnetic.unknown_magnetic_subcommand: "ismeretlen magnetic subparancs: `%{a0}`\n\n%{a1}"
+cli.magnetic.unread: "— kiolvasva nincs"
+cli.magnetic.verdict_applied_key_confirmed_on_re: "ítélet: alkalmazva — a(z) %{a0} billentyű megerősítve az újraolvasásban (%{a1} írt oldal)"
+cli.magnetic.verdict_divergent_key_expected_mm_read: "ítélet: eltérő — billentyű %{a0} %{a1} várt %{a2} mm, kiolvasott %{a3}; a billentyűzet másik állapotban lehet"
+cli.magnetic.verdict_failure_the_re_read_showed: "ítélet: HIBA — az újraolvasás a tervből kívül megváltozott %{a0} billentyűt mutatott: %{a1}; a terv csak a(z) %{a2} billentyűt mozgatta volna (%{a3} elküldött oldal)"
+cli.magnetic.verdict_timeout_the_block_re_read: "ítélet: időtúllépés — a blokk újraolvasása sikertelen (%{a0}); %{a1} oldal elküldésre került, és az állapot nem volt ellenőrizhető"
+cli.main.accept: "elfogadás  : %{a0}"
+cli.main.allowed_read: "engedélyezett olvasás: %{a0}"
+cli.main.apply_applied_write_s_page_s: "apply alkalmazva: %{a0} írás, %{a1} ellenőrzött oldal, %{a2} slot"
+cli.main.apply_requires_keymap_layer_index_value: "az apply a --keymap RÉTEG:INDEX:ÉRTÉK alakot igényli (pl.: base:12:hid:04)"
+cli.main.backup_requires_out_path: "a backup a --out PATH kapcsolót igényli"
+cli.main.backup_written_to: "mentés megírva ide: %{a0}"
+cli.main.battery: "akkumulátor : %{a0}%"
+cli.main.board_backup: "az alaplap mentése: %{a0} (%{a1})"
+cli.main.candidate: "  jelölt         : %{a0} [%{a1}]"
+cli.main.candidate_2: "jelölt: %{a0}"
+cli.main.candidate_does_not_exist_the_codec: "jelölt %{a0} nem létezik: a codec tervének %{a1} frame-je van; lásd a --list-candidates kapcsolót"
+cli.main.candidate_frame_s_probe_one_with: "%{a0} jelöltframe; vizsgálj meg egyet ezzel: --candidate N"
+cli.main.candidate_is_not_a_number_numbering: "candidate: %{a0} nem szám (a számozás 1-nél kezdődik)"
+cli.main.cannot_enumerate_hid: "nem lehet felsorolni a HID-et: %{a0}"
+cli.main.cannot_enumerate_hid_2: "nem tudom felsorolni a HID-et: %{a0}"
+cli.main.cannot_open_device: "nem lehet megnyitni az eszközt: %{a0}"
+cli.main.capabilities: "  capabilities      : %{a0}%{a1}%{a2}"
+cli.main.command_name_s_with_more_than: "%{a0} parancsnamenél több egynél több opcode-dal"
+cli.main.commands: "  %{a0} %{a1} parancs  %{a2}"
+cli.main.config_collection_iface_usage: "  konfigurációs gyűjtemény : felület %{a0} használat %{a1}/%{a2}"
+cli.main.config_collection_not_advertised_by_this: "  konfigurációs gyűjtemény : ez az eszköz nem hirdeti"
+cli.main.copy_for_apply_at: "az apply másolata itt: %{a0}"
+cli.main.could_not_write: "nem tudtam megírni a következőt: %{a0}: %{a1}"
+cli.main.deaf: "SÜKET: %{a0}"
+cli.main.direct_identify_failed_trying_relay_flow: "a közvetlen azonosítás sikertelen (%{a0}), a relay áramlást próbáljuk"
+cli.main.dry_run_nothing_read_or_written: "dry-run: semmi nem olvasódott ki és semmi nem íródott; --plan nélkül ennek az alaplapnak a mentése ide megy: %{a0}"
+cli.main.dry_run_nothing_written_use_yes: "dry-run: semmi nem íródott; a(z) %{a0} alkalmazásához használd a --yes kapcsolót"
+cli.main.entries: "\n%{a0} (%{a1} bejegyzés, %{a2}:%{a3})"
+cli.main.epomaker_sim_family_does_not_match: "EPOMAKER_SIM_FAMILY=%{a0} nem egyezik az alaplap családjával (%{a1})"
+cli.main.hid_interface_s_matched_the_registry: "\n%{a0} HID-felület egyezett a nyilvántartással"
+cli.main.hidapi_init_failed: "hiba a hidapi inicializálásakor: %{a0}"
+cli.main.identify_echo_of_the_request_itself: "identify: a saját kérés visszhangja — az alaplap nem válaszolt a 0x8F-re"
+cli.main.identify_the_reply_is_the_echo: "identify: a válasz a kérés visszhangja — nem azonosítás"
+cli.main.identity: "azonosítás: %{a0} %{a1} [%{a2}]"
+cli.main.in: "%{a0} itt: %{a1} = %{a2} (%{a3})"
+cli.main.included: "tartalmazva"
+cli.main.interrupted: "MEGSZAKÍTVA: %{a0}"
+cli.main.is_it_speaks_neither_yc500_nor: "%{a0} ez: %{a1}: nem yc500, és nem is gen2 nyelven beszél"
+cli.main.json_written_to: "json megírva ide: %{a0}"
+cli.main.known_device_s_attached: "\n%{a0} ismert csatlakoztatott eszköz"
+cli.main.lighting_included: ", világítás tartalmazva"
+cli.main.loose_frame_0x: "szabad frame: 0x%{a0} %{a1}"
+cli.main.more_than_one_board_connected_pass: "több mint egy alaplap csatlakoztatva (%{a0}); add meg explicitly a VID PID párt"
+cli.main.named_command_table_s_entries: "%{a0} elnevezett parancstáblázat, %{a1} bejegyzés"
+cli.main.need_vid_and_pid_e_g: "VID-re és PID-re van szükség, pl.: `epomaker identify 3151 5038`"
+cli.main.no_get_commands_in_the_embedded: "egyetlen GET parancs sincs a beépített parancstáblázatokban"
+cli.main.no_known_board_connected_pass_vid: "egyetlen ismert alaplap sincs csatlakoztatva; add meg explicitly a VID PID párt"
+cli.main.no_opcode_really_answered: "egyetlen opcode sem válaszolt valóban"
+cli.main.no_vendor_collection_trying_relay_flow: "gyártói gyűjtemény nélkül, a relay áramlást próbáljuk"
+cli.main.not_supported: "nem támogatott"
+cli.main.note_undocumented_layout_only_the_fields: "megjegyzés            : dokumentálatlan elrendezés; csak a fenti jelölt mezők indokoltak, a többi ismeretlenként marad"
+cli.main.of_records: "\n%{a0} / %{a1} nyilvántartás közül"
+cli.main.opcodes: "opcode-ok: %{a0}"
+cli.main.opcodes_frame_and_candidate_are_exclusive: "a --opcodes, --frame és --candidate kölcsönösen kizárják egymást; válassz egyet"
+cli.main.open: "nyitás: %{a0}"
+cli.main.path_region_per_key_lighting_in: "útvonal: régió (%{a0} — per_key_lighting %{a1} a fájlban)"
+cli.main.path_royuan_page_legacy_no_per: "útvonal: ROYUAN oldal (régi — per_key_lighting nélkül)"
+cli.main.payload: "hasznos terhelés : %{a0}"
+cli.main.payload_2: "hasznos terhelés         : %{a0}"
+cli.main.per_region_apply_applied_write_s: "régiónkénti apply alkalmazva: %{a0} írás, %{a1} ellenőrzött régió"
+cli.main.per_region_backup_written_to_regions: "régiónkénti mentés megírva ide: %{a0} (%{a1}: %{a2} régió, %{a3} támogatott)"
+cli.main.per_region_restore_write_s_region: "régiónkénti helyreállítás (%{a0}): %{a1} írás, %{a2} bizonyított régió%{a3}"
+cli.main.probe_sweep_waiting_up_to_ms: "probe-sweep: a 0x8F válaszára vár legfeljebb %{a0} ms-ig, mielőtt %{a1} frame-et vizsgálna"
+cli.main.profile_invalid: "érvénytelen --profile: %{a0}"
+cli.main.profiles: ", %{a0} profil"
+cli.main.protocol_variants: "%{a0} protokollváltozat"
+cli.main.records_in_the_vendor_registry: "%{a0} nyilvántartás a gyártói nyilvántartásban"
+cli.main.refused: "elutasítva: %{a0}"
+cli.main.refused_outside_the_read_allowlist_nothing: "elutasítva: %{a0} — az olvasási allowlist alapján kívül; semmi nem került az alaplapra"
+cli.main.registered_unsupported: ", nyilvántartott nem támogatott: %{a0}"
+cli.main.relay_identify_failed: "a relay azonosítás sikertelen: %{a0}"
+cli.main.reply: "válasz: %{a0}"
+cli.main.request: "kérés  : %{a0}"
+cli.main.restore_applied_write_s_page_s: "helyreállítás alkalmazva: %{a0} írás, %{a1} ellenőrzött oldal%{a2}"
+cli.main.session_end_0x02: "munkamenet vége (0x02) -> %{a0}"
+cli.main.session_end_0x02_no_reply: "munkamenet vége (0x02) válasz nélkül: %{a0}"
+cli.main.session_start_0x01: "munkamenet indulása (0x01) -> %{a0}"
+cli.main.session_start_0x01_no_reply: "munkamenet indulása (0x01) válasz nélkül: %{a0}"
+cli.main.status: "állapot  : %{a0}"
+cli.main.status_failed: "az állapot sikertelen: %{a0}"
+cli.main.stop_on_deaf_and_resume_after: "a --stop-on-deaf és a --resume-after-timeout ellentmond egymásnak: az egyik a süketségnél áll meg, a másik várja, hogy az alaplap visszatérjen; válassz egyet"
+cli.main.stopped_at_0x_save_the_json: "  megállt itt: 0x%{a0}; írd meg a JSON-t, dugd vissza a kábelt, és vizsgálj újra (vagy használd a --resume-after-timeout kapcsolót)"
+cli.main.summary_pages_slots_profiles_lighting: "összesítő: %{a0} oldal, %{a1} slot, %{a2} profil, világítás %{a3}%{a4}%{a5}"
+cli.main.summary_probe_s_answer_s_echo: "összesítő: %{a0} szonda, %{a1} válasz, %{a2} visszhang, %{a3} időtúllépés, %{a4} elutasítás, %{a5} folytatás"
+cli.main.target: "cél  : %{a0}"
+cli.main.the_hid_transport_of_family_is: "a(z) %{a0} család HID-szállítása még nincs implementálva ebben a crate-ben; futtasd EPOMAKER_SIM=1 kapcsolóval a szimulált backend útvonalának gyakorlásához"
+cli.main.unknown_subcommand_use_variants_variants_collisions: "ismeretlen subparancs: %{a0}\n\nhasználat: variants | variants collisions | variants resolve <variant> <NAME>"
+cli.main.unsupported_in_this_family: "  ebben a családban nem támogatott: %{a0}"
+cli.main.use_epomaker_variants_collisions_for_the: "\nhasználd az `epomaker variants collisions` parancsot a névütközésekhez"
+cli.main.value_hex_is_required_e_g: "a --value HEX kötelező (pl.: 00000a00)"
+cli.main.verdict_device_reply: "ítélet: eszközválasz"
+cli.main.verdict_echo_of_the_request_itself: "ítélet: a saját kérés VISSZHANGJA — az eszköz nem válaszolt"
+cli.main.warning_frame_byte_7_is_0x: "figyelmeztetés: a frame 7. bájtja 0x%{a0}, de a 0..=6 bájtok checksum-ja 0x%{a1}: az alaplap a saját visszhangját adja vissza, és az eredmény „nem támogatott”-nak tűnik"
+cli.main.watch: "watch: %{a0}"
+cli.main.watch_cannot_connect_to: "watch: nem tudok csatlakozni ide: %{a0}: %{a1}"
+cli.main.watch_could_not_send_watch_subscribe: "watch: nem tudtam elküldeni a watch.subscribe kérést: %{a0}"
+cli.main.watch_event_s_stopping_due_to: "watch: %{a0} esemény; leállítás a --count miatt"
+cli.main.watch_stream_interrupted: "watch: az áramlás megszakítva: %{a0}"
+cli.main.watch_xdg_runtime_dir_is_not: "watch: az XDG_RUNTIME_DIR nincs definiálva; add meg: --socket PATH"
+cli.mouse.0x_1_frame: "  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 frame"
+cli.mouse.0x_the_board_returned_the_request: "0x%{a0} %{a1}: az alaplap a saját kérést adta vissza (visszhang) — ebben a családban ez „parancs nem értett”, és a 0 érték a kéréssel azonos bájtokat állít elő, amelyet a hidraw nem különböztet meg; semmi nem került újraküldésre"
+cli.mouse.always_fire_s: "always-fire := %{a0} mp"
+cli.mouse.angle_tune: "angle-tune := %{a0}°"
+cli.mouse.angle_tune_before: "angle-tune előtte: %{a0}°"
+cli.mouse.angle_tune_before_undetermined: "angle-tune előtte: meghatározatlan — %{a0}"
+cli.mouse.angle_tune_is_not_a_number: "angle-tune: %{a0} nem szám"
+cli.mouse.angle_tune_outside_90_90_degrees: "angle-tune: %{a0} kívül ezen: -90..=90 fok"
+cli.mouse.before: "%{a0} előtte: %{a1}"
+cli.mouse.before_after_1_frame_each_the: "     előtte/utána: %{a0} (egyenként 1 frame, a beállítás blokkja)"
+cli.mouse.before_undetermined: "%{a0} előtte: meghatározatlan — %{a1}"
+cli.mouse.button: "gomb %{a0}: %{a1} → %{a2}"
+cli.mouse.button_appears_more_than_once_use: "a(z) %{a0} gomb többször megjelenik; használj gombonként egy hozzárendelést"
+cli.mouse.button_is_not_a_number: "a(z) %{a0} gomb nem szám"
+cli.mouse.button_map_of_profile_16_buttons: "a(z) %{a0} profil gombtérképe (16 gomb, SET_BUTTON 0x00):"
+cli.mouse.button_outside_0_15_the_mouse: "gomb %{a0} kívül ezen: 0..=15: az egér blokkjának 16 billentyűje van"
+cli.mouse.button_remapping: "gombáttérképezés: %{a0}"
+cli.mouse.button_set_button_0x00_frame: "  gomb %{a0}: %{a1} — SET_BUTTON 0x00, frame %{a2}"
+cli.mouse.cadence_ms_before_1_frame_ms: "  ütem : %{a0} ms előtte, 1 frame, %{a1} ms utána, újraolvassa és összehasonlítja"
+cli.mouse.cadence_ms_before_1_frame_ms_2: "  ütem : %{a0} ms előtte, 1 frame, %{a1} ms utána, a blokkot újraolvassa és összehasonlítja"
+cli.mouse.codec_ch585: "CH585 codec: %{a0}"
+cli.mouse.debounce_ms: "debounce := %{a0} ms"
+cli.mouse.does_not_fit_in_the_wire: "%{a0}: %{a1} nem fér bele a vezeték 16 bitjébe (maximum %{a2})"
+cli.mouse.dpi: "dpi := %{a0}"
+cli.mouse.dpi_above_dpi_max: "dpi %{a0} a --dpi-max %{a1} felett"
+cli.mouse.dpi_before: "dpi előtte: %{a0}"
+cli.mouse.dpi_below_dpi_min: "dpi %{a0} a --dpi-min %{a1} alatt"
+cli.mouse.dpi_expects_1_comma_separated_values: "a dpi 1..=%{a0} vesszővel elválasztott értéket vár; ez érkezett: %{a1}"
+cli.mouse.dpi_is_not_a_multiple_of: "dpi %{a0} nem többszöröse ennek: --dpi-step %{a1}"
+cli.mouse.dpi_is_not_a_number: "dpi: %{a0} nem szám"
+cli.mouse.dpi_min_0_the_sensor_minimum: "--dpi-min 0: a szenzor minimuma legalább 1 DPI"
+cli.mouse.dpi_min_greater_than_dpi_max: "--dpi-min %{a0} nagyobb, mint --dpi-max %{a1}: a tartomány üres maradna"
+cli.mouse.dpi_step_0_divides_nothing: "a --dpi-step 0 semmit nem oszt"
+cli.mouse.dry_run_plan_sends_nothing_without: "dry-run: a --plan semmit nem küld; --set nélkül a parancs kiolvassa és kiírja"
+cli.mouse.dry_run_plan_sends_nothing_without_2: "dry-run: a --plan semmit nem küld; --set nélkül a parancs kiolvassa és kiírja a térképet"
+cli.mouse.error_family_unknown_use_ch585_gen2: "hiba: ismeretlen --family: `%{a0}`; használd: ch585, gen2 vagy yc500"
+cli.mouse.expected_key_value_got_use_debounce: "a KULCS=ÉRTÉK alakot várt, ez érkezett: %{a0}; használd: debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid"
+cli.mouse.expected_n_function_got_e_g: "az N=FUNKCIÓ alakot várt, ez érkezett: %{a0}; pl.: 3=forward, 5=dpi+, 7=disabled"
+cli.mouse.get_all_buttons: "  GET_ALL_BUTTONS              %{a0}"
+cli.mouse.get_reads_and_set_writes_pick: "a --get olvas, a --set ír: válassz egyet hívásoként, hogy a jelentés ne keveredjen"
+cli.mouse.hz: "%{a0} Hz"
+cli.mouse.index_mm: "index %{a0} (%{a1} mm)"
+cli.mouse.index_outside_the_table: "index %{a0} (a(z) %{a1} táblázatán kívül)"
+cli.mouse.is_neither_on_nor_off: "%{a0}: %{a1} sem on, sem off"
+cli.mouse.key_response: "key-response := %{a0}"
+cli.mouse.key_response_is_neither_stable_nor: "key-response: %{a0} sem stable, sem extreme"
+cli.mouse.led_before: "led előtte: %{a0}"
+cli.mouse.led_before_undetermined: "led előtte: meghatározatlan — %{a0}"
+cli.mouse.led_before_undetermined_without_the_current: "led előtte: meghatározatlan — %{a0}; az aktuális mezők nélkül egy részleges beállítás nem őrizheti meg a többit (add meg: MÓD,SEBESSÉG,FÉNYERŐ,RGB)"
+cli.mouse.lift_off_before: "lift-off előtte: %{a0}"
+cli.mouse.lift_off_before_undetermined: "lift-off előtte: meghatározatlan — %{a0}"
+cli.mouse.lift_off_index: "lift-off := index %{a0}"
+cli.mouse.lift_off_index_outside_0_2: "lift-off: index %{a0} kívül ezen: 0..=2 (a gyártó [0,1,2] értéket fogad el)"
+cli.mouse.lift_off_is_not_a_number: "lift-off: %{a0} nem szám"
+cli.mouse.lift_off_is_not_an_index: "lift-off: %{a0} nem index"
+cli.mouse.lift_off_mm_exists_in_no: "lift-off: %{a0} mm egyetlen táblázatban sem létezik (1, 2, 3 és 0.7 mm)"
+cli.mouse.map_after: "térkép utána:"
+cli.mouse.map_before: "térkép előtte:"
+cli.mouse.mode_speed_brightness_colour_option: "%{a0} mód %{a1} sebesség %{a2} fényerő %{a3} szín #%{a4} opció %{a5}"
+cli.mouse.ms: "%{a0} ms"
+cli.mouse.outside_255: "%{a0}: %{a1} kívül ezen: %{a2}..=255"
+cli.mouse.plan_1_get_all_buttons_0x81: "terv: 1 GET_ALL_BUTTONS 0x81 (16 gombos blokk, 1 frame, %{a0} ms várakozás)"
+cli.mouse.plan_mouse_button_s_1_frame: "terv: %{a0} egérgomb, gombonként 1 SET_BUTTON 0x00 frame"
+cli.mouse.plan_mouse_configuration_write_s_one: "terv: %{a0} egérkonfigurációs írás, egyenként egy frame"
+cli.mouse.plan_read_only_gets_one_frame: "terv: csak olvasás (%{a0} GET, egyenként egy frame, közöttük %{a1} ms)"
+cli.mouse.polling_hz: "polling := %{a0} Hz"
+cli.mouse.polling_hz_is_not_in_the: "polling: %{a0} Hz nincs a gyártó táblázatában (125, 250, 500, 1000, 2000, 4000, 8000)"
+cli.mouse.polling_is_not_a_hz_number: "polling: %{a0} nem Hz-szám"
+cli.mouse.profile: "profile := %{a0}"
+cli.mouse.profile_2: "profile %{a0}"
+cli.mouse.profile_is_not_a_number: "profil %{a0} nem szám"
+cli.mouse.profile_outside_0_frame_byte_1: "profil %{a0} kívül ezen: 0..=%{a1}: a frame 1. bájtja nem címez többé"
+cli.mouse.profile_requires_a_number_0_7: "a --profile számot igényel (0..=7)"
+cli.mouse.read_back: "visszaolvasás: %{a0} %{a1}"
+cli.mouse.read_back_angle_tune: "visszaolvasás: angle-tune %{a0}°"
+cli.mouse.read_back_angle_tune_undetermined_the: "visszaolvasás: angle-tune meghatározatlan — %{a0}; a cél 0, amelynek ugyanazok a bájtjai vannak, mint a kérésnek, ezért az ellenőrzés gyenge"
+cli.mouse.read_back_lift_off: "visszaolvasás: lift-off %{a0}"
+cli.mouse.read_back_motion_sync: "visszaolvasás: motion-sync %{a0}"
+cli.mouse.read_back_polling_hz: "visszaolvasás: polling %{a0} Hz"
+cli.mouse.read_back_profile: "visszaolvasás: profile %{a0}"
+cli.mouse.read_back_undetermined_the_target_is: "visszaolvasás: meghatározatlan — %{a0}; a cél 0, amelynek ugyanazok a bájtjai vannak, mint a kérésnek, ezért az ellenőrzés gyenge"
+cli.mouse.read_back_undetermined_the_target_is_2: "visszaolvasás: %{a0} meghatározatlan — %{a1}; a cél 0, amelynek ugyanazok a bájtjai vannak, mint a kérésnek, ezért az ellenőrzés gyenge"
+cli.mouse.receiver_led_brightness: "receiver-led fényerő"
+cli.mouse.receiver_led_colour_is_not_hexadecimal: "receiver-led: szín %{a0} nem hexadecimális"
+cli.mouse.receiver_led_colour_is_not_rrggbb: "receiver-led: szín %{a0} nem RRGGBB"
+cli.mouse.receiver_led_expects_mode_speed_brightness: "a receiver-led a MÓD,SEBESSÉG,FÉNYERŐ,RGB alakot várja (pl.: 3,2,4,ff8000), on vagy off értéket"
+cli.mouse.receiver_led_mode: "receiver-led mód"
+cli.mouse.receiver_led_speed: "receiver-led sebesség"
+cli.mouse.refused: "%{a0}: elutasítva — %{a1}"
+cli.mouse.requires_a_number: "%{a0} számot igényel"
+cli.mouse.requires_a_number_0_65535: "%{a0} számot igényel (0..=65535)"
+cli.mouse.s: "%{a0} mp"
+cli.mouse.sensor_read_with_no_byte_decoder: "szenzorkiolvasás bájtdekódoló nélkül"
+cli.mouse.sensor_requires_a_name: "a --sensor nevet igényel"
+cli.mouse.set_requires_key_value_e_g: "a --set a KULCS=ÉRTÉK alakot igényli (pl.: --set debounce=4)"
+cli.mouse.set_requires_n_function_e_g: "a --set az N=FUNKCIÓ alakot igényli (pl.: --set 4=forward)"
+cli.mouse.stage_s_current: "%{a0} szint, aktuális %{a1} — %{a2}"
+cli.mouse.text: "%{a0} := %{a1}"
+cli.mouse.the_bytes_come_from_the_vendor: "  %{a0}: a bájtok a gyártó keymapperéből jönnek (re/vendor/bundle.pretty.js:80451), nem erről az alaplapról készült rögzítésből"
+cli.mouse.the_frames_come_from_the_codec: "  %{a0}: a frame-ek a codec-ből jönnek (re/vendor/bundle.pretty.js), nem erről az alaplapról készült rögzítésből"
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: "ismeretlen szenzor: %{a0}; használd: paw3395, paw3399, paw3950, paw3311 vagy s205"
+cli.mouse.unknown_setting_see_the_mouse_help: "ismeretlen beállítás: %{a0}; lásd az egér --help parancsát"
+cli.mouse.verdict_button_s_confirmed_by_read: "ítélet: %{a0} gomb kiolvasással megerősítve"
+cli.mouse.verdict_confirmed_by_read_back: "ítélet: %{a0} visszaolvasással megerősítve"
+cli.mouse.wheel_release_ms: "wheel-release := %{a0} ms"
+cli.pan1080.catalogue_lines_in_this_pair_use: "  %{a0} katalógussor ebben a párban; egyhez használd: --device-id"
+cli.pan1080.codec_pan1080_codec_commands_with_a: "codec: pan1080-codec, %{a0} parancs küldőbuilderrel, %{a1} elutasítva (%{a2})"
+cli.pan1080.model: "  modell: %{a0} %{a1} %{a2}"
+cli.pan1080.pan1080_has_more_than_one_family: "pan1080: %{a0}:%{a1} több mint egy családdal rendelkezik a katalógusban (%{a2}); add meg a --device-id kapcsolót a Pan1080 sor productNum értékével"
+cli.pan1080.pan1080_is_in_the_catalogue_but: "pan1080: %{a0}:%{a1} a katalógusban van, de nem Pan1080 (családok: %{a2})"
+cli.pan1080.pan1080_is_not_in_the_catalogue: "pan1080: %{a0}:%{a1} nincs a katalógusban; semmi nem nyílt meg"
+cli.pan1080.pan1080_needs_a_catalogue_productnum: "pan1080: %{a0} katalógus-productNum értéket igényel\n%{a1}"
+cli.pan1080.pan1080_pan1080_family: "pan1080 %{a0}:%{a1}  Pan1080 család (%{a2})"
+cli.pan1080.pan1080_with_productnum_is_not_in: "pan1080: %{a0}:%{a1} %{a2} productNum-mal nincs a katalógusban; semmi nem nyílt meg"
+cli.pan1080.plan_only_no_device_was_opened: "csak terv: egyetlen eszköz sem nyílt meg, és egyetlen frame sem ment ki; a Pan1080-nak ebben a munkatérben nincs visszafordítható írási útja"
+cli.pan1080.productnum: "productNum %{a0}"
+cli.pan1080.productnum_2: "productNum -"
+cli.pan1080.read_plan_gets_no_frame_was: "kiolvasási terv: %{a0} GET, egyetlen frame sem került kiküldésre"
+cli.perkey.bench_probe_slot: "padszonda: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+cli.perkey.check_re_reading_the_pages_bytes: "  ellenőrzés: a(z) %{a0} oldal újraolvasása (%{a1} bájt)"
+cli.perkey.colour_out_of_range_expected_rrggbb: "szín %{a0} tartományon kívül: hat hex számjegyes RRGGBB alakot várt (pl.: ff0000), ez érkezett: %{a1}"
+cli.perkey.did_not_open: "nem nyílt meg: %{a0}:%{a1}: %{a2}"
+cli.perkey.diff_another_changed_keys: "  diff      : … további %{a0} módosított billentyű"
+cli.perkey.diff_no_byte_changes: "  diff      : egyetlen bájt sem változik"
+cli.perkey.diff_slot_bytes: "  diff slot %{a0} (%{a1}) bájtok %{a2}..%{a3}: %{a4} -> %{a5}"
+cli.perkey.echo_label: "visszhang"
+cli.perkey.empty_slot_use_a_number_or: "üres slot: használj számot vagy egy billentyű nevét"
+cli.perkey.expected_slot_key_rrggbb_e_g: "a SLOT|KEY=RRGGBB alakot várt (pl.: 6=ff0000 vagy Q=ff0000), ez érkezett: %{a0}"
+cli.perkey.file: "fájl %{a0}: %{a1}"
+cli.perkey.file_bytes: "fájl: %{a0} (%{a1} bájt, %{a2}:%{a3}, %{a4}, %{a5})"
+cli.perkey.file_bytes_2: "fájl: %{a0} (%{a1} bájt, %{a2}, %{a3}, %{a4})"
+cli.perkey.file_layer_bytes_expected_the_file: "fájl %{a0}: %{a1} rétegbájt, várt %{a2} — a fájl nem ennek a rétegnek egy --out fájlja, vagy csonkított"
+cli.perkey.first_line_is_not: "az első sor nem ez: %{a0}"
+cli.perkey.get_set_restore_and_one_key: "a --get, --set, --restore és --one-key-probe kölcsönösen kizárják egymást: válassz egyet hívásoként"
+cli.perkey.header_declares_bytes_expected: "a fejléc bytes=%{a0} értéket deklarál, várt %{a1}"
+cli.perkey.header_is_not_utf_8_text: "a fejléc nem UTF-8 szöveg"
+cli.perkey.invalid: ", ÉRVÉNYTELEN"
+cli.perkey.json_only_works_with_get: "a --json csak --get kapcsolóval érvényes"
+cli.perkey.key_is_not_in_the_he65: "a(z) %{a0} billentyű nincs a HE65 V2 mért táblázatában; elfogadott nevek a led_map címkéi (A, Q, ShiftLeft, Space, ArrowUp …)"
+cli.perkey.key_slot: "billentyű: slot %{a0} (%{a1}) %{a2} -> %{a3}"
+cli.perkey.no_header_separator_absent: "%{a0} fejléc nélkül (hiányzó --- elválasztó)"
+cli.perkey.no_verify_the_layer_was_not: "--verify nélkül: a réteg nem olvasódott újra (az írás bizonyíték nélkül van ebben a futásban)"
+cli.perkey.one_key_probe_writes_to_the: "a --one-key-probe a rétegbe ír (kiolvassa, egy hármast módosítja, megírja, újraolvassa és visszaállítja): --yes szükséges"
+cli.perkey.opcode_divergence: "opcode-eltérés"
+cli.perkey.opcode_save_custom_layer_0x_layer: "  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (0. réteg), %{a1} oldal %{a2} közül (az utolsóval: %{a3})"
+cli.perkey.out_only_works_with_get_it: "az --out csak --get kapcsolóval érvényes: ez a fájl őrzi a kiolvasott réteget"
+cli.perkey.page_payload_bytes_checksum_0x: "  oldal %{a0}  : %{a1}  (hasznos terhelés %{a2} bájt, checksum 0x%{a3}%{a4})"
+cli.perkey.per_key_layer_keys_bytes: "billentyűnkénti réteg — %{a0}:%{a1}, %{a2}, %{a3} billentyű × %{a4} bájt (%{a5})"
+cli.perkey.per_key_layer_read_failed_the: "a billentyűnkénti réteg kiolvasása sikertelen (%{a0}): az alaplap %{a1} bájtot adott vissza, várt %{a2}; semmi nem lett kitalálva. %{a3}"
+cli.perkey.per_key_layer_read_failed_the_2: "a billentyűnkénti réteg kiolvasása sikertelen (%{a0}): %{a1}. A réteg nem lett kitalálva; %{a2}"
+cli.perkey.per_key_layer_write_failed: "a billentyűnkénti réteg írása sikertelen: %{a0}"
+cli.perkey.plan_one_write_and_the_restore: "terv: egy írás és a visszaállítás ugyanabban a futásban"
+cli.perkey.plan_rewrite_the_layer_from_the: "terv: a réteg újraírása a fájlból"
+cli.perkey.plan_save_custom_layer_one_triple: "terv: SAVE_CUSTOM_LAYER, egy módosított hármas"
+cli.perkey.probe_failed: "szonda: SIKERTELEN — %{a0}"
+cli.perkey.read_back_diverged_at_byte_wanted: "a visszaolvasás eltért a következő bájtnál: %{a0}: kérve %{a1}, kiolvasva %{a2}"
+cli.perkey.read_back_diverges_at_byte_wanted: "  a visszaolvasás eltér a következő bájtnál: %{a0}: kérve %{a1}, kiolvasva %{a2}"
+cli.perkey.read_back_failed: "  visszaolvasás sikertelen: %{a0}"
+cli.perkey.read_back_failed_2: "visszaolvasás sikertelen: %{a0}"
+cli.perkey.read_back_has_a_different_size: "  a visszaolvasás mérete eltér a céltól"
+cli.perkey.read_back_identical_to_the_target: "  visszaolvasás: azonos a céllal, bájt bájtra"
+cli.perkey.read_back_the_new_triple_is: "  visszaolvasás: az új hármas a rétegben van, bájt bájtra"
+cli.perkey.read_back_with_a_different_size: "a visszaolvasás mérete eltér a céltól"
+cli.perkey.restore_failed_the_re_read_is: "  visszaállítás: SIKERTELEN — az újraolvasás nem a pillanatkép"
+cli.perkey.restore_failed_to_write: "  visszaállítás: SIKERTELEN az íráskor — %{a0}"
+cli.perkey.restore_ok_the_snapshot_came_back: "  visszaállítás: ok — a pillanatkép visszatért, és bájt bájtra újraolvasva lett"
+cli.perkey.restore_undetermined_the_re_read_failed: "  visszaállítás: meghatározatlan — az újraolvasás sikertelen: %{a0}"
+cli.perkey.restoring_rewriting_the_byte_snapshot: "  visszaállítás: a(z) %{a0} bájtos pillanatkép újraírása"
+cli.perkey.slot_does_not_exist_in_the: "a(z) %{a0} slot nem létezik a HE65 V2 mért táblázatában; a billentyű nélküli slotok (mátrixlyukak) nem címezhetők névvel"
+cli.perkey.slot_key_r_g_b_hex: "slot  billentyű         r  g  b   hex"
+cli.perkey.slot_the_layer_has_triples_0: "slot %{a0}: a réteg hármasai %{a1} (0..%{a2})"
+cli.perkey.the_board_answered_another_opcode_nothing: "az alaplap másik opcode-dal válaszolt; semmi nem került kiküldésre, és egyetlen terv sem létezik. Ellenőrizd a családot és a protokollváltozatot (v1/v2) új munkamenetben — automatikus újracsatlakoztatás nélkül"
+cli.perkey.the_file_is_from_family_and: "a fájl a(z) %{a0} családé, és az alaplap %{a1} nyelven beszél; semmi nem íródott"
+cli.perkey.the_per_key_colour_channel_did: "a billentyűnkénti színcsatorna ebben a munkamenetben nem válaszolt; semmi nem került kiküldésre, és ez a parancs nem csatol újra és nem küld újra — ismételd a kiolvasást új munkamenetben, ha meg akarod erősíteni"
+cli.perkey.the_read_did_not_arrive_nothing: "a kiolvasás nem érkezett meg; semmi nem került kiküldésre. Ellenőrizd, hogy másik alkalmazás tartja-e a HID-et, és próbáld új munkamenetben — automatikus újracsatlakoztatás nélkül"
+cli.perkey.transport_label: "szállítás"
+cli.perkey.unknown_date: "ismeretlen dátum"
+cli.perkey.unknown_family: "ismeretlen család"
+cli.perkey.unknown_origin: "ismeretlen eredet"
+cli.perkey.usage_epomaker_light_perkey_vid_pid: "használat: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]"
+cli.perkey.valid: ", érvényes"
+cli.perkey.verdict_failed_no_read_back_and: "ítélet: sikertelen — visszaolvasás nélkül és megerősített visszaállítás nélkül"
+cli.perkey.verdict_failed_the_layer_does_not: "ítélet: sikertelen — a réteg nem egyezik, és a visszaállítás nem lett megerősítve"
+cli.perkey.verdict_failed_the_probe_did_not: "ítélet: sikertelen — a szonda nem egyezett, és a visszaállítás nem lett megerősítve"
+cli.perkey.verdict_ok_the_key_changed_was: "ítélet: ok — a billentyű megváltozott, újraolvasódott, és a réteg visszatért a(z) %{a0} eredeti bájtjára"
+cli.perkey.verdict_ok_the_written_layer_is: "ítélet: ok — a megírt réteg a kért"
+cli.perkey.verdict_probe_failed_but_the_layer: "ítélet: a szondánál sikertelen, de a réteg visszaállt és ellenőrizve lett"
+cli.perkey.verdict_restored_the_original_bytes_came: "ítélet: visszaállítva — az eredeti bájtok visszatértek, és újraolvasva lettek"
+cli.perkey.verify_checks_a_write_use_it: "a --verify egy írást ellenőriz: használd a --set vagy a --restore kapcsolóval együtt"
+cli.perkey.write: "írás: %{a0}"
+cli.perkey.write_frames_sent: "írás: %{a0} elküldött frame"
+cli.probe.0x_came_back_as_echo_deafness: "0x%{a0} visszhangként tért vissza: süketség aláírása; %{a1}"
+cli.probe.0x_did_not_answer: "0x%{a0} nem válaszolt: %{a1}"
+cli.probe.0x_did_not_answer_and_0x8f: "0x%{a0} nem válaszolt, és a 0x8F nem tért vissza %{a1} ms alatt: %{a2}"
+cli.probe.deaf_message: "süket alaplap (board is deaf): egyetlen válasz sincs — húzd ki és dugd vissza a kábelt a folytatás előtt (replug before continuing)"
+cli.probe.echo_of_the_request_itself: "a saját kérés visszhangja"
+cli.probe.empty_frame: "üres frame"
+cli.probe.empty_opcode_list: "üres opcode-lista"
+cli.probe.frame_has_bytes_the_maximum_is: "a frame %{a0} bájtos; a maximum %{a1}"
+cli.probe.initial_liveness_check_reply_attempt_s: "a kezdeti életjel-ellenőrzés válasza (%{a0} próbálkozás)"
+cli.probe.invalid_byte: "érvénytelen bájt: %{a0}"
+cli.probe.invalid_byte_two_digit_hex_e: "érvénytelen bájt: %{a0} (kétjegyű hex, pl.: e5 07 00)"
+cli.probe.invalid_opcode_hex_from_0_to: "érvénytelen opcode: %{a0} (hex 0-tól ff-ig)"
+cli.probe.liveness_check_after_the_0x_timeout: "életjel-ellenőrzés a(z) 0x%{a0} időtúllépése után (%{a1} próbálkozás): %{a2}"
+cli.probe.not_on_the_read_allowlist_nothing: "nincs az olvasási allowlistán; semmi nem került kiküldésre"
+cli.probe.still_silent: "még mindig néma"
+cli.probe.the_board_came_back: "az alaplap visszatért"
+cli.probe.the_board_did_not_answer_0x8f: "az alaplap időben nem válaszolt a(z) 0x8F-re; egyetlen további opcode sem került kiküldésre"
+cli.profile.0x_not_supported_on_this_board: "0x%{a0} %{a1}: ezen az alaplapon nem támogatott (vagy az érték 0) — az alaplap a saját kérést adta vissza (visszhang), és a 0 értékű válasz pontosan ugyanazokkal a bájtokkal rendelkezik, mint a kérés, amelyet a hidraw nem különböztet meg; a HE65 V2 ezt a visszhangot méri a 0x89-re (KBOPTION) és a 0x8C-re (billentyűnkénti szín), és a 0x84-et (GET_PROFILE) is így mérte. Semmi nem került újraküldésre"
+cli.profile.active_profile: "aktív profil: %{a0}"
+cli.profile.cadence_ms_before_1_frame_ms: "ütem : %{a0} ms előtte, 1 frame, %{a1} ms utána, újraolvassa és összehasonlítja"
+cli.profile.cannot_open_the_hid_of: "nem tudom megnyitni a(z) %{a0}:%{a1} HID-jét: %{a2}"
+cli.profile.get_autoos_outside_the_layout: "GET_AUTOOS az elrendezésen kívül: %{a0}"
+cli.profile.get_debounce_outside_the_layout: "GET_DEBOUNCE az elrendezésen kívül: %{a0}"
+cli.profile.get_profile_outside_the_layout: "GET_PROFILE az elrendezésen kívül: %{a0}"
+cli.profile.get_sleeptime_outside_the_layout: "GET_SLEEPTIME az elrendezésen kívül: %{a0}"
+cli.profile.plan_path_tried_to_read_0x: "a tervútvonal a(z) 0x%{a0} kiolvasását próbálta megnyitott eszköz nélkül"
+cli.profile.plan_path_tried_to_write_0x: "a tervútvonal a(z) 0x%{a0} írását próbálta megnyitott eszköz nélkül"
+cli.profile.plan_profile_change_1_write_frame: "terv: profilváltás (%{a0}), 1 íróframe"
+cli.profile.plan_with_no_set_there_is: "terv: --set nélkül nincs írás; csak GET_PROFILE 0x%{a0} (1 frame, %{a1} ms várakozás)"
+cli.profile.profile: "profil %{a0}"
+cli.profile.profile_before: "profil előtte: %{a0}"
+cli.profile.profile_before_undetermined: "profil előtte: meghatározatlan — %{a0}"
+cli.profile.read_1_get_profile_0x_the: "  olvasás 1 : GET_PROFILE 0x%{a0} — az előtte lévő érték (1 frame)"
+cli.profile.read_2_get_profile_0x_the: "  olvasás 2 : GET_PROFILE 0x%{a0} — az ellenőrzés (1 frame)"
+cli.profile.read_back_does_not_match_on: "a visszaolvasás nem egyezik itt: %{a0}: várt %{a1}, kiolvasott %{a2}; az alaplap válaszolt, de a firmware nem változott (semmi nem került újraküldésre)"
+cli.profile.read_back_profile: "visszaolvasás: profil %{a0}"
+cli.profile.set_is_not_a_profile_number: "--set %{a0} nem profilszám (0..=%{a1})"
+cli.profile.the_frame_comes_from_the_codec: "  %{a0}: a frame a codec-ből jön (base_1ce4de03.pretty.js:167-171), nem erről az alaplapról készült rögzítésből"
+cli.profile.verdict_the_profile_changed_in_the: "ítélet: a profil megváltozott a firmware-ben"
+cli.profile.write_set_profile_0x_with_profile: "  írás   : SET_PROFILE 0x%{a0} %{a1} profillal — 1 frame"
+cli.profile_ops.byte: "bájt %{a0} = %{a1}"
+cli.profile_ops.cadence_10_ms_before_each_frame: "  ütem   : 10 ms minden frame előtt, %{a0} ms az utolsó után"
+cli.profile_ops.check_0x8a_reads_of_profile_compared: "  ellenőrzés: a(z) %{a1} profil %{a0} 0x8A kiolvasása bájt bájtra összehasonlítva"
+cli.profile_ops.check_the_file_reopens_through_the: "ellenőrzés: a fájl a via-registry parserén keresztül nyílik újra ugyanazzal az USB-vel, ugyanazzal a mátrixszal és a hivatalos kiosztás ugyanazokkal a slotjaival"
+cli.profile_ops.embedded_json: "beépített JSON: %{a0}"
+cli.profile_ops.exported: "exportálva  : %{a0} %{a1}:%{a2} -> %{a3}"
+cli.profile_ops.family_does_not_apply_to_via: "--family %{a0} nem érvényes a via-exporthoz: használd a via értéket (a tíz QMK lap)"
+cli.profile_ops.format_layers_x_matrix_keys_per: "formátum    : %{a0} réteg, mátrix %{a1}x%{a2}, rétegenként %{a3} billentyű, %{a4} riport"
+cli.profile_ops.from_and_to_are_the_same: "a --from %{a0} és a --to %{a1} ugyanaz a profil: nincs másolás"
+cli.profile_ops.from_n_is_not_a_profile: "a --from N nem profilszám"
+cli.profile_ops.from_n_is_required: "--from N kötelező\n\n%{a0}"
+cli.profile_ops.gen2_bulk_did_not_encode_the: "a gen2 bulk nem kódolta a réteget: %{a0}"
+cli.profile_ops.geometry_layers_x_28_b_reports: "geometria  : %{a0} réteg, %{a1}x%{a2}, %{a3} riport 28 B-ból"
+cli.profile_ops.hid: "HID %{a0}:%{a1}: %{a2}"
+cli.profile_ops.invalid_official_definition: "érvénytelen hivatalos definíció: %{a0}"
+cli.profile_ops.is_not_among_via_registry_s: "%{a0}:%{a1} nincs a via-registry tíz QMK/VIA lapja között: %{a2}"
+cli.profile_ops.landing_ms_between_the_last_read: "  leülepedés      : %{a0} ms az utolsó kiolvasás és az első írás között; a célprofilból semmi nem olvasódik ki előtte"
+cli.profile_ops.no_interface_on_usage_page: "egyetlen felület sincs a(z) %{a0}/%{a1} használatoldalon"
+cli.profile_ops.note_was_not_opened_in_the: "megjegyzés       : ezen a padon nem nyilt meg a VIA alkalmazásban; a billentyűtérkép az alaplapról jön, a definíció a gyártó hivatalos definíciója"
+cli.profile_ops.out_file_json_is_required: "--out FILE.json kötelező\n\n%{a0}"
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: "terv: profile-copy (gen2), semmi nem került kiküldésre"
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: "a profile-copy csak a gen2-t fedi: a(z) %{a0} a réteg 512 bájtjából 504-et közvetít, ezért a cél 126. és 127. slotja meghatározatlan maradna — semmi nem olvasódott ki és semmi nem íródott"
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: "profil %{a0}/%{a1} kívül ezen: 0..=%{a2}: a gen2 %{a3} profilt címez"
+cli.profile_ops.protocol: "protokoll  : %{a0}"
+cli.profile_ops.read_1_8: "  olvasás 1/8: %{a0}"
+cli.profile_ops.serialisation: "szerializálás: %{a0}"
+cli.profile_ops.short_via_reply_bytes_minimum_32: "rövid VIA-válasz: %{a0} bájt (minimum 32)"
+cli.profile_ops.source_profile_0x8a_reads_b_ms: "  forrás     : profil %{a0} — %{a1} 0x8A kiolvasás (%{a2} B, oldalak között %{a3} ms)"
+cli.profile_ops.source_profile_read_b_pages_ms: "forrás     : profil %{a0} kiolvasva (%{a1} B, %{a2} oldal, közöttük %{a3} ms)"
+cli.profile_ops.target_profile_0x0a_writes_56_b: "  cél    : profil %{a0} — %{a1} 0x0A írás (56 B oldalanként, commit az utólsón)"
+cli.profile_ops.target_profile_written_pages_in_s: "cél    : profil %{a0} megírva (%{a1} oldal %{a2} mp alatt)"
+cli.profile_ops.the_board_does_not_know_0xff: "az alaplap nem ismeri a következőt: %{a0} (0xFF a válaszban)"
+cli.profile_ops.the_definition_is_not_an_object: "a definíció nem objektum"
+cli.profile_ops.the_export_did_not_preserve_the: "az export nem őrizte meg az USB-t/mátrixot a definícióból"
+cli.profile_ops.the_export_did_not_preserve_the_2: "az export nem őrizte meg a hivatalos kiosztás slotjait"
+cli.profile_ops.the_export_does_not_reopen: "az export nem nyílik újra: %{a0}"
+cli.profile_ops.the_frames_come_from_the_codec: "  %{a0}: a frame-ek a codec-ből jönnek (0x8a/0x0a, base_1ce4de03.pretty.js), nem ezen a padon készült rögzítésből"
+cli.profile_ops.to_m_is_not_a_profile: "a --to M nem profilszám"
+cli.profile_ops.to_m_is_required: "--to M kötelező\n\n%{a0}"
+cli.profile_ops.unexpected_reply_to: "váratlan válasz erre: %{a0}: %{a1}"
+cli.profile_ops.verdict_profile_is_byte_for_byte: "ítélet   : a(z) %{a0} profil bájt bájtra a(z) %{a1} profil (%{a2} bájt összehasonlítva)"
+cli.profile_ops.write: "  írás %{a0}/%{a1} : %{a2}"
+cli.profile_ops.write_1: "  írás 1/%{a0} : %{a1}"
+cli.profile_ops.zero_layer_keymap_nothing_to_export: "nulla réteges billentyűtérkép: nincs mit exportálni"
+cli.read_plan.outside_the_read_allowlist_will_not: "  az olvasási allowlist alapján kívül (nem kerül kiküldésre): %{a0}"
+cli.read_plan.page: "oldal %{a0}"
+cli.read_plan.read_plan_codec_read_plan_regions: "kiolvasási terv: %{a0} (a codec read_plan-ja + régiók, %{a1}, %{a2} opcode)"
+cli.read_plan.read_plan_fixed_list_opcode_s: "kiolvasási terv: %{a0} (fix lista, %{a1} opcode)"
+cli.read_plan.read_plan_regions_of_opcode_s: "kiolvasási terv: %{a0} (%{a1} régiói, %{a2} opcode)"
+cli.region.a_per_region_backup_cannot_be: "egy régiónkénti mentés nem hasonlítható össze egy lezárt mentéssel"
+cli.region.apply_with_no_check_on_the: "apply ellenőrzés nélkül itt: %{a0}: %{a1}; az íróframe-ek kimentek, de az alaplap nem hagyta újraolvasni — futtasd újra, amikor válaszol"
+cli.region.backup_without_the_keymap_layers_region: "mentés keymap_layers régió nélkül"
+cli.region.before_the_apply: "az apply előtt"
+cli.region.change_s_in_compared_region_s: "%{a0} változás %{a1} összehasonlított régióban"
+cli.region.does_not_use_per_region_keymap: "%{a0} nem használ régiónkénti --keymap kapcsolót"
+cli.region.dry_run_with_no_backup: "dry-run mentés nélkül"
+cli.region.edit_at_runs_past_the_byte: "szerkesztés itt: %{a0}..%{a1} túlfut a(z) %{a2} bájtos billentyűtérképen"
+cli.region.expects_bytes_per_key_got: "%{a0} billentyűnként %{a1} bájtot vár, ezt kapta: %{a2}"
+cli.region.family_field: "család"
+cli.region.index_outside_layer_0: "index %{a0} a(z) %{a1} rétegen kívül (0..%{a2})"
+cli.region.invalid_hex_value: "érvénytelen hex érték: `%{a0}`"
+cli.region.invalid_index: "érvénytelen index: `%{a0}`"
+cli.region.keymap_expects_layer_index_value_e: "a --keymap a RÉTEG:INDEX:ÉRTÉK alakot várja (pl.: base:12:hid:04), ez érkezett: `%{a0}`"
+cli.region.layer_outside_the_matrix_0: "réteg %{a0} a(z) %{a1} mátrixon kívül (0..%{a2})"
+cli.region.layer_outside_the_matrix_0_1: "réteg %{a0} a(z) %{a1} mátrixon kívül (0..1)"
+cli.region.no_semantic_change: "egyetlen szemantikai változás sincs"
+cli.region.per_region_diff: "régiónkénti diff (%{a0}):"
+cli.region.read_failure: "KIOLVASÁSI HIBA"
+cli.region.ruilianwei_raw_expects_4_bytes_8: "a 睿联威 raw 4 bájtot vár (8 hex számjegy)"
+cli.region.slot_of_the_base_layer_is: "az alapréteg %{a0} slotja az Fn billentyű ([0x0A,0x01,0x00,0x00]); a gyártó nem engedi az Fn áttérképezését (Fn按键无法修改)"
+cli.region.state_before_the_restore: "állapot a helyreállítás előtt"
+cli.region.text: "%{a0}: %{a1} — %{a2}"
+cli.region.the_backend_speaks_another_family_than: "a backend másik család nyelven beszél, mint az alaplap"
+cli.region.unknown_layer_use_base_or_fn: "ismeretlen réteg: `%{a0}`; használd: base vagy fn"
+cli.royuan_region.0x8c_came_back_echo_frame_byte: "a 0x8c ECO-ként tért vissza: a kéréssel bájt bájtra azonos frame; az alaplap nem válaszolt"
+cli.royuan_region.0x_came_back_echo_frame_identical: "0x%{a0} ECO-ként tért vissza: a kéréssel azonos frame mindkét szondán (nonce 0x%{a1} és 0x%{a2}); az alaplap nem válaszol erre az opcode-ra"
+cli.royuan_region.0x_came_back_echo_the_frame: "0x%{a0} ECO-ként tért vissza: a frame a kéréssel bájt bájtra azonos; az alaplap nem válaszolt"
+cli.royuan_region.0x_slot_page_came_back_as: "0x%{a0} slot %{a1} oldal %{a2} a kérés visszhangjaként tért vissza (%{a3}, innen: %{a4} ms); az alaplap nem válaszolt"
+cli.royuan_region.1_new_attempt: "1 új próbálkozás"
+cli.royuan_region.7_bytes_expected_received: "7 várt bájt, érkezett: %{a0}"
+cli.royuan_region.addresses_profiles: "%{a0} %{a1} profilt címez"
+cli.royuan_region.bytes_expected_received: "%{a0} várt bájt, érkezett: %{a1}"
+cli.royuan_region.get_fn_0x90_echoes_on_the: "a GET_FN (0x90) a HE65 V2-n visszhangzik: az Fn réteg gen2-ben nem olvasódik ki, nem rögzítődik és nem íródik"
+cli.royuan_region.magnetic_block_of_bytes_is_not: "a(z) %{a0} bájtos mágneses blokk nem %{a1} bájtos oldalak sorozata (plafon %{a2} bájt); a fájl nem az, amit ez az alaplap olvas"
+cli.royuan_region.new_attempts: "%{a0} új próbálkozás"
+cli.royuan_region.profile_page: "%{a0} (profil %{a1}, oldal %{a2})"
+cli.royuan_region.slot: "slot %{a0}"
+cli.royuan_region.slot_of_the_fn_layer: "az Fn réteg %{a0} slotja"
+cli.royuan_region.sub_page: "%{a0} (sub %{a1}, oldal %{a2})"
+cli.royuan_region.the_layer_has_bytes_this_slot: "a(z) %{a0} réteg %{a1} bájtot tartalmaz; ez a slot kívülre esik"
+cli.royuan_region.the_layer_has_slots: "a rétegnek %{a0} slotja van"
+cli.royuan_region.the_measured_magnetic_block_is_gen2: "a mért mágneses blokk a gen2-é (0xE5/0x65)"
+cli.screen.320x172_240x240_or_394x142: "320x172, 240x240 vagy 394x142"
+cli.screen.ack_ac_aa_aa_55_55: "ack     : AC AA AA 55 55 — a tisztítást a panel megerősítette"
+cli.screen.ack_no_reply_the_clear_was: "ack     : válasz nélkül (%{a0}); a tisztítást nem erősítették meg"
+cli.screen.action_image: "kép"
+cli.screen.animation: "animáció"
+cli.screen.animation_requires_delay_ms_n_1: "az --animation a --delay-ms N kapcsolót igényli (1..=255): a 0 a statikus kép jelölése"
+cli.screen.brightness: "fényerő"
+cli.screen.brightness_is_not_a_number_0: "--brightness %{a0} nem szám (0..=100)"
+cli.screen.brightness_outside_0: "--brightness %{a0} kívül ezen: 0..=%{a1}"
+cli.screen.cadence_ms_between_pages_no_read: "  ütem        : %{a0} ms oldalak között, írás előtti kiolvasás nélkül"
+cli.screen.clear: "törlés"
+cli.screen.clock: "  óra         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}"
+cli.screen.clock_2: "óra"
+cli.screen.could_not_convert_the_system_clock: "nem tudtam a rendszerórát helyi időre alakítani"
+cli.screen.delay_0_still_image: "  késleltetés          : 0 (statikus kép)"
+cli.screen.delay_ms_is_not_a_millisecond: "--delay-ms %{a0} nem milliszekundum-szám"
+cli.screen.delay_ms_outside_1_255_byte: "delay %{a0} ms kívül ezen: 1..=255: a 3. bájt u8, és a 0 statikus képet jelöl; semmi nem került kiküldésre"
+cli.screen.delay_ms_per_frame: "  késleltetés          : %{a0} ms keretenként"
+cli.screen.directory: "  könyvtár       : %{a0}"
+cli.screen.effect: "effektus"
+cli.screen.effect_is_not_a_byte_0: "--effect %{a0} nem bájt (0..=255)"
+cli.screen.effect_raw_byte_the_vendor_publishes: "  effektus          : %{a0} (nyers bájt: a gyártó nem publikál szókincset)"
+cli.screen.expected_ack_ac_aa_aa_55: "  várt ack    : AC AA AA 55 55 a frame után"
+cli.screen.file: "  fájl         : %{a0}"
+cli.screen.format: "  formátum         : %{a0}"
+cli.screen.format_and_page_ms_only_work: "a --format és a --page-ms csak a --image/--animation kapcsolókkal érvényes"
+cli.screen.format_unknown_use_rgb565_or_rgb888: "ismeretlen --format %{a0}; használj rgb565 vagy rgb888 értéket"
+cli.screen.frame: "    keret %{a0}   : %{a1}"
+cli.screen.frame_2: "  frame   : %{a0}"
+cli.screen.frame_b_pages: "  keret          : %{a0} B, %{a1} oldal"
+cli.screen.frame_page: "keret %{a0} · oldal %{a1}"
+cli.screen.frames_b_each_delay_ms: "  keretek         : %{a0} (egyenként %{a1} B, delay %{a2} ms)"
+cli.screen.image: "kép %{a0}: %{a1}"
+cli.screen.inconsistent_plan_pages_computed_encoded: "inkonzisztens terv: %{a0} számított oldal, %{a1} kódolt oldal"
+cli.screen.is_x_and_the_first_frame: "%{a0} ez: %{a1}x%{a2}, és az első keret %{a3}x%{a4}: minden keretnek ugyanaz a geometriája kell"
+cli.screen.language: "nyelv"
+cli.screen.language_code: "  nyelv          : %{a0} (kód %{a1})"
+cli.screen.language_unknown_use_zh_en_or: "ismeretlen --language %{a0}; használj zh, en vagy ja értéket"
+cli.screen.no_image_file_in_the_directory: "egyetlen képfájl sincs a könyvtárban"
+cli.screen.page_ms_is_not_a_millisecond: "--page-ms %{a0} nem milliszekundum-szám"
+cli.screen.page_ms_is_too_large_maximum: "--page-ms %{a0} túl nagy (maximum 1000)"
+cli.screen.panel_x: "  panel          : %{a0}x%{a1}"
+cli.screen.pick_one_action_per_call_image: "válassz egy műveletet hívásoként: --image, --animation, --clock, --clear, --language, --brightness vagy --effect"
+cli.screen.plan_frames_pages_of_b: "terv: %{a0} keret, %{a1} oldal %{a2} B-ból"
+cli.screen.plan_one_write_frame: "terv: %{a0} — egy íróframe"
+cli.screen.read_none_before_the_write: "  olvasás : egyetlen sem írás előtt"
+cli.screen.rgb565_0x25_2_b_pixel_big: "rgb565 (0x25, 2 B/pixel, big-endian)"
+cli.screen.rgb888_0x29_3_b_pixel_channel: "rgb888 (0x29, 3 B/pixel, csatornasorrend nincs megállapítva)"
+cli.screen.screen_animation_plan_nothing_sent: "screen — animációs terv (semmi nem került kiküldésre)"
+cli.screen.screen_image_plan_nothing_sent: "screen — képeterv (semmi nem került kiküldésre)"
+cli.screen.sending_animation_of_frames_pages_per: "küldés: animáció %{a0} kerettel, keretenként %{a1} oldal, delay %{a2} ms"
+cli.screen.sending_image_x_pages_ms_between: "küldés: kép %{a0}x%{a1}, %{a2} oldal, oldalak között %{a3} ms"
+cli.screen.sent_0x27_language: "elküldve: 0x27 nyelv %{a0}"
+cli.screen.sent_0x28_with: "elküldve: 0x28 ezzel: %{a0}:%{a1}:%{a2}"
+cli.screen.sent_0x2b_effect: "elküldve: 0x2B effektus %{a0}"
+cli.screen.sent_0x2e_brightness: "elküldve: 0x2E fényerő %{a0}"
+cli.screen.sent_0xac_clear: "elküldve: 0xAC (törlés)"
+cli.screen.sent_pages_frames_in_s: "elküldve : %{a0} oldal (%{a1} frame) %{a2} mp alatt"
+cli.screen.sent_pages_in_s: "elküldve : %{a0} oldal %{a1} mp alatt"
+cli.screen.system_clock_before_1970: "rendszeróra 1970 előtt: %{a0}"
+cli.screen.target_hid_64_b_feature_report: "  cél : HID %{a0}:%{a1}, 64 B-os feature report, report id 0"
+cli.screen.text: "  %{a0}: %{a1}"
+cli.screen.the_frame_comes_from_the_codec: "  %{a0}: a frame a codec-ből jön (sonix-codec/src/screen.rs), nem ezen a padon készült rögzítésből"
+cli.screen.the_header_and_checksum_come_from: "  %{a0}: a fejléc és a checksum a codec-ből jön, nem rögzítésből"
+cli.screen.the_header_says_x_but_decoding: "a fejléc %{a0}x%{a1} értéket mond, de a dekódolás %{a2}x%{a3} értéket adott"
+cli.screen.the_image_is_x_the_codec: "a kép %{a0}x%{a1}; a codec szerződése csak ezt fogadja el: %{a2} — semmi nem került kiküldésre"
+cli.screen.the_panel_replied_instead_of_ac: "a panel %{a0} értéket válaszolt AC AA AA 55 55 helyett; a tisztítást nem erősítették meg"
+cli.screen.too_many_frames_the_x_panel: "túl sok keret: %{a0} (a(z) %{a1}x%{a2} panel legfeljebb %{a3} keretet fogad el); semmi nem került kiküldésre"
+cli.settings.autoos: "autoos := %{a0}"
+cli.settings.autoos_2: "autoos   : %{a0}"
+cli.settings.autoos_3: "autoos %{a0}"
+cli.settings.autoos_before: "autoos előtte: %{a0}"
+cli.settings.autoos_before_undetermined: "autoos előtte: meghatározatlan — %{a0}"
+cli.settings.before_after_1_frame_each_never: "     előtte/utána: %{a0} (egyenként 1 frame, soha nem a billentyűtérkép)"
+cli.settings.debounce: "debounce := %{a0}"
+cli.settings.debounce_2: "debounce : %{a0}"
+cli.settings.debounce_3: "debounce %{a0}"
+cli.settings.debounce_before: "debounce előtte: %{a0}"
+cli.settings.debounce_before_undetermined: "debounce előtte: meghatározatlan — %{a0}"
+cli.settings.expected_key_value_got_use_debounce: "a KULCS=ÉRTÉK alakot várt, ez érkezett: %{a0}; használd: debounce=5, sleeptime=120, autoos=1, kboption=00000000"
+cli.settings.kboption: "kboption := %{a0}"
+cli.settings.kboption_anti_mistouch_and_wasd_are: "kboption: az anti-mistouch és a wasd értéke 0 vagy 1"
+cli.settings.kboption_before: "kboption előtte: %{a0}"
+cli.settings.kboption_expects_10_hex_digits_5: "a kboption 10 hex számjegyet vár (5 bájt: os, fn, anti, rt/25, wasd), ez érkezett: %{a0}"
+cli.settings.kboption_fn_anti_rt_ms_wasd: "kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}"
+cli.settings.kboption_is_not_hexadecimal: "kboption: %{a0} nem hexadecimális"
+cli.settings.kboption_rt_25_above_5_125: "kboption: rt/25 = %{a0} 5 (125 ms) felett; a gyártó ezt a bájtot e felett 0-ként olvassa"
+cli.settings.kboption_system_byte_outside_0_3: "kboption: rendszerbájt %{a0} kívül ezen: 0..=3 (0 win, 1 mac, 2 ios, 3 android)"
+cli.settings.plan_configuration_write_s_one_frame: "terv: %{a0} konfigurációs írás (%{a1}), egyenként egy frame"
+cli.settings.read_back_autoos: "visszaolvasás: autoos %{a0}"
+cli.settings.read_back_debounce: "visszaolvasás: debounce %{a0}"
+cli.settings.read_back_kboption: "visszaolvasás: kboption %{a0}"
+cli.settings.read_back_sleeptime_min: "visszaolvasás: sleeptime %{a0}/%{a1}/%{a2}/%{a3} perc"
+cli.settings.set_requires_key_value_e_g: "a --set a KULCS=ÉRTÉK alakot igényli (pl.: --set debounce=5)"
+cli.settings.sleeptime_before_min: "sleeptime előtte: %{a0}/%{a1}/%{a2}/%{a3} perc"
+cli.settings.sleeptime_before_undetermined: "sleeptime előtte: meghatározatlan — %{a0}"
+cli.settings.sleeptime_expected_1_or_4_numbers: "sleeptime: 1 vagy 4 számot várt (pl.: 120 vagy 120,120,1680,1680), ez érkezett: %{a0}"
+cli.settings.sleeptime_is_not_a_number: "sleeptime: %{a0} nem szám"
+cli.settings.sleeptime_min: "sleeptime := %{a0}/%{a1}/%{a2}/%{a3} perc"
+cli.settings.sleeptime_min_2: "sleeptime: %{a0}/%{a1}/%{a2}/%{a3} perc"
+cli.settings.the_frames_come_from_the_codec: "  %{a0}: a frame-ek a codec-ből jönnek (base_1ce4de03.pretty.js), nem erről az alaplapról készült rögzítésből"
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: "ismeretlen beállítás: %{a0}; használd: debounce, sleeptime, autoos vagy kboption"
+cli.settings.verdict_auto_os_confirmed_by_read: "ítélet: auto-OS kiolvasással megerősítve"
+cli.settings.verdict_debounce_confirmed_by_read_back: "ítélet: debounce %{a0} visszaolvasással megerősítve"
+cli.settings.verdict_kboption_confirmed_by_read_back: "ítélet: kboption visszaolvasással megerősítve"
+cli.settings.verdict_sleeptime_confirmed_by_read_back: "ítélet: sleeptime visszaolvasással megerősítve"
+cli.slotwrite.dry_run_nothing_was_sent_use: "dry-run: semmi nem került kiküldésre; a(z) %{a0}:%{a1} írásához használd a --yes kapcsolót"
+cli.slotwrite.identity: "azonosítás: %{a0}"
+cli.slotwrite.read_back_slot: "visszaolvasás: slot %{a0} = %{a1} (%{a2})"
+cli.slotwrite.restore_confirmed_by_read_back: "a helyreállítást a visszaolvasás megerősítette"
+cli.slotwrite.restore_did_not_confirm_the_original: "a helyreállítás nem erősítette meg az eredetit: várt %{a0}, kiolvasott %{a1}"
+cli.slotwrite.restore_slot: "helyreállítás: slot %{a0} = %{a1}"
+cli.slotwrite.slot_profile_writes_with_frame: "slot %{a0} profil %{a1}: ezt írja meg: %{a2} frame-mal %{a3}"
+cli.slotwrite.the_write_did_not_reach_the: "az írás nem érte el a firmware-t; a slot változatlan marad"
+cli.slotwrite.verdict_the_board_answered_but_the: "ítélet: az alaplap válaszolt, de a slot nem változott meg"
+cli.slotwrite.verdict_the_value_reached_the_firmware: "ítélet: az érték elérte a firmware-t"
+cli.slotwrite.write_frame_sent: "íróframe elküldve"
+cli.stream.audio_device_is_not_in_the: "a(z) `%{a0}` hangeszköz nincs a hangkiszolgáló listáján (%{a1}); használd a --list-devices kapcsolót"
+cli.stream.audio_enumeration_absent_pactl_is_not: "hangeszköz-felsorolás hiányzik: a `pactl` nincs a PATH-ban; a Pulse/PipeWire verem nyilvánosságra hozza a socketet, de a CLI-nek nincs listázóeszköze, és az `epomaker-music` nem exportálja újra az introspekciót"
+cli.stream.audio_sources: "hangforrások (%{a0}):"
+cli.stream.average_colour: "átlagos szín : %{a0}"
+cli.stream.backend: "backend   : %{a0}"
+cli.stream.cannot_open_hid_vendor_collection_0xffff: "nem tudom megnyitni a(z) %{a0}:%{a1} HID-jét (gyártói gyűjtemény 0xffff/2): %{a2}"
+cli.stream.cannot_run_pactl: "nem tudom futtatni a `pactl` parancsot: %{a0}"
+cli.stream.cannot_start_audio_capture: "nem tudom elindítani a hangrögzítést: %{a0}"
+cli.stream.cannot_validate: "nem tudom ellenőrizni a következőt: `%{a0}`: %{a1}"
+cli.stream.capture: "rögzítés: %{a0}"
+cli.stream.cpu_at_c: "CPU       : %{a0} % itt: %{a1} °C"
+cli.stream.default_sink_monitor: "az alapértelmezett sink monitora [%{a0}]"
+cli.stream.detected: "%{a0} (felismerve)"
+cli.stream.device_with_no_value_use_a: "--device érték nélkül; használj forrásnevet vagy az @DEFAULT_MONITOR@ értéket"
+cli.stream.disk_gib_free_of_gib: "lemez     : %{a0} GiB szabad %{a1} GiB-ból"
+cli.stream.duration: "időtartam   : %{a0}"
+cli.stream.duration_invalid_use_seconds_greater_than: "érvénytelen --duration: `%{a0}` (használj másodpercet, nullánál nagyobbat)"
+cli.stream.family: "család   : %{a0}"
+cli.stream.first_frame: "első frame: %{a0}"
+cli.stream.fps: "%{a0} fps"
+cli.stream.fps_invalid_use_a_number_greater: "érvénytelen --fps: `%{a0}` (használj nullánál nagyobb számot)"
+cli.stream.fps_nominal_capture_fps: "%{a0} fps (névleges rögzítési sebesség %{a1} fps)"
+cli.stream.frame: "frame     : %{a0}"
+cli.stream.frame_s_in_s_effective_rate: "%{a0} frame %{a1} mp alatt — tényleges sebesség %{a2} fps"
+cli.stream.frame_s_in_s_rate_not: "%{a0} frame %{a1} mp alatt — sebesség nincs mérve (egyetlen frame)"
+cli.stream.gain_tilt_contrast_release_min_db: "erősítés %{a0}, tilt %{a1}, kontraszt %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} keret"
+cli.stream.hid: "HID %{a0}: %{a1}"
+cli.stream.hid_64_byte_feature_report_report: "HID %{a0}, 64 bájtos feature report, report id 0"
+cli.stream.hz_hop: "%{a0} (%{a1} Hz, hop %{a2})"
+cli.stream.interval_invalid_use_seconds_greater_than: "érvénytelen --interval: `%{a0}` (használj másodpercet, nullánál nagyobbat)"
+cli.stream.invalid_0x22_frame: "érvénytelen 0x22 frame: %{a0}"
+cli.stream.invalid_expected_a_number: "%{a0} érvénytelen: `%{a1}` (számot várt)"
+cli.stream.invalid_expected_an_integer: "%{a0} érvénytelen: `%{a1}` (egészet várt)"
+cli.stream.invalid_use_an_integer_0: "%{a0} érvénytelen: `%{a1}` (használj ≥ 0 egész számot)"
+cli.stream.json: "json: %{a0}"
+cli.stream.kernel_proc_hwmon_statvfs: "kernel: /proc, hwmon, statvfs(%{a0})"
+cli.stream.label_the_frames_do_not_change: "%{a0} (címke; a frame-ek nem változnak)"
+cli.stream.last_colour: "utolsó szín: %{a0}"
+cli.stream.levels: "szintek    : %{a0}"
+cli.stream.monitor: "monitor   : %{a0}"
+cli.stream.monitor_2: "  (monitor)"
+cli.stream.mount: "csatolás  : %{a0}"
+cli.stream.music: "music: %{a0}"
+cli.stream.music_2: "music %{a0}:%{a1} — %{a2}"
+cli.stream.network_gib_sent_gib_received_since: "hálózat      : %{a0} GiB elküldve, %{a1} GiB fogadva (indulás óta)"
+cli.stream.no_audio_on: "nincs hang itt: %{a0}: %{a1}"
+cli.stream.no_ceiling: "plafon nélkül"
+cli.stream.no_ceiling_nominal_capture_fps: "plafon nélkül (névleges rögzítési sebesség %{a0} fps)"
+cli.stream.no_listed_source: "egyetlen felsorolt forrás sincs"
+cli.stream.no_screen: "képernyő nélkül: %{a0}"
+cli.stream.no_sensor_no_panel_metric_could: "szenzor nélkül: egyetlen panelmérőszám sem olvasódott ki (%{a0}); nullákat tartalmazó 0x22 frame küldése elutasítva"
+cli.stream.note_parameters_validated_in_the_vendor: "megjegyzés      : a gyártó Configure-jében ellenőrzött paraméterek; a frame görbéje továbbra is az epomaker-musicban mért"
+cli.stream.nothing_was_sent: "%{a0}: %{a1}; semmi nem került kiküldésre"
+cli.stream.oled_panel: "oled-panel %{a0}:%{a1} — %{a2}"
+cli.stream.once_and_interval_contradict_each_other: "a --once és az --interval ellentmond egymásnak: az egyik egyszer mér, a másik ismétli; válassz egyet"
+cli.stream.outside_the_vendor_range_nothing_was: "%{a0} = %{a1} a gyártó %{a2}..=%{a3} tartományán kívül; semmi nem rögzítődött"
+cli.stream.pactl_list_short_sources_failed: "a `pactl list short sources` sikertelen (%{a0}): %{a1}"
+cli.stream.plan_one_0x22_frame_per_measurement: "terv     : mérőszámonként egy 0x22 frame; semmi nem került kiküldésre (íráshoz használd a --yes kapcsolót)"
+cli.stream.plan_one_frame_per_capture_nothing: "terv     : rögzítésenként egy frame; semmi nem került kiküldésre (íráshoz használd a --yes kapcsolót)"
+cli.stream.plan_one_frame_per_iteration_nothing: "terv     : iterációnként egy frame; semmi nem került kiküldésre (íráshoz használd a --yes kapcsolót)"
+cli.stream.ram_gib_used_of_gib: "RAM       : %{a0} GiB használva %{a1} GiB-ból"
+cli.stream.rhythm: "ritmus     : %{a0}"
+cli.stream.screen_frame_with_bytes_expected: "%{a0} bájtos képernyőframe, várt %{a1}"
+cli.stream.screen_sync: "screen-sync %{a0}:%{a1} — %{a2}"
+cli.stream.sent_sink_confirmed: "elküldve   : %{a0} (a sink megerősítette: %{a1})"
+cli.stream.sink: "sink      : %{a0}"
+cli.stream.target: "cél   : %{a0}"
+cli.stream.target_fps: "cél fps  : %{a0}"
+cli.stream.target_hid_64_b_feature_report: "cél   : HID %{a0}:%{a1}, 64 B-os feature report, report id 0"
+cli.stream.text: "%{a0} [%{a1}]"
+cli.stream.the_capture_ended_before_the_first: "a rögzítés az első frame előtt véget ért"
+cli.stream.the_sources_did_not_answer: "a források nem válaszoltak"
+cli.stream.undeclared_frames_do_not_change_with: "nincs deklarálva (a frame-ek a családdal nem változnak)"
+cli.stream.until_ctrl_c: "Ctrl-C-ig"
+cli.stream.warning_write_14_01_is_the: "figyelmeztetés     : írás %{a0} — a 14 01 az iot_manager frame-je, ezen az alaplapon nincs megerősítve"
+cli.stream.warning_write_52_59_0d_is: "figyelmeztetés     : írás %{a0} — az 52 59 0D az iot_manager frame-je, ezen az alaplapon nincs megerősítve"
+cli.stream.warning_write_the_0x22_frame_was: "figyelmeztetés     : írás %{a0} — a 0x22 frame ezen az alaplapon soha nem lett megerősítve"
+cli.usage.fn_read: "használat: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]"
+cli.usage.lighting: "használat: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]"
+cli.usage.macro: "használat: epomaker macro VID PID [--list] [--show N] [--set N --text 'SOR'] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]"
+cli.usage.mouse: "használat: epomaker mouse VID PID [--get] [--set KULCS=ÉRTÉK ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor NÉV] [--gap-ms N]"
+cli.usage.mouse_remap: "használat: epomaker mouse remap VID PID [--get] [--set N=FUNKCIÓ ...] [--profile N] [--plan|--yes]"
+cli.usage.pan1080: "használat: epomaker pan1080 VID PID [--device-id N]"
+cli.usage.profile: "használat: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]"
+cli.usage.profile_copy: "használat: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]"
+cli.usage.screen: "használat: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]"
+cli.usage.settings: "használat: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]"
+cli.usage.usage_epomaker_backup_vid_pid_out: "használat: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]"
+cli.usage.usage_epomaker_diff_path_a_path: "használat: epomaker diff PATH_A PATH_B"
+cli.usage.usage_epomaker_extras_vid_pid_info: "használat: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]"
+cli.usage.usage_epomaker_keymap_read_vid_pid: "használat: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]"
+cli.usage.usage_epomaker_light_perkey_vid_pid: "használat: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]\n\n%{a0}"
+cli.usage.usage_epomaker_magnetic_restore_backup_path: "használat: epomaker magnetic restore --backup PATH [VID PID] [--yes]"
+cli.usage.usage_epomaker_music_vid_pid_family: "használat: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]\nvagy: epomaker music --list-devices [--json]"
+cli.usage.usage_epomaker_oled_panel_vid_pid: "használat: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]"
+cli.usage.usage_epomaker_probe_sweep_vid_pid: "használat: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]"
+cli.usage.usage_epomaker_raw_vid_pid_opcode: "használat: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]"
+cli.usage.usage_epomaker_restore_path_plan_yes: "használat: epomaker restore PATH [--plan|--yes] [VID PID]"
+cli.usage.usage_epomaker_screen_sync_vid_pid: "használat: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]"
+cli.usage.usage_epomaker_sled_vid_pid_get: "használat: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]"
+cli.usage.usage_epomaker_slot_write_vid_pid: "használat: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]"
+cli.usage.usage_epomaker_variants_resolve_variant_command: "használat: epomaker variants resolve <variant> <COMMAND_NAME>"
+cli.usage.usage_epomaker_vid_pid: "használat: epomaker %{a0} VID PID [...]"
+cli.usage.usage_epomaker_wireless_status_vid_pid: "használat: epomaker wireless status VID PID [--json]"
+cli.usage.via_export: "használat: epomaker via-export VID PID --out FILE.json [--family via]"
+cli.usage.wireless_plan: "használat: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]"
+cli.watch.subscribed_event_s_board_s: "előfizetve: %{a0} esemény [%{a1}], %{a2} alaplap%{a3}"
+cli.watch.subscription_refused: "előfizetés elutasítva: %{a0}"
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: "Bluetooth-csatornák: %{a0} (BLUETOOTH1..5 = target 0x00..0x04)"
+cli.wireless.command_set_connection_channel_does_not: "parancs : a SET_CONNECTION_CHANNEL nem létezik a(z) %{a0} családban (a(z) %{a1} csatorna ellenőrizve, de frame nélkül)"
+cli.wireless.command_set_connection_channel_does_not_2: "parancs : a SET_CONNECTION_CHANNEL nem létezik a(z) %{a0} családban (a párosítás/2.4G szintén 0x0E funkció)"
+cli.wireless.connection_as_a_key_function_tag: "kapcsolat billentyűfunkcióként (0x0E címke) — semmi nem került kiküldésre"
+cli.wireless.connection_raw_byte_the_vendor_reads: "kapcsolat       : %{a0} (nyers bájt; a gyártó kiolvassa, és nem értelmezi)"
+cli.wireless.device_id_0x: "eszközazonosító     : %{a0} (0x%{a1})"
+cli.wireless.dry_run_nothing_was_sent: "dry-run : semmi nem került kiküldésre"
+cli.wireless.family_expects_gen2_yc500_got: "a --family gen2|yc500 értéket vár, ez érkezett: %{a0}"
+cli.wireless.firmware_major_minor: "firmware      : %{a0} (major %{a1} / minor %{a2})"
+cli.wireless.frame_slot_write_profile_slot_commit: "frame   : %{a0} (%{a1} slot írás, profil %{a2}, slot %{a3}, %{a4}, commit)"
+cli.wireless.function: "funkció  : %{a0}"
+cli.wireless.layer_expects_base_fn_got: "a --layer base|fn értéket vár, ez érkezett: %{a0}"
+cli.wireless.note_2_4g_dongle_status_is: "megjegyzés          : a 2.4G dongle állapota 0xF7 — `epomaker status VID PID`"
+cli.wireless.os_expects_win_mac_android_ios: "az --os win|mac|android|ios értéket vár, ez érkezett: %{a0}"
+cli.wireless.pair_expects_24g_bt_got: "a --pair 24g|bt értéket vár, ez érkezett: %{a0}"
+cli.wireless.plan_write_the_connection_function_into: "terv   : a kapcsolatfunkciót a billentyűtérképbe írja — így cseréli a gyártó a linket"
+cli.wireless.raw_reply: "nyers válasz : %{a0}"
+cli.wireless.reply_0x8f: "válasz 0x8F : %{a0}"
+cli.wireless.slot: "slot    : %{a0}"
+cli.wireless.slot_mode_target: "  %{a0} slot %{a1} mode=%{a2} target=%{a3}"
+cli.wireless.target_expects_24g_wired_cycle_bt1: "a --target 24g|wired|cycle|bt1..bt5 értéket vár, ez érkezett: %{a0}"
+cli.wireless.unknown_wireless_subcommand: "ismeretlen wireless subparancs: %{a0}\n\n%{a1}"
+cli.wireless.wireless_plan: "wireless plan: %{a0}"
+cli.wireless.wireless_plan_requires_channel_n_pair: "a wireless plan a --channel N, --pair 24g|bt vagy --target ... kapcsolót igényli\n%{a0}"
+cli.wireless.wireless_status_0x8f_no_reply: "wireless status: 0x8F válasz nélkül: %{a0}"
+cli.wireless.wireless_status_0x8f_reply_outside_the: "wireless status: válasz az elrendezésen kívül 0x8F: %{a0}"
+cli.wireless.wireless_status_did_not_open: "wireless status: nem nyílt meg: %{a0}:%{a1}: %{a2}"
+cli.wireless.wireless_status_the_board_returned_the: "wireless status: az alaplap a saját 0x8F kérését adta vissza (visszhang) — állapot nélkül. 2.4G dongle-on keresztül használd az `epomaker status` parancsot a 0xF7 frame-hez."
+cli.write_path.applied: "alkalmazva"
+cli.write_path.change_s_slot_s_macro_s: "%{a0} változás: %{a1} slot, %{a2} makró, %{a3} világítás, azonosítás %{a4}"
+cli.write_path.different: "eltérő"
+cli.write_path.index_outside_the_layer_0_127: "index %{a0} a rétegen kívül (0..127)"
+cli.write_path.invalid_lighting_speed: "érvénytelen világítási sebesség: %{a0}"
+cli.write_path.invalid_value: "érvénytelen érték: `%{a0}`"
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: "  világítás: opcode %{a0} írása (mód %{a1}, fényerő %{a2}, szín %{a3}%{a4}%{a5})"
+cli.write_path.macro_expects_macro_mode_index: "a macro a macro:MÓD,INDEX alakot várja"
+cli.write_path.no_byte_was_sent_without_yes: "egyetlen bájt sem került kiküldésre (--yes nélkül)"
+cli.write_path.nothing_to_write: "nincs mit írni"
+cli.write_path.profile_layer_slot_writes_opcode_bytes: "  profil %{a0} réteg %{a1} slot %{a2} → %{a3}: opcode %{a4} írása (bájtok: %{a5})"
+cli.write_path.profile_outside_the_protocol_0_7: "profil %{a0} a protokollon kívül (0..7)"
+cli.write_path.raw_expects_exactly_4_bytes: "a raw pontosan 4 bájtot vár"
+cli.write_path.re_reads_with_opcode_to_check: "    a(z) %{a0} újraolvasása %{a1} opcode-dal az ellenőrzéshez"
+cli.write_path.same: "ugyanaz"
+cli.write_path.slot_of_profile_is_the_fn: "a(z) %{a1} profil %{a0} slotja az Fn billentyű ([0x0A,0x01,0x00,0x00]); a gyártó nem engedi az Fn áttérképezését (Fn按键无法修改)"
+cli.write_path.the_re_read_file_is_not: "az újraolvasott fájl nem a megírt mentés"
+cli.write_path.write_opcodes_verify: "író opcode-ok: %{a0} | ellenőrzés: %{a1}"
+cli.write_path.write_plan_write_s: "Írásterv (%{a0}): %{a1} írás"
+cli.data.unknown: "ismeretlen"
+cli.table.field: "mező"
+cli.table.value: "érték"
+cli.table.origin: "eredet"
+cli.table.write: "írás"
+cli.table.key: "billentyű"
+cli.table.before: "előtte"
+cli.table.after: "utána"

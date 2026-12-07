@@ -1,0 +1,1187 @@
+_version: 1
+cli.help.advanced: "epomaker advanced — dry-run'da combo, DKS, travel ve DPI (HID olmadan)\n\nKULLANIM:\n    epomaker advanced combo K1 K2 [K3] [--family gen2|yc500] [--profile N]\n                                   [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker advanced dks [--make1 MM] [--make2 MM] [--break1 MM] [--break2 MM]\n                          [--a1 KEY] [--a2 KEY] [--a3 KEY] [--a4 KEY]\n                          [--states1 a,b,c,d] ... [--entry N] [--json]\n    epomaker advanced travel MM [--model-min MM] [--model-max MM]\n                                [--model-step MM] [--json]\n    epomaker advanced dpi N [--sensor NAME] [--min N] [--max N] [--base-step N]\n                            [--range MIN-MAX:STEP]... [--json]\n\ncombo  2–3 HID usage (0x04-0xE7). 1 tuş, 3 aynı ve HID olmayan üye\n       reddedilir. `[00 k1 k2 k3]` yuvasını ve tek yuva yazma çerçevesini yazdırır.\ndks    basış başına dört düzey: mm ile make1/make2/break1/break2 + 4 eylem ve 4\n       maske. Örtüşen ya da basışı kapsamayan aralıklar reddedilir.\n       `SET_MAGNETIC_AXIS_DKS_DATA`'nın 16 baytını yazdırır.\ntravel mm ile değer; aralık 0.10..=3.30, adım 0.005, genel tavan 3.3; model\n       --model-step ile kendi adımını getirebilir.\ndpi    kayıt aralığı (52000'ye dek) ve sensör başına adım (PAW3955/PAW3311/...),\n       dpiStepRanges override'ı için --range ile.\n\nSayılar 0x kabul eder. Hiçbir cihaza hiçbir şey gönderilmez.\n"
+cli.help.effects: "epomaker effects — satıcının efekt tabloları, aile başına\n\nKULLANIM:\n    epomaker effects [gen2|yc500|all]\n\nArgümansız iki aileyi listeler. Her efekt için kablo id'sini, satıcı anahtarını,\nEN ve ZH etiketini gösterir. Yan ışık ayrı listelenir çünkü kendi tablosu vardır.\nRastgele renk komut olarak görünmez: kendi SET_LEDPARAM'ının dazzle/rainbow\nnibble'ıdır, opcode değildir.\n"
+cli.help.extras: "epomaker extras — Dalga B ROYUAN komutları (gen2 ve yc500)\n\nKULLANIM:\n    epomaker extras VID PID [--family F] <subkomut> [bayraklar]\n\nOkumalar (GET gönderir, --yes olmadan):\n    info\n        GETOLED_VERSION 0xAD, GETMLED_VERSION 0xAE; yc500'te ayrıca\n        GET_KEY_MAGNETISM_MODE 0x9D (gen2'de 0x1D/0x9D yoktur).\n    report-rate [--get]\n        GET_REPORT 0x83 (gen2) / 0x84 (yc500), dizin bayt 2'de.\n    kboption [--get]\n        yc500'ün GET_KBOPTION 0x86'sı (bitfield, 3 bayt). gen2'de `settings` kullanın.\n    screen-read --kind 16|24 --frame N --total N --delay N --width W --height H\n                [--channel N] [--yes]\n        GETTFTLCDDATA 0xA5 / GET_SCREEN_24BITDATA 0xA9 kurar ve gönderir; ack'i ve\n        ham arabelleği gösterir. Yanıt yükü düzeni pakette DEĞİLDİR:\n        yalnızca ack (bayt 1 == 1) çözümlenir.\n\nYazmalar (hex ile plan; göndermek için --yes; --plan --yes'i yener):\n    magnetism [--stream on|off] [--cal-min on|off] [--cal-max on|off]\n              [--mode comfort|sensitive|gaming|custom]\n        SET_MAGNETISM_REPOR 0x1B, SET_MAGNETISM_CAL 0x1C,\n        SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E (iki aile de) ve\n        SET_KEY_MAGNETISM_MODE 0x1D (yc500). 0x1C/0x1E gerçekten kalibre eder:\n        ürün yazılımı basışı 2 s tarar.\n    kboption --set BITFIELD,FN,PS [--channel N]\n        yc500'ün SET_KBOPTION 0x06'sı, hex ile 8 bayraklı bitfield.\n    report-rate --set HZ [--channel N]\n        SET_REPORT 0x03 (gen2) / 0x04 (yc500). 250 Hz yc500'te yoktur.\n    gif --frame N --frames N --delay MS [--colours PATH]\n        SET_USERGIF 0x12 + start (gen2) ya da 0x18 + 0x19 (yc500). --colours RGB\n        üçlülerinin ikili dosyasıdır; tavan 384 bayttır (128 tuş).\n    weather --forecast T,STATUS [--forecast ...] [--night]\n        SET_OLEDWEATHER 0x2A, yc500, en fazla üç tahmin.\n    sku --set N --company AD\n        SET_SKU 0x50, gen2, ve yalnızca --company TITANHUB ile (satıcı kapısı).\n    sync-color --colours PATH\n        sendSyncColor 0x0F, gen2, 56 baytlık sayfalar.\n    macro-legacy --slot N --blob HEX\n        yc500 temel sınıfının SET_MACRO 0x0B'si (somutu 0x16 kullanır).\n\nHiçbir yeni komut reset, erase, bootloader ya da flash göndermez: bu opcode'lar\nengel listesindedir ve komut çerçeve kurmak yerine gerekçeyi yazdırır.\n"
+cli.help.fields: "epomaker fields — modele göre satıcı kaydının 34 alanı\n\nUSAGE:\n    epomaker fields [MODEL] [--json] [--check]\n    epomaker fields [MODEL] --set ALAN=DEĞER [--key N]\n\nMODEL     adın parçası (`HE65`), productNum (`3417`) ya da `VID PID`.\n          Argümansız varsayılan `HE65 V2`'dir.\n--json    alan başına bir JSON satırı, değer, kaynak ve durum ile.\n--check   bildirilmiş aralıkları (min<=max, adım>0, değer içinde) ve satıcı\n          zarfınınkileri doğrular; biri yanlışsa 1 çıkar.\n--set     değeri alan aralığıyla doğrular ve yazan alt komutun dry-run planını\n          yazdırır (hiçbir şey gönderilmez). Tuş başına alanlarda (travel, lift,\n          dead-zone, rt-*) --key N gerektirir.\n\nSatıcı kaydının `null` olarak yayınladığı alan `null (satıcıda yok)` olarak görünür.\nBu, satıcının o model için yayınlamadığı veridir: sıfır olmaz ve bizim kodumuzla kapanmaz.\n"
+cli.help.fn_read: "epomaker fn-read — Fn katmanını (0x90) okur ve çözümlenmiş yuvaları yazdırır\n\nUSAGE:\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan] [--gap-ms N]\n\ngen2 isteği mühürlüdür: [0x90, os, profil, 0xFF, sayfa, 0, 0, checksum] — HE65 V2\nvarsayılan değerlerinde `90 00 00 ff 00 00 00 70` çıkar (win, profil 0,\nbekçi, sayfa 0). Sistem baytı enum code()'u DEĞİLDİR: satıcı win 0, mac 1, ios 2,\nandroid 3 kullanır (`_解码fnSys`, base_1ce4de03.pretty.js:1322).\n\n--page olmadan: 64 baytlık sekiz sayfa, her biri tek tek --gap-ms (varsayılan 40)\nile aralarda, 512 bayta (4 baytlık 128 yuva) birleştirilir; yalnızca bağlı yuvalar\nve özet görünür. --page N ile (0..=7): yalnızca o sayfa, şeffaflar dahil 16 yuvayla.\n\nİstekle bayt bayt aynı dönen sayfa yankıdır: sekizi de yankılanırsa kartın 0x90\narkasında Fn katmanı yoktur ve komut iptal eder (çıkış 3); yalnızca bazıları\nolursa uyarı hangilerini adlandırır ve geri kalanı çözümlenir.\n\n--plan sekiz istek sayfasını hex ile yazdırır ve cihazı açmaz.\n--family F (gen2|yc500): yc500 [0x90, profil, sayfa] ister — sistem baytı olmadan\nve 0xFF bekçisi olmadan.\n\nHiçbir şey yazılmaz: komut yalnızca GET'ler gönderir.\n"
+cli.help.keycode: "epomaker keycode — ürün yazılımı keycode'ları + satıcı gelişmiş tuşları (dry-run, HID olmadan)\n\nUSAGE:\n    epomaker keycode list [--category C] [--advanced] [--json]\n    epomaker keycode show NAME_OR_SPEC [--family gen2|yc500] [--profile N]\n                               [--slot N] [--os win|mac|android|ios] [--json]\n    epomaker keycode advanced [--json]\n\nKategoriler: hid, system, consumer, mouse, firmware.\n\n    list       her keycode'u kategori, etiket, baytlar ve sayısal değerle yazdırır.\n               --category bir kategoriyi filtreler; --advanced tablo yerine gelişmiş\n               tuş varyantlarını listeler; --functions satıcı işlev tablosu (tip 22)\n               adlarını listeler, keycode OLMAYANları.\n    show       NAME'i (kanonik ad ya da takma ad, büyük/küçük harf/boşluk ayırmadan)\n               ya da gelişmiş tuş SPEC'ini çözer ve slotun 4 baytı ile tek slot yazma\n               çerçevesini yazdırır. Çerçeve yalnızca yazdırılır: bu komut cihazı asla açmaz.\n    advanced   gelişmiş varyantları baytlar, alanlar ve satıcı sayfasıyla listeler.\n\nKeycode olmayan İŞLEV tablosu adları (tip 22, `index.beauty.js:10404`):\n    枪械切换加            [16 01 00 00]   remap gun+\n    枪械切换减            [16 02 00 00]   remap gun-\n    枪械切换(循环)        [16 03 00 00]   remap gun-loop\n`show` bu adları kabul eder ve kaynağıyla slotu yazdırır ama klavye çerçevesi kurmaz:\nbağ düğme→mouse işlevidir (`epomaker mouse remap … --set N=gun+`).\n\nGelişmiş tuş SPEC'leri (sayılar 0x kabul eder):\n    dks:LAYER:TARGET:MS   DKS, çift tap-hold   katman 0-3, MS 10-1000\n    mt:LAYER:TARGET:MS    MT, hold/tap          katman 0-3, MS 10-1000\n    tgl:LAYER             TGL, katmanı değiştirir katman 0-3\n    fn-lock               Fn Lock               [0a 0d 00 00]\n    restore-key           Restore Key / Reset   [0a 02 00 00]\n    system-key:CODE       System Key            0x81-0x83\n    extended:USAGE        genişletilmiş tuş (HID) 0x04-0xE7\n\ngen2 çerçevesi `0x0A`'dır (tek slot SET_KEYMATRIX); yc500'ünki `0x13`'tür.\nBilinmeyen ad ya da aralık dışı değer 1 koduyla biter.\n\n`mouse` kategorisi `0x14` grubunu içerir (DPI Loop, DPI +, DPI -). Bu baytlar mouse'ta\nSET_BUTTON gövdesidir, keymap slotu değil: `show` `wire:` satırını uyararak yazdırır ve\nçerçevenin sahibi `ch585_codec::buttons::ButtonFunction`'dır.\n"
+cli.help.lighting: "epomaker lighting — SET_LEDPARAM'ı (mod, hız, parlaklık, renk) okur ve yazar\n\nUSAGE:\n    epomaker lighting VID PID [--get] \\\n        [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N][,option=N]] \\\n        [--plan|--yes] [--family F]\n\n--set olmadan: GET_LEDPARAM (0x87), bir çerçeve ve mod, hız, parlaklık ve rengi yazdırır\n— HE65 V2'de ölçülürse 04 02 04 08 ff ff ff döndürür.\n\n--set ile: SET_LEDPARAM (0x07), yalnızca bir çerçeve. Alanlar:\n    mode=N       gen2'de 0..=25; yc500'te 0..=24 ya da 66 (0 kapalı, 4 dalga,\n                 8 tuş gölgesi, 20 Music Follow 3, 66 kullanıcı rengi …)\n                 aile tablosu dışında id çerçeveden önce reddedilir\n    speed=N      host ölçeğinde 0..=4; kablo tersler (gen2 4-N, yc500 5-N)\n    brightness=N 0..=255\n    r=H g=H b=H  hex; ffffff fafafa olarak gider ve beyaz döner\n    flags=N      isteğe bağlı, 0..=15: 7 rengi sabitler, 8 gökkuşağı (varsayılan 7)\n    option=N     isteğe bağlı, 0..=15 (mod nibble'ı: yön, USERPIC yuvası)\nYazmadan önce 10 ms uyur; sonra 100 ms ve karşılaştırılan geri okuma.\n--yes olmadan hiçbir şey gönderilmez; --plan --yes'i yener. Keymap okunmaz.\n\nYankı olarak dönen opcode, ölçülen gerekçeyle 'bu kartta desteklenmiyor' bildirilir\n(HE65 V2: 0x89 ve 0x8C) ve yeniden gönderilmez.\n\n--family F (yc500|gen2), 3151:5030 gibi belirsiz USB çiftini çözer.\nYazma DONANIMDA DOĞRULANMADI işaretli: çerçeve codec'ten gelir, bu karttaki yakalamadan değil.\n"
+cli.help.macro: "epomaker macro — codec metin modeliyle klavye makroları\n\nUSAGE:\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'SATIR'] [--delete N]\n                           [--plan|--yes] [--profile N] [--os win|mac|ios|android]\n                           [--gap-ms N] [--family F]\n\nOkumalar:\n    --list        50 yuvanın her birinin 0 sayfası; içeriği olan yuvaların diğer\n                  sayfaları da okunur ve özet makro başına bir satırdır\n    --show N      N yuvasının dört sayfası ve çözümlenmiş makro, metin olarak\n\nYazma:\n    --set N --text 'macro(N) name=\"Combo\" repeat=1: press(A) delay(50) release(A)'\n                  N yuvasını yazar. Satır codec biçimidir (`--show`'un yazdırdığı\n                  ile aynı), dizin N olmalı, yuva 256 bayttır ve blok 50 yuvadır.\n                  Kullanılan sayfa başına bir çerçeve (en fazla 5),\n                  gen2 başlığı [0x0B, slot, sayfa, 56, son, 0, 0]; ilkinden önce\n                  10 ms uyur, her birinden sonra 100 ms; yanıt beklemez.\n                  Yeniden okur ve bayt bayt karşılaştırır.\n    --delete N    yerel model makrosunu siler. SİLME ÇERÇEVESİ YOKTUR: satıcı yalnızca\n                  yerel siler ve komut bunu söyler; hiçbir şey gönderilmez ve yuva\n                  sonraki yazmaya dek kartta kalır.\n\n--yes olmadan yazma planı hex ile yazdırır ve cihazı açmaz; --plan\n--yes'i yener. --profile N (0..=7) makro bloğu okunan profildir;\n--os Fn okumalarının sistem baytını seçer (burada yalnızca isteği etkiler).\n--gap-ms (varsayılan 40) aynı makronun okumalarını ayırır.\n\n--family F (gen2|yc500) sayfa başlığını seçer: gen2\n[0x0B, slot, sayfa, 56, son, 0, 0] ve yc500 [0x0B, slot, 0, 1, página, 0, 0] kullanır.\n\nYazma DONANIMDA DOĞRULANMADI işaretli: çerçeveler codec'ten gelir\n(base_1ce4de03.pretty.js:718-731, ycbase_f756a515.pretty.js:44-55), bu karttaki\nbir yakalamadan değil.\n"
+cli.help.magnetic: "epomaker magnetic — tuş başına manyetik eksen bloğu (0xE5/0x65)\n\nKULLANIM:\n    epomaker magnetic read [VID PID] [--key N] [--json] [--precision 0.01|0.005|0.001]\n                           [--family gen2]\n        Bloğu (0xE5) okur ve tuş başına mm ile tetikleme noktasını ve modelin sahip\n        olduğu diğer alanları gösterir. Kullanılan hassasiyeti ve tuş sayısını bildirir.\n\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                           [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                           [--backup PATH] [--precision P] [--family gen2]\n        Planı YAZMADAN gösterir: mm ile önce/sonra, ham değer\n        (counts = mm × hassasiyet), değişen sayfaların 0x65 çerçeveleri hex ile\n        ve toplam sayfa sayısı. Temel HER ZAMAN okumadır: şimdi yapılan 0xE5\n        okuması (salt okunur) ya da bilerek --backup PATH geçirirseniz o dosyanın\n        blob'u — plan hangi kullanıldığını söyler. Başarısız ya da boş okuma rettir\n        (plan yok, çerçeve yok); boş temel artık yoktur.\n\n    epomaker magnetic set [VID PID] --key N --travel MM [...] [--backup PATH]\n                          [--precision P] [--family gen2] --yes\n        Bloğu (0xE5) okur, yedeği (magnetic bölgesi) yazar ve ancak sonra değişen\n        sayfaları gönderir — yalnızca hedef tuşun baytları okunandan farklıdır: her\n        transferden önce 10 ms, sayfalar arasında 5 ms, sonuncudan sonra 100 ms.\n        Bloğu yeniden okur ve hedefi denetler; BAŞKA tuş değiştiyse hüküm listeyle\n        BAŞARISIZ olur ve sıfırdan farklı çıkar. --yes olmadan okuma planını yazdırır\n        (hiçbir şey yazılmaz) ve 2 çıkar. Burada --backup yedek hedefidir;\n        temel her zaman okumadır, asla dosya değildir.\n\n    epomaker magnetic restore --backup PATH [VID PID] [--family gen2] [--yes]\n        Dosyanın magnetic bölgesini bölge başına restore makinesiyle geri yükler.\n        --yes olmadan planı yazdırır.\n\nDeğerler mm sonekini kabul eder (1.20mm). Aralık: travel, lift, rt-press, rt-lift ve\ndynamic için 0.10..=4.00 mm; dead zone 0xE5 ile okunmaz ve reddedilir.\n"
+cli.help.main: "epomaker — EPOMAKER / ROYUAN klavye aracı\n\nUSAGE:\n    epomaker catalog [family]     gömülü cihaz kaydını listeler\n    epomaker families             OEM protokol yığınına göre cihaz sayar\n    epomaker fields [MODEL] [--json] [--check]\n                                  model için satıcı kaydının 34 alanı: değer,\n                                  kaynak ve onu yazan dry-run komutu; null\n                                  sıfır değil null olarak yazdırılır\n    epomaker discover             HID'i numaralandırır ve bilinen her modeli çözer\n    epomaker protocol             adlandırılmış komut tablolarını gösterir\n    epomaker scan                 HID cihazlarını numaralandırır ve çözer\n    epomaker identify [VID PID]   kart tanımlar (kablosuzsa relay akışı)\n    epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]\n                                  çerçeve gönderir ve yanıtı eksiksiz gösterir,\n                                  kendi yankımız olan çerçeveyi işaretler\n    epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N]\n                        [--wait-ms N] [--stop-on-deaf] [--out PATH] [--report-id N]\n                        [--family F|--catalogue] [--plan-only] [--candidate N]\n                        [--frame HEX] [--list-candidates] [--resume-after-timeout]\n                        [--resume-wait-ms N]\n                                  yalnızca okuma çerçeveleri taraması. Opcode listesi\n                                  kart gen2 ise royuan-codec read_plan'ından, değilse\n                                  bölge modelinden gelir ve --family yokken ve USB\n                                  çifti bilinmezken katalog sabit listesinden gelir;\n                                  --opcodes üçünün de üzerine yazar ve --catalogue\n                                  sabit listeyi zorlar. --plan-only planı yazdırır ve\n                                  HID'e dokunmadan çıkar, --list-candidates codec'in\n                                  her çerçevesini numaralandırır, --candidate N\n                                  birini yoklar ve --frame HEX keyfi okuma baytlarını\n                                  yoklar. --resume-after-timeout, zaman aşımından sonra\n                                  planı durdurmak yerine 0x8F'i yeniden bekler.\n    epomaker watch [--socket PATH] [--json] [--count N]\n                                  epomakerd watch.subscribe'a abone olur ve Ctrl-C'ye (ya da\n                                  N olaya) dek anlık görüntüyü ve her olayı yazdırır\n    epomaker status [VID PID]     2.4G alıcısının durum çerçevesini okur\n    epomaker keycode list [--category C] [--json]\n    epomaker keycode show NAME [--family gen2|yc500] [--profile N] [--slot N]\n                               [--os win|mac|android|ios] [--json]\n                                  satıcı ürün yazılımı keycode tablosu ve dry-run'da\n                                  (HID olmadan) tek slot çerçeve; bilinmeyen adı ve\n                                  aralık dışı değeri reddeder\n\n    epomaker backup VID PID --out PATH [--note TEXT] [--family F] [--plan]\n                                  her bölgeyi yakalar, yedek yazar\n    epomaker diff PATH_A PATH_B   iki yedek arası anlamsal değişiklikler\n    epomaker restore PATH [--plan|--yes] [VID PID] [--family F]\n                                  restore planını yazdırır; --yes uygular\n    epomaker apply --keymap LAYER:INDEX:VALUE [--profile N] [--backup PATH]\n                   [--plan|--yes] [VID PID] [--family F]\n                                  tuşu yeniden eşler; --yes olmadan dry-run\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n                                  etkin profili okur (GET_PROFILE) ya da çerçeveyle değiştirir\n                                  (SET_PROFILE)\n    epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n                                  bir profilin temel keymap'ini başkasına kopyalar\n                                  (8 okuma, 10 yazma, bayt bayt denetler)\n    epomaker via-export VID PID --out FILE.json [--family via]\n                                  QMK/VIA kartın dinamik keymap'ini okur ve VIA'da\n                                  yüklenebilir JSON yazar, tanımıyla\n    epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N]\n                    [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]\n                                  debounce, uyku zamanlayıcıları, auto-OS ve KBOPTION\n                                  bloğunu okur ve yazar, her seferinde bir ayar\n    epomaker lighting VID PID [--get]\n                    [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H[,flags=N]]\n                    [--plan|--yes] [--family F]\n                                  SET_LEDPARAM'ı (mod, hız, parlaklık, renk) tek\n                                  çerçeveyle okur ve yazar\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n                                  tuş başına renk katmanı: LOAD_CUSTOM_LAYER\n                                  (0x8C) tam yedi sayfa (126 × 3 bayt) okur ve HE65\n                                  tablosunun bildiği her yuvayı adlandırır;\n                                  --set SAVE_CUSTOM_LAYER (0x0C) çerçevelerini opcode,\n                                  sayfalar, checksum ve yeni okunan katmana karşı bayt\n                                  bayt farkla planlar ve yalnızca --yes ile yazar; --verify\n                                  yedi sayfayı yeniden okur ve farklılıkta bellek anlık görüntüsünü\n                                  geri yükler (ok/tamamlandı/başarısız); --restore --out dosyasından\n                                  yeniden yazar; --one-key-probe tek çalıştırmada\n                                  okuma/yazma/tekrar okuma/geri yüklemeyi yapar. Her yazmadan önce\n                                  tam okuma gelir; --yes olmadan yazma yok.\n    epomaker effects [gen2|yc500|all]\n                                  satıcının mod ve yan ışık tabloları: kablo id'si,\n                                  satıcı anahtarı, aile başına EN ve ZH etiketi\n    epomaker sled VID PID [--get]\n                    [--set effect=NAME|ID,speed=N,brightness=N[,option=N]\n                          [,dazzle=0|1][,color=RRGGBB]]\n                    [--plan|--yes] [--family F]\n                                  SET_SLEDPARAM'ı (yan ışık) kendi ailenin efekt\n                                  tablosuyla okur ve yazar; bir çerçeve\n    epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|\n                        sync-color|screen-read|macro-legacy> [--plan|--yes]\n                                  Dalga B: manyetik blok (0x1B/0x1C/0x1E/0x1D),\n                                  panel sürümleri (0xAD/0xAE), yc500 bitfield'ı\n                                  (0x06/0x86), oran (0x03/0x83, 0x04/0x84),\n                                  tuş başına GIF, OLED tahmini, SKU, eşitlenmiş renk\n                                  ve kare okuması. --yes olmadan plan ve hex;\n                                  engel listesi her şeyden önce denetlenir.\n    epomaker wireless channels [--json]\n                                  beş Bluetooth kanalı ve 2.4G hedefleri,\n                                  kablolu, döngü ve eşleme, 0x0E baytlarıyla\n    epomaker wireless status VID PID [--json]\n                                  0x8F'i okur (yalnızca GET) ve ham bağlantı baytını gösterir:\n                                  satıcı onu okur ve yorumlamaz\n    epomaker wireless plan --channel 1..5 | --pair 24g|bt\n                           | --target 24g|wired|cycle|bt1..bt5\n                           [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|ios|android] [--family gen2|yc500]\n                                  kanal değişim çerçevesi yoktur: 0x0E yuvasını ve\n                                  slot yazma çerçevesini yazdırır (dry-run)\n    epomaker magnetic read [VID PID] [--key N] [--json]\n                          [--precision 0.01|0.005|0.001]\n                                  0xE5 manyetik bloğunu tuş başına okur: modelin taşıdığı\n                                  basış ve her alan milimetreyle, mm ile, hassasiyet ve\n                                  tuş sayısıyla\n    epomaker magnetic plan [VID PID] --key N --travel MM [--lift MM]\n                          [--rt-press MM] [--rt-lift MM] [--dynamic MM]\n                          [--backup PATH] [--precision P]\n                                  planı yazmadan yazdırır: mm ile önce ve sonra,\n                                  kablonun ham sayısı, değişen sayfaların 0x65 çerçeveleri hex ile\n                                  ve toplam sayfa sayısı. Temel her zaman okumadır — canlı 0xE5 bloğu,\n                                  ya da açık --backup dosyasının blob'u — ve plan hangisinin kullanıldığını\n                                  yazdırır. Başarısız ya da boş okuma reddedilir: plan yok, çerçeve yok\n    epomaker magnetic set [VID PID] --key N --travel MM ... --yes\n                                  bloğu yakalar, ilk çerçeveden önce Magnetic bölgesi yedeğini\n                                  kaydeder, sonra yalnızca değişen sayfaları yazar\n                                  (10 ms önce, sayfalar arasında 5 ms, sonra 100 ms),\n                                  yeniden okur ve tuş başına karşılaştırır. --yes olmadan:\n                                  yalnızca plan, 2 çıkar\n    epomaker magnetic restore --backup PATH [VID PID] [--yes]\n                                  manyetik bölgeyi bölge başına restore yoluyla geri yükler\n                                  (Restored/FillerNormalized/Unverifiable/Skipped)\n    epomaker advanced combo K1 K2 [K3] | dks ... | travel MM | dpi N\n                                  combo/DKS/travel/DPI dry-run'ları: baytları kurar\n                                  ve yazdırır, HID'i asla açmaz\n    epomaker pan1080 VID PID [--device-id N]\n                                  Pan1080 mouse'u katalogda çözer ve pan1080-codec okuma\n                                  planını yazdırır; hiçbir şey açmaz ne göndermez (yazma yolu yok)\n    epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAME] [--gap-ms N]\n                                  DPI aşamalarını, polling oranını, tuş yanıtını,\n                                  motion sync'i, açı ayarını, always fire'ı, lift-off'u,\n                                  debounce'u, tekerlek bırakmayı, çizgi düzeltmeyi, ripple'ı,\n                                  kill mode'u, alıcı LED'ini ve yerleşik profili okur ve yazar\n                                  — değişiklik başına bir çerçeve\n    epomaker macro VID PID [--list] [--show N] [--set N --text 'LINE']\n                           [--delete N] [--plan|--yes] [--profile N] [--family F]\n                                  codec metin modeliyle makroları listeler, gösterir,\n                                  yazar ve siler; --delete yalnızca yereldir\n                                  (satıcının silme çerçevesi yoktur)\n    epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android]\n                             [--family F] [--plan]\n                                  Fn katmanını mühürlü 0x90 çerçevesiyle okur ve\n                                  çözümlenmiş yuvaları yazdırır\n    epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                           [--gain N] [--tilt N] [--contrast N] [--release N]\n                           [--min-db N] [--max-db N] [--attack-frames N]\n                           [--plan|--yes] [--json]\n    epomaker music --list-devices [--json]\n                                  sink monitörünü yakalar ve --duration'a dek ritim çerçeveleri\n                                  gönderir (52 59 0D, 64 B); --list-devices Pulse/PipeWire\n                                  kaynaklarını listeler; --yes olmadan ilk çerçeveyi gösterir\n                                  ve hiçbir şey yazmaz\n    epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                                 [--plan|--yes]\n                                  ekranı yakalar, ortalama renge indirger ve 14 01 çerçevesini\n                                  gönderir; portal/X11 arka ucunu ve etkin oranı bildirir\n    epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                                [--plan|--yes] [--json]\n                                  0x22 panel çerçevesinde CPU/RAM/disk/ağ/sıcaklığı örnekler;\n                                  --once ölçer ve çıkar\n    epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                          [--plan|--yes]\n    epomaker screen VID PID --animation DIR --delay-ms N [--plan|--yes]\n    epomaker screen VID PID --clock|--clear|--language zh|en|ja\n                          |--brightness N|--effect N [--plan|--yes]\n                                  0x25/0x29 panel kanalına görüntü ya da animasyon gönderir,\n                                  ya da panel komutu gönderir; --plan ilk ve son sayfaları\n                                  hex ile yazdırır\n    epomaker regions              aile başına bölge matrisi (destekleniyor/neden olmasın)\n\n--plan her zaman --yes'i yener: her bölgeyi ve her opcode'u adlandırır ve hiçbir şey\n yazmaz. --family F katalog belirsizken aileyi üzerine yazar:\n  yc500 | gen2 | via | ruilianwei. Onsuz, birden çok aileye çözülen kart herhangi bir\nokuma ya da yazmadan önce reddedilir.\n\nprobe-sweep asla yazma göndermez: yalnızca okuma izin listesi kabul edilir ve\nplan royuan-codec read_plan'ından (gen2) ya da bölge modelinden kurulur, herhangi bir\ngönderimden önce aynı izin listesiyle filtrelenir (aksi durumda çıkış 2). İlk yoklamadan önce\n0x8F'in yanıt vermesini --wait-ms'ye dek bekler, çerçeveler arasında --gap-ms uyur ve --out\ntarama iptal edilse bile JSON haritasını yazar. Zaman aşımı planı durdurur, kartın sağır olduğunu\nsöyler ve kabloyu yeniden takmayı ister, durumu JSON'a kaydeder\n(deaf, deafAt, deafMessage) — çıkış 3.\n--resume-after-timeout --resume-wait-ms bekler (varsayılan: --wait-ms) ve yalnızca\n0x8F yeniden yanıt verirse devam eder. --stop-on-deaf yankı imzasında da iptal eder\n(kendi çerçevemiz geri, HE65 V2'nin GET patlamasından sonra yaptığı): o ve\n--resume-after-timeout birbirini dışlar. Çerçeve plan yerine seçilebilir:\n--candidate N (--list-candidates ile hepsini listeleyin) ya da --frame\ne5 07 00, opcode'la yargılanan ham okuma çerçevesi, isteğe bağlı 0xAA taşıma ön eki arkasında.\n\nYazmalar ASLA --yes olmadan olmaz. Her yazma yolu bağlı kart için diskte yedek dosyası gerektirir\nve göndereceği tam opcode'ları yazdırır.\n--keymap VALUE biçimleri: hid:04, consumer:00E9, macro:1,3, raw:0A010000.\nbackup, diff, restore ve apply dört aile için de bölge modelini kullanır,\nROYUAN dahil: yakalanan küme altı bölgeye sahiptir ve per_key_lighting onlardan biridir.\nEski ROYUAN sayfa yolu --legacy-pages arkasında (ya da EPOMAKER_LEGACY_PAGES=1) kullanılabilir kalır\nve tuş başına rengi asla yakalamaz; komut hangi yolu kullandığını yazdırır.\nVID/PID hex (3151) ya da 0x önekli biçimi kabul eder.\n"
+cli.help.mouse: "epomaker mouse — CH585 mouse'unun her ayarını ayrı ayrı okur ve yazar\n\nUSAGE:\n    epomaker mouse VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                           [--profile N] [--family F] [--dpi-min N] [--dpi-max N]\n                           [--dpi-step N] [--sensor NAME] [--gap-ms N]\n\nOkumalar (--get, ya da hiçbir şey): ayar başına bir GET, her biri bir çerçeve,\naralarında --gap-ms ile ve okunan değer:\n    dpi        GET_SENSOR_DPI  0x90 [profil]   (8 aşama)\n    polling    GET_POLLING_RATE 0x88\n    keyresp    GET_KEY_RESPONSE 0x8C\n    motion     GET_MOTION_SYNC  0x94\n    angle      GET_ANGLE_TUNE   0x98\n    alwaysfire GET_DOWNCOUNT    0x8B\n    lift       GET_LIFT_CUTOFF  0x91\n    debounce   GET_DEBOUNCE     0x84\n    wheel      GET_WHEEL_RELEASE_TIME 0x85\n    line       GET_LINE_CORRECTION 0x92\n    ripple     GET_RIPPLE_CONTROL  0x93\n    killmode   GET_FPS_20000    0x95\n    led        GET_RECEIVER_LED 0x99\n    profile    GET_PROFILE      0x82\n\nYazmalar (--set, her biri bir çerçeve):\n    --set dpi=800,1600,3200     SET_SENSOR_DPI 0x10 — liste aşamalar olur\n                                (1..=8); geçerli yuva hâlâ varsa kalır\n    --set polling=1000          SET_POLLING_RATE 0x08 (125..8000)\n    --set key-response=extreme  SET_KEY_RESPONSE 0x0C (extreme|stable)\n    --set motion-sync=on        SET_MOTION_SYNC 0x14 (on|off)\n    --set angle-tune=-15        SET_ANGLE_TUNE 0x18 (-90..=90)\n    --set always-fire=120       SET_DOWNCOUNT 0x0B (saniye, 1..=255)\n    --set lift-off=1            SET_LIFT_CUTOFF 0x11 (sensör dizini 0..=2)\n    --set debounce=4            SET_DEBOUNCE 0x04 (1..=255 ms)\n    --set wheel-release=120     SET_WHEEL_RELEASE_TIME 0x05 (1..=255 ms)\n    --set line-correction=on    SET_LINE_CORRECTION 0x12 (on|off)\n    --set ripple=on             SET_RIPPLE_CONTROL 0x13 (on|off)\n    --set kill-mode=on          SET_FPS_20000 0x15 (on|off; aynı çerçevedir)\n    --set receiver-led=3,2,4,ff8000   SET_RECEIVER_LED 0x19 (mod,hız,\n                                parlaklık,RGB; LED'i açar)\n    --set receiver-led=off      8. bayt = 1 ile SET_RECEIVER_LED 0x19\n    --set profile=1             SET_PROFILE 0x02 (yerleşik profil 0..=7)\n\nHer yazma: değeri önce okur (1 çerçeve, aynı bloğun GET'i), çerçeveyi hex ile\nyazdırır, 10 ms uyur, gönderir, 100 ms uyur, aynı bloğu yeniden okur ve karşılaştırır. --yes\nolmadan hiçbir şey gönderilmez; --plan --yes'i yener.\n\n--dpi-min N (varsayılan 50), --dpi-max N (varsayılan 12000) ve --dpi-step N (varsayılan 50)\nbu komutun kullandığı aralıktır: üçü de komut satırından gelir, asla modelden değil\n(komut kataloğu danışmaz) ve tavan kablonun bildiği şeydir —\n16 bit. `--set dpi=` aşamasının her biri herhangi bir çerçeveden önce bu aralık ve adımla doğrulanır;\n`--dpi-min` `--dpi-max` üzerinde, adım 0 ya da u16'ya sığmayan değer HID'e dokunmadan komut biten\ntipli kullanım hatasıdır.\n--sensor NAME (varsayılan paw3395, paw3399, paw3950, paw3311, s205) lift-off tablosunu seçer\nve sensörün bildirmediğini reddeder.\n\n--set polling tüm tabloyu kabul eder (125..8000 Hz); 8K'sız model geri okumada başka oran\nverir ve komut iptal eder — kararı doğrulama verir.\n--family F yalnızca belirsiz USB çiftini doğrular (ch585|gen2|yc500); komut onun yüzünden çerçeve değiştirmez.\n\nYazmalar DONANIMDA DOĞRULANMADI işaretli: çerçeveler codec'ten gelir\n(re/vendor/bundle.pretty.js:73819-73822, 75700-76230), yakalamadan değil.\n"
+cli.help.mouse_remap: "epomaker mouse remap — mouse'un 16 düğmesini yeniden eşler (ekran 改键设置)\n\nUSAGE:\n    epomaker mouse remap VID PID [--get] [--set N=FUNCTION ...] [--profile N] [--plan|--yes]\n\n--set olmadan komut geçerli haritayı okur ve yazdırır, bir GET_ALL_BUTTONS 0x81 (1 çerçeve).\n--set ile varsayılan plandır: --yes olmadan çerçeve gönderilmez. --plan --yes'i yener.\nDeğişen her düğme bir SET_BUTTON 0x00'dır, satıcı kadansıyla (önce 10 ms,\n1 çerçeve, sonra 100 ms); sonunda tüm blok yeniden okunur ve her düğme\nkarşılaştırılır — farklılık yeniden göndermeden iptal eder.\n\nİŞLEVLER (改键设置 ekranındakiler; bundle.pretty.js:80451-80575):\n    left|esquerdo        sol düğme               01 00 F0 00\n    right|direito        sağ düğme                01 00 F1 00\n    middle|meio          orta düğme (tıklama)       01 00 F2 00\n    back|voltar          geri                       01 00 F3 00\n    forward|avançar      ileri                      01 00 F4 00\n    scroll-up            tekerlek yukarı               01 00 F5 01\n    scroll-down          tekerlek aşağı              01 00 F5 FF\n    dpi                  DPI döngüsü                 14 00 00 00\n    dpi+ | dpi-          DPI artı / DPI eksi         14 00 01|02 00\n    profile              profil döngüsü              08 00 03 00\n    profile+ | profile-  profil artı / eksi          08 00 01|02 00\n    disabled             düğmeyi devre dışı bırak           00 00 00 00\n    key:COD             bir tuş (HID, 1..255)       00 00 COD 00\n    shortcut:C1,C2      en fazla 3 kodlu kısayol       00 C1 C2 C3\n    macro:ID[:MODE]     makro (MODE = repeat|always|release)\n    media:COD           medya tuşu (16 bit)\n    system:COD          ham sistem kodu (16 bit)\n    fire:TARGET[:MS[:N]]  atış tuşu (hedef 0x04..0xF2)\n    recoil:GUN[:MODE]  silahta geri tepme 0..=15         16 04|06|07 GUN 00\n                        (MODE = sensitive|hold|toggle; varsayılan sensitive)\n    gun+ | gun-         tuşla silah değişimi      16 01 | 16 02 00 00\n    gun-loop            döngüyle silah değişimi       16 03 00 00\n\n22 grubunun dört satırı (`recoil`, `gun+`, `gun-`, `gun-loop`) keycode değildir:\nsatıcı onları düğme işlevi olarak yazar, bayt 1 = yöntem ve bayt 2 =\nsilah (`re/analysis/js/index.beauty.js:10401-10406` ve `:98927`). Yalnızca\n`other.hasRecoilControl`'lu modelin 改键设置 ekranında görünürler;\ngeri tepmesiz kartta çerçeve kurulur ama ürün yazılımının yanıtlayacağı şey yoktur.\n\nÖrnekler:\n    epomaker mouse remap 3151 5030\n    epomaker mouse remap 3151 5030 --set 3=forward --set 4=back\n    epomaker mouse remap 3151 5030 --set 5=dpi+ --set 6=disabled --yes\n"
+cli.help.music: "epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N]\n                       [--gain N] [--tilt N] [--contrast N] [--release N]\n                       [--min-db N] [--max-db N] [--attack-frames N]\n                       [--plan|--yes] [--json]\nepomaker music --list-devices [--json]\n\nSink monitörünü yakalar (libpulse-simple ile Pulse/PipeWire, ya da parec),\nhop 1024 ile 2048 örnek analiz eder ve yineleme başına 64 baytlık ritim çerçevesi\n(52 59 0d 00 ...) --duration ya da Ctrl-C'ye dek gönderir.\n\n  --family F        raporda aile etiketi (yc500|gen2|via|ruilianwei)\n  --duration S      saniye cinsinden toplam süre (varsayılan: Ctrl-C'ye dek)\n  --device SINK     Pulse kaynağı; varsayılan @DEFAULT_MONITOR@ (geçerli sink monitörü)\n  --list-devices    ses sunucusunun sunduğu kaynakları listeler ve çıkar\n  --fps N           saniye başına çerçeve tavanı (varsayılan: tavan yok, ~46.9 fps)\n  --gain N          1..20 (varsayılan 10)\n  --tilt N          0..2 (varsayılan 0.5)\n  --contrast N      0.5..4 (varsayılan 2)\n  --release N       0.5..0.99 (varsayılan 0.85)\n  --min-db N        -80..-20 (varsayılan -60)\n  --max-db N        -20..20 (varsayılan 0)\n  --attack-frames N 1..20, tam sayı (varsayılan 5)\n  --plan            HID açılmadan ilk çerçeveyi ve yapılandırmayı gösterir\n  --yes             HID'i açar ve çerçeveleri yazar\n  --json            tek JSON satırıyla son özet\n\nYukarıdaki yedi aralık ve varsayılanlar satıcı ritim servisinin Configure'undandır\n(rhythm_analysis.RhythmAnalysisService), crates/epomaker-daemon/src/music.rs içinde pakette\ndenetlendi. Aralık dışı değer HID açılmadan önce tipli hatayla reddedilir. Çerçevenin kendisi\nsatıcı daemon'unun ölçülen eğrisini (epomaker-music) kullanmaya devam eder; bu parametreler\nsunulan ve doğrulanan yapılandırma yüzeyidir, ikinci analizör değildir.\n\n--yes olmadan hiçbir şey yazılmaz: bir çerçeve yakalanır, hex ile yazdırılır ve komut\nçıkar. DONANIMDA DOĞRULANMADI: 52 59 0D çerçevesi iot_manager yolundan gelir ve\nHE65 V2 3151:5030'da hiç onaylanmadı.\n"
+cli.help.oled_panel: "epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S]\n                            [--plan|--yes] [--json]\n\nCPU, RAM, disk, ağ ve sıcaklığı çekirdekten okur, sistem OLED panelinin 0x22 çerçevesini\nkurar ve gönderir. --once bir kez ölçer ve çıkar; --interval Ctrl-C'ye dek tekrarlar.\n\n  --family F     raporda aile etiketi (yc500|gen2|via|ruilianwei)\n  --mount PATH   statvfs ile ölçülen bağlama noktası (varsayılan: /)\n  --once         bir ölçüm ve çık (varsayılan --interval verilmezse)\n  --interval S   ölçümler arası saniye; Ctrl-C'ye dek tekrarlar\n  --plan         HID açılmadan paneli ve çerçeveyi gösterir\n  --yes          HID'i açar ve çerçeveyi yazar\n  --json         tek JSON satırıyla özet\n\n--yes olmadan hiçbir şey yazılmaz. Tüm kaynakların okuma başarısızlığı sıfır panosu göndermek yerine\naçık mesajla iptal eder. DONANIMDA DOĞRULANMADI: 0x22 çerçevesi HE65 V2 3151:5030'da hiç onaylanmadı.\n"
+cli.help.perkey: "epomaker light perkey — tuş başına renk katmanı (0x8C okur, 0x0C yazar, 126×3)\n\nUSAGE:\n    epomaker light perkey VID PID --get [--out FILE] [--json] [--family F]\n    epomaker light perkey VID PID --set SLOT|KEY=RRGGBB [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --restore FILE [--verify] [--yes] [--family F]\n    epomaker light perkey VID PID --one-key-probe SLOT|KEY=RRGGBB --yes [--family F]\n\n--get LOAD_CUSTOM_LAYER'ın (0x8C) tam yedi sayfasını okur ve 126 üçlüyü yazdırır;\nHE65 V2 ölçülmüş tablosunda var olan yuva tuş adıyla çıkar.\n--out 378 bayt ve kaynağı (vid:pid, aile, tarih) içeren dosya yazar;\n--json aynı bilgiyi JSON olarak yazdırır.\n\n--set SAVE_CUSTOM_LAYER (0x0C) çerçevesini kurar ve opcode, sayfalar,\nchecksum ve okunan katmana karşı bayt bayt farkı yazdırır. --yes olmadan hiçbir şey gönderilmez.\nYazma tüm katmanı önce okur (anlık görüntü), yedi sayfa gönderir ve\n--verify ile yedisini yeniden okur ve bayt bayt karşılaştırır; farklılık bellekteki anlık görüntüyü geri yükler,\nyeniden okur ve son hükmü söyler (ok / geri yüklendi / başarısız).\n\n--restore FILE katmanı --out dosyasının baytlarıyla yeniden yazar,\nboyutu (378) ve aileyi doğrular ve her zaman yedi sayfanın tekrar okunmasıyla denetler.\n\n--one-key-probe tezgâh testini tek çalıştırmada yapar: okur, yalnızca o\nüçlüyü değiştirir, yazar, yeniden okur, karşılaştırır ve özgün baytları geri yükler. Herhangi bir\naşama başarısız olursa geri yüklemeyi dener ve bildirir — ikinci el komutu yoktur.\n--yes gerektirir.\n\nSLOT katmanın 0..125 dizinidir (0x.. de kabul edilir) ama yalnızca tabloda\niken geçer; KEY tuş adıdır (Q, ShiftLeft, Space, ArrowUp …),\nled_map ile çözülür. RRGGBB altı hex basamağıdır.\n\nTipli retler: yanlış boyutlu dosya (ya da başlıksız), tablo dışı slot/tuş,\naralık dışı renk ve başarısız okuma (katman asla uydurulmaz).\n--yes olmadan yazma yok; --yes'siz --one-key-probe kart açılmadan önce reddedilir.\nYazma DONANIMDA DOĞRULANMADI işaretli: çerçeveler codec'ten gelir.\n\nYanıt vermeyen okuma: komut hangi başarısızlık olduğunu söyler — yankı (0x8C çerçevesi\nisteğe özdeş döner, gerçek HE65 V2'de 2026-12-05 ölçüldü) ya da opcode\nfarklılığı (yanıt başka opcode ile geldi) — ve asla yazmaz. --get --json ile\nbaşarısızlık {\"error\": {\"kind\": \"echo\" | \"opcode_mismatch\", ...}, \"sent\":\nfalse} olarak çıkar; sonraki adım okumayı otomatik replug olmadan yeni oturumda tekrarlamaktır.\nBu ürün yazılımında tuş başına renk kanalı yanıt vermedi, o yüzden sunulacak\nplan ne yazma vardır.\n"
+cli.help.profile: "epomaker profile — etkin profili okur ve tek çerçeveyle profil değiştirir\n\nUSAGE:\n    epomaker profile VID PID [--set N] [--plan|--yes] [--family F]\n\n--set olmadan: etkin profili GET_PROFILE ile okur (gen2'de 0x84, yc500'te 0x85) ve\nsayıyı yazdırır. Bir çerçeve, başka bir şey yok.\n\n--set N ile: profili SET_PROFILE ile değiştirir (gen2'de 0x04, yc500'te 0x05). Tek\nçerçeve: 10 ms uyur, gönderir, 100 ms uyur, 0x84'ü yeniden okur ve karşılaştırır. --yes olmadan\nkomut planı hex ile yazdırır ve cihazı açmaz; --plan --yes'i yener.\nYazmadan önce keymap okunmaz.\n\n--family F (yc500|gen2) belirsiz USB çiftini çözer — 3151:5030 katalogda iki aileye de eşlenir,\no yüzden HE65 V2 --family gen2 gerektirir.\n\nYazma DONANIMDA DOĞRULANMADI işaretli: çerçeve codec'ten gelir\n(base_1ce4de03.pretty.js:167-171), bu karttaki yakalamadan değil.\n"
+cli.help.profile_copy: "epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]\n\ngen2'de N profilinin temel keymap'ini (128 yuva) M profiline kopyalar:\n\n  1. kaynak profilin sekiz 0x8A okuması, sayfalar arası 30 ms (512 B);\n  2. 300 ms oturma — okuma patlaması yazmadan biter;\n  3. hedef profilde 56 B'lik on 0x0A yazma, sonuncuda commit;\n  4. hedefin sekiz 0x8A okuması, kaynakla bayt bayt karşılaştırılır.\n\nHedef profilin hiçbir şeyi yazmadan önce okunmaz. --yes olmadan komut\nplanı hex ile yazdırır (ilk ve son yazma çerçevesinin başlığı),\nçerçeve sayısını ve DONANIMDA DOĞRULANMADI etiketini; --plan --yes'i yener\nve cihazı açmaz.\n\n--from/--to: gen2'de 0..=3 (4 profil). yc500 reddedilir: katmanın 512\nbaytının 504'ünü iletir, o yüzden hedefin 126 ve 127 yuvaları tanımsız kalırdı.\n\n--family F (yc500|gen2) herhangi bir çerçeveden önce belirsiz USB çiftini çözer.\n"
+cli.help.screen: "epomaker screen VID PID --image PATH [--format rgb565|rgb888] [--page-ms N]\n                        [--plan|--yes]\nepomaker screen VID PID --animation DIR --delay-ms N [--format rgb565|rgb888]\n                        [--page-ms N] [--plan|--yes]\nepomaker screen VID PID --clock|--clear|--language zh|en|ja|--brightness N\n                        |--effect N [--plan|--yes]\n\nUygulamanın görüntü/OLED kanalı (0x25 RGB565, 0x29 RGB888, 0x27 dil,\n0x28 saat, 0x2B efekt, 0x2E parlaklık, 0xAC temizle), 64 baytlık feature report üzerinde.\nDiğer yol, klavyenin 14 01 çerçevesinde ortalama rengi gönderen `screen-sync`.\n\nGÖRÜNTÜ  --image PATH\n  Panel dosya boyutlarından çıkar; yalnızca codec presetleri kabul edilir:\n  320x172, 240x240 ve 394x142. Başka her boyut HID açılmadan önce tipli hatayla\n  reddedilir. Görüntü RGB565'e (piksel başına 2 B, big-endian) ya da RGB888'e (piksel başına\n  3 B, satıcı artefaktının belirlemediği kanal sırası) çevrilir. Yükleme katman 1'i kaplar.\n\n  --format rgb565|rgb888  yük biçimi (varsayılan: rgb565)\n  --page-ms N             sayfalar arası duraklama (varsayılan: 5 ms)\n\nANİMASYON  --animation DIR --delay-ms N\n  Dizin görüntü dosyaları, ad sırasıyla, başlığın 0, 1, 2… kareleri olur\n  (frameCount = toplam, delay = her birinde N). Hepsinin aynı geometrisi olmalı ve\n  toplam panel sınırını aşmaz (320x172 için 50). --delay-ms zorunludur ve 1..=255 geçerlidir:\n  0 statik görüntü işaretidir.\n\nBASİT KOMUTLAR\n  --clock           0x28 çerçevesinde sistem saati (yerel saat)\n  --clear           ekranı 0xAC ile temizler ve AC AA AA 55 55 ack'ini denetler\n  --language L      zh | en | ja (0x27)\n  --brightness N    0..=100 (0x2E)\n  --effect N        0..=255, ham bayt — satıcı sözlük yayınlamaz (0x2B)\n\n--plan planı hex ile yazdırır ve cihazı açmaz; --plan --yes'i yener.\n--yes olmadan hiçbir şey gönderilmez. DONANIMDA DOĞRULANMADI: çerçeveler codec'ten gelir,\nbu tezgâhtaki yakalamadan değil. Görüntü yolu yazmadan önce hiçbir şey okumaz\n(okuma patlaması yok).\n"
+cli.help.screen_sync: "epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S]\n                             [--plan|--yes]\n\nEkranı yakalar (oturum Wayland ise portal ScreenCast, değilse X11\nMIT-SHM), ortalama renge indirger ve 64 baytlık ekran rengi çerçevesini\n(14 01 RR GG BB ...) --duration ya da Ctrl-C'ye dek yineleme başına bir kez gönderir.\nHangi arka ucun yakaladığını ve etkin oranı bildirir.\n\n  --monitor N    monitör dizini; 0 = birincil (varsayılan)\n  --fps N        saniye başına çerçeve tavanı (varsayılan: 10)\n  --duration S   saniye cinsinden toplam süre (varsayılan: Ctrl-C'ye dek)\n  --plan         HID açılmadan rengi, çerçeveyi ve arka ucu gösterir\n  --yes          HID'i açar ve çerçeveleri yazar\n\n--yes olmadan hiçbir şey yazılmaz. DONANIMDA DOĞRULANMADI: 0x0114 sözcüğü\n(baytlar 14 01) ve checksum iot_manager yolundan gelir ve HE65 V2 3151:5030'da hiç\nonaylanmadı.\n"
+cli.help.settings: "epomaker settings — her yapılandırma ayarını ayrı ayrı okur ve yazar\n\nUSAGE:\n    epomaker settings VID PID [--get] [--set KEY=VALUE ...] [--plan|--yes]\n                              [--family F]\n\nOkumalar (--get, ya da hiçbir şey): ayar başına bir GET, her biri bir çerçeve ve okunan değer:\n    debounce  GET_DEBOUNCE  0x86 (gen2) / 0x91 (yc500)\n    sleeptime GET_SLEEPTIME 0x91 (gen2) / 0x92 (yc500)\n    autoos    GET_AUTOOS    0x97\n    kboption  GET_KBOPTION  0x89 (gen2) / 0x86 (yc500)\n\nYazmalar (--set, her bayrakta bir, her biri bir çerçeve):\n    --set debounce=N          SET_DEBOUNCE  0x06 (gen2) / 0x11 (yc500)\n    --set sleeptime=N         SET_SLEEPTIME 0x11, N dört zamanlayıcının dördünde de\n    --set sleeptime=a,b,c,d   aynı, BT/2.4G/BT dinlenme/2.4G dinlenme dakika olarak\n    --set autoos=0|1          SET_AUTOOS    0x17\n    --set kboption=HEX        SET_KBOPTION  0x09, beş bayt: os, fn, anti,\n                              rt/25, wasd (yalnızca gen2: yc500 setter'a sahip değil)\n--debounce=N, --sleeptime=N, --autoos=N ve --kboption=HEX biçimleri aynı geçerlidir.\n\nHer yazma: öncesini yazdırır, çerçeveyi hex ile, 10 ms uyur, gönderir, 100 ms uyur,\naynı bloğu yeniden okur ve karşılaştırır. --yes olmadan hiçbir şey gönderilmez; --plan --yes'i yener.\nYazmadan önce keymap okunmaz.\n\nYankı olarak dönen opcode, ölçülen gerekçeyle 'bu kartta desteklenmiyor' bildirilir\n(HE65 V2: 0x89 ve 0x8C) ve yeniden gönderilmez; ona bağlı yazma\nolmaz. Bazı okuma desteklenmezse çıkış 3.\n\n--family F (yc500|gen2) 3151:5030 gibi belirsiz USB çiftini çözer.\nYazmalar DONANIMDA DOĞRULANMADI işaretli: çerçeveler codec'ten gelir\n(base_1ce4de03.pretty.js:179-196, 1230-1233, 1432-1437), yakalamadan değil.\n"
+cli.help.sled: "epomaker sled — yan ışık (SET_SLEDPARAM 0x08 / GET_SLEDPARAM 0x88)\n\nKULLANIM:\n    epomaker sled VID PID [--get] \\\n        [--set effect=NAME|ID,speed=N,brightness=N[,option=N][,dazzle=0|1] \\\n              [,color=RRGGBB]] [--plan|--yes] [--family F]\n\neffect satıcı anahtarını (LightBreath), EN etiketini (Dynamic\nBreathing) ya da ZH'yi (呼吸) ve ayrıca ailenin kablo id'sini kabul eder. gen2\n{0,1,2,3,4,5,6,14,15} kullanır; yc500 {0,1,2,3,4,5,20,21,22} — yalnızca diğer\nailede var olan efekt gerekçeyle reddedilir, yeniden eşlenmez.\n\nYan ışık hızı sözlü gider (pratikte 1..4, tersine çevirme yok).\n--yes olmadan hiçbir şey gönderilmez; --plan --yes'i yener. Yazma = bir çerçeve + karşılaştırılan\ngeri okuma, DONANIMDA DOĞRULANMADI işaretli.\n"
+cli.help.via_export: "epomaker via-export VID PID --out FILE.json [--family via]\n\nKatalogdaki on QMK/VIA karttan birinin dinamik keymap'ini okur ve VIA'nın açtığı\nJSON yazar:\n\n  * gömülü resmi tanım (via-registry ile aynı, satıcı ile bayt bayt aynı):\n    name, vendorId, productId, matrix, layouts.keymap, keycodes…;\n  * `version: 1`, `layout_options: 0` ve `layers: N` (N kartın 0x11'inden gelir);\n  * `keymap`: N katman, resmi düzenin her fiziksel yuvası için bir girdi,\n    KLE'nin yayınladığı sırada.\n\nOkumalar: 0x01 (protokol sürümü, minimum 9'a karşı denetlenir), 0x11 (katman\nsayısı) ve keymap'in 0x12 blokları (report başına 28 B). Cihaza yazma yok\n— çıkış dosyası --yes istemez.\n\n--family via onay olarak kabul edilir; onsuz kart USB çiftiyle via-registry'de çözülür.\nOn kart arasında olmayan çift model listesiyle reddedilir.\n"
+cli.help.wireless: "epomaker wireless — keymap işleviyle 2.4G/Bluetooth bağlantısı (etiket 0x0E)\n\nUSAGE:\n    epomaker wireless channels [--json]\n                                  beş Bluetooth kanalı ve sabit hedefler,\n                                  yuvaya giden dört bayt ile\n    epomaker wireless status VID PID [--json]\n                                  0x8F'i okur ve ham bağlantı baytını gösterir\n    epomaker wireless plan --channel N [--slot N] [--profile N] [--layer base|fn]\n                           [--os win|mac|android|ios] [--family gen2|yc500] [--json]\n    epomaker wireless plan --pair 24g|bt [...]        (aynı)\n    epomaker wireless plan --target 24g|wired|cycle|bt1..bt5 [...]   (aynı)\n\ngen2/yc500'te kanal değişim çerçevesi yoktur: plan keymap'e 0x0E işlevi yazar.\n`plan` asla hiçbir şey göndermez; yuvayı ve slot yazma çerçevesini yazdırır\n(gen2'de 0x0A, yc500'te 0x13), writeflow uygulasın diye.\n\n`status` yalnızca GET yapar. 2.4G dongle'ının 0xF7'si başka komuttur (`epomaker status`).\n"
+cli.advanced.combo: 'combo  : %{a0}'
+cli.advanced.counts: 'counts : %{a0}'
+cli.advanced.dks_make_break_mm: 'dks    : make %{a0} / %{a1}  break %{a2} / %{a3} mm'
+cli.advanced.dpi: 'dpi    : %{a0}'
+cli.advanced.dpi_expects_an_integer_value: dpi tam sayı değeri bekler
+cli.advanced.entry_bytes: 'entry  : %{a0} (%{a1} bayt)'
+cli.advanced.expected_a_byte_got: bayt beklendi, gelen `%{a0}`
+cli.advanced.expected_an_integer_got: tam sayı beklendi, gelen `%{a0}`
+cli.advanced.expected_millimetres_got: milimetre beklendi, gelen `%{a0}`
+cli.advanced.expects_four_bytes_a_b_c: '%{a0} dört bayt bekler a,b,c,d'
+cli.advanced.levels: 'düzeyler : %{a0}'
+cli.advanced.os_unknown: 'bilinmeyen --os: `%{a0}`'
+cli.advanced.range: 'aralık  : %{a0}..=%{a1}'
+cli.advanced.range_expects_min_max_got: --range MIN-MAX bekler, gelen `%{a0}`
+cli.advanced.range_expects_min_max_step: --range MIN-MAX:STEP bekler
+cli.advanced.range_expects_min_max_step_got: --range MIN-MAX:STEP bekler, gelen `%{a0}`
+cli.advanced.range_mm_step: 'aralık  : %{a0}..=%{a1} mm, adım %{a2}'
+cli.advanced.slot: 'yuva   : %{a0}'
+cli.advanced.step_override: 'adım  : %{a0} (%{a1} override)'
+cli.advanced.travel_expects_an_mm_value: travel mm değeri bekler
+cli.advanced.travel_mm: 'travel : %{a0} mm'
+cli.advanced.unknown_advanced_subcommand: 'bilinmeyen advanced alt komutu: `%{a0}`'
+cli.advanced.unknown_sensor: 'bilinmeyen sensör: `%{a0}`'
+cli.board.is_not_in_the_catalogue_nothing: '%{a0}:%{a1} katalogda yok; hiçbir şey açılmadı'
+cli.board.no_reversible_family_in_the_catalogue: katalogda geri alınabilir aile yok
+cli.board.uses_the_per_region_path_not: '%{a0}, ROYUAN profilini değil bölge başına yolu kullanır'
+cli.cli.family_unknown_use_gen2_or_yc500: 'bilinmeyen --family: `%{a0}`; gen2 ya da yc500 kullanın'
+cli.cli.family_unknown_use_yc500_gen2_via: 'bilinmeyen --family: `%{a0}`; yc500, gen2, via ya da ruilianwei kullanın'
+cli.cli.os_unknown_use_win_mac_android: 'bilinmeyen --os: `%{a0}`; win, mac, android ya da ios kullanın'
+cli.cli.os_unknown_use_win_mac_ios: 'bilinmeyen --os: %{a0}; win, mac, ios ya da android kullanın'
+cli.cli.unknown_argument: 'bilinmeyen argüman: %{a0}
+
+  %{a1}'
+cli.cli.unknown_flag: 'bilinmeyen bayrak: %{a0}'
+cli.cli.unknown_subcommand: 'bilinmeyen alt komut: %{a0}
+
+  %{a1}'
+cli.cli.unknown_subcommand_2: 'bilinmeyen alt komut: `%{a0}`
+
+
+  %{a1}'
+cli.common.dry_run_nothing_was_sent: 'dry-run: hiçbir şey gönderilmedi'
+cli.common.dry_run_nothing_was_sent_use: 'dry-run: hiçbir şey gönderilmedi; yazmak için --yes kullanın'
+cli.common.frame: 'çerçeve  : %{a0}'
+cli.common.frame_2: '  çerçeve     : %{a0}'
+cli.common.frame_3: 'çerçeve: %{a0}'
+cli.common.frame_4: '     çerçeve: %{a0}'
+cli.common.no_keymap_is_read_before_the: '  yazmadan önce keymap okunmaz'
+cli.common.off: kapalı
+cli.common.on: açık
+cli.common.page: '  sayfa %{a0}: %{a1}'
+cli.common.path_region: 'yol: bölge (%{a0})'
+cli.common.read_back: 'geri okuma: %{a0}'
+cli.common.target: 'hedef: %{a0}'
+cli.common.text: '%{a0}: %{a1}'
+cli.common.unverified: DONANIMDA DOĞRULANMADI
+cli.effects.color_is_not_hex: 'color: %{a0} hex değil'
+cli.effects.color_is_not_rrggbb: 'color: %{a0} RRGGBB değil'
+cli.effects.effect_does_not_exist_in_side: effect %{a0}, %{a1} yan ışığında yok (id'ler %{a2})
+cli.effects.effects_ids: '
+
+  %{a0} — %{a1} efekt, id''ler %{a2}
+
+  '
+cli.effects.error_get_reads_and_set_writes: 'hata: --get okur ve --set yazar: çağrı başına birini seçin'
+cli.effects.fixed_colour: sabit renk
+cli.effects.get_sledparam_outside_the_layout: 'GET_SLEDPARAM düzen dışında: %{a0}'
+cli.effects.id_vendor_key_en_zh: '  id  satıcı anahtarı        EN                    ZH
+
+  '
+cli.effects.led_effects_of_the_mode_field: 'mod alanının LED efektleri (SET_LEDPARAM 0x07)
+
+  '
+cli.effects.plan_side_light_change_1_write: 'plan: yan ışık değişimi (%{a0}), 1 yazma çerçevesi'
+cli.effects.read_1_get_sledparam_0x88_the: '  okuma 1 : GET_SLEDPARAM 0x88 — öncesi durumu (1 çerçeve)'
+cli.effects.read_2_get_sledparam_0x88_the: '  okuma 2 : GET_SLEDPARAM 0x88 — doğrulama (1 çerçeve)'
+cli.effects.set_does_not_know_use_effect: --set %{a0} bilmiyor; effect, speed, brightness, option, dazzle, color kullanın
+cli.effects.set_expects_key_value_got: --set ANAHTAR=DEĞER bekler, gelen %{a0}
+cli.effects.set_needs_color_rrggbb_or_r: --set color=RRGGBB gerekir (ya da r=, g= ve b=)
+cli.effects.set_needs_effect_speed_and_brightness: --set effect, speed ve brightness gerekir
+cli.effects.side_light: 'yan ışık: %{a0}'
+cli.effects.side_light_before: 'yan ışık önce: %{a0}'
+cli.effects.side_light_set_sledparam_0x08_effects: "\n  yan ışık (SET_SLEDPARAM 0x08) — %{a0} efekt, id'ler %{a1}\n"
+cli.effects.side_light_speed_brightness_option_colour: yan ışık %{a0} (%{a1} / %{a2}), hız %{a3}, parlaklık %{a4}, option %{a5}, %{a6}, renk %{a7} %{a8} %{a9}
+cli.effects.speed_brightness_option_colour: '%{a0} (%{a1}), hız %{a2}, parlaklık %{a3}, option %{a4}, %{a5}, renk %{a6} %{a7} %{a8}'
+cli.effects.unknown_family_use_gen2_yc500_all: 'bilinmeyen aile: %{a0} (gen2|yc500|all kullanın)'
+cli.effects.verdict_the_side_light_changed_in: 'hüküm: yan ışık ürün yazılımında değişti'
+cli.effects.write_set_sledparam_0x08: '  yazma   : SET_SLEDPARAM 0x08 — %{a0}'
+cli.error.above_the_maximum: '%{a0}: %{a1}, maksimum %{a2} üzerinde'
+cli.error.error: 'hata: %{a0}'
+cli.error.family_does_not_match_the_one: '%{a0} ailesi katalogun kart için bildirdiğiyle (%{a1}) uyuşmuyor'
+cli.error.gap_ms_is_not_a_number: '--gap-ms: %{a0} sayı değil'
+cli.error.hardware: 'donanım: %{a0}'
+cli.error.invalid_backup: 'geçersiz yedek: %{a0}'
+cli.error.io_at: '%{a0} konumunda io: %{a1}'
+cli.error.is_not_a_hex_byte: '%{a0}: %{a1} hex baytı değil'
+cli.error.is_not_a_number: '%{a0}: %{a1} sayı değil'
+cli.error.operation_refused: 'işlem reddedildi: %{a0}'
+cli.error.outside_0: '%{a0}: %{a1}, 0..=%{a2} dışında'
+cli.error.requires_a_value: '%{a0} değer gerektirir'
+cli.error.speaks_neither_royuan_yc500_nor_gen2: '%{a0} ROYUAN yc500/gen2 konuşmaz; bu yazma yolu onu sürmez'
+cli.error.the_board_resolves_to_more_than: kart birden çok aileye çözülür (%{a0}); yazmadan önce --family yc500|gen2|via|ruilianwei geçirin
+cli.error.there_is_no_on_disk_backup: '%{a0} konumunda bu kart için diskte yedek yok; yazmadan önce `epomaker backup` çalıştırın'
+cli.error.this_backup_is_from_but_the: bu yedek %{a0} kartından ama bağlı kart %{a1} (%{a2} farkı); restore reddedildi, hiçbir şey yazılmadı
+cli.error.unknown_command: 'bilinmeyen komut: %{a0}'
+cli.extras.0x_is_on_the_blocklist: '0x%{a0} %{a1} engel listesinde: %{a2}'
+cli.extras.ack_outside_the_layout: 'ack düzen dışında: %{a0}'
+cli.extras.bitfield_is_not_hex: bitfield %{a0} hex değil
+cli.extras.bytes_20_64_are_padding_yes: '  (baytlar 20..64 dolgudur; --yes gönderir)'
+cli.extras.colours: '--colours %{a0}: %{a1}'
+cli.extras.expected_on_off_or_1_0: '%{a0}: on/off (ya da 1/0) beklendi, gelen %{a1}'
+cli.extras.forecast_expected_temp_status: '--forecast %{a0}: TEMP,STATUS beklendi'
+cli.extras.forecast_expects_temp_status_e_g: --forecast TEMP,STATUS bekler (örn. 22,1)
+cli.extras.forecast_status: --forecast status
+cli.extras.forecast_temp: --forecast temp
+cli.extras.frame_s_nothing_was_sent: '%{a0}: %{a1} çerçeve, hiçbir şey gönderilmedi'
+cli.extras.frame_s_sent_not_verified_on: '%{a0}: gönderilen %{a1} çerçeve (DONANIMDA DOĞRULANMADI)'
+cli.extras.get_kboption_outside_the_layout: 'GET_KBOPTION düzen dışında: %{a0}'
+cli.extras.get_report_outside_the_layout: 'GET_REPORT düzen dışında: %{a0}'
+cli.extras.hex_with_odd_number_of_digits: '%{a0}: tek sayıda basamaklı hex'
+cli.extras.invalid_pid: geçersiz PID
+cli.extras.invalid_vid: geçersiz VID
+cli.extras.is_not_hexadecimal: '%{a0} onaltılık değil'
+cli.extras.kbopt: 'kbopt: %{a0}'
+cli.extras.kbopt_bitfield: 'kbopt: bitfield %{a0}'
+cli.extras.kbopt_reply_outside_the_layout: 'kbopt: düzen dışı yanıt: %{a0}'
+cli.extras.kboption_0x06_0x86_is_the_yc500: kboption 0x06/0x86 yc500 bitfield'ıdır; gen2'de seçenekler `settings` içindedir
+cli.extras.kboption_channel_bitfield_mac_win_lock: 'kboption : kanal %{a0} bitfield %{a1} mac %{a2} win-lock %{a3} wasd %{a4} led-off %{a5} sled-off %{a6} kbd-mode %{a7} kbd-lock %{a8} fn-matrix %{a9} power-save %{a10}'
+cli.extras.kboption_set_expects_bitfield_fnmatrix_powersave: kboption --set BITFIELD,FNMATRIX,POWERSAVE bekler (örn. C4,1,1)
+cli.extras.kind_is_not_16_or_24: '--kind: %{a0} ne 16 ne 24'
+cli.extras.macro_legacy_empty_blob: 'macro-legacy: --blob boş'
+cli.extras.macro_legacy_is_yc500_base_class: macro-legacy yc500 temel sınıfının 0x0B'sidir; gen2'de SET_MACRO zaten `epomaker macro` ile 0x0B'dir
+cli.extras.macro_legacy_slot_n_blob_hex: macro-legacy --slot N --blob HEX
+cli.extras.magnetism_pick_at_least_one_of: 'magnetism: --stream, --cal-min, --cal-max, --mode içinden en az birini seçin'
+cli.extras.mled: 'mled : %{a0}'
+cli.extras.mled_reply_outside_the_layout: 'mled : düzen dışı yanıt: %{a0}'
+cli.extras.mode: 'mod : %{a0}'
+cli.extras.mode_is_not_comfort_sensitive_gaming: '--mode: %{a0} comfort, sensitive, gaming ya da custom değil'
+cli.extras.mode_reply_outside_the_layout: 'mod : düzen dışı yanıt: %{a0}'
+cli.extras.not_reported: bildirilmedi
+cli.extras.oled: 'oled : %{a0}'
+cli.extras.oled_flash: 'oled : %{a0} (flash %{a1})'
+cli.extras.oled_reply_outside_the_layout: 'oled : düzen dışı yanıt: %{a0}'
+cli.extras.rate: 'oran : %{a0}'
+cli.extras.rate_reply_outside_the_layout: 'oran : düzen dışı yanıt: %{a0}'
+cli.extras.rate_unknown_index: 'oran : bilinmeyen dizin'
+cli.extras.reply_first_20_bytes: '  yanıt (ilk 20 bayt): %{a0}'
+cli.extras.report_rate_index: 'report-rate: %{a0} (dizin %{a1})'
+cli.extras.report_rate_is_not_a_known: 'report-rate: %{a0} bilinen oran değil (8000/4000/2000/1000/500/250/125)'
+cli.extras.report_rate_unknown_index_for_this: 'report-rate: bu aile için bilinmeyen dizin (satıcı boş döndürür)'
+cli.extras.screen_read_0x_ack_reply_payload: 'screen-read 0x%{a0}: ack %{a1} — yanıt yükü çözümlenmedi (düzen pakette yok)'
+cli.extras.screen_read_width_and_height_are: 'screen-read: --width ve --height zorunludur'
+cli.extras.set_key_magnetism_mode_0x1d: SET_KEY_MAGNETISM_MODE 0x1D = %{a0}
+cli.extras.set_magnetism_cal_0x1c: SET_MAGNETISM_CAL 0x1C = %{a0}
+cli.extras.set_magnetism_maximum_calibration_0x1e: SET_MAGNETISM_MAXIMUM_CALIBRATION 0x1E = %{a0}
+cli.extras.set_magnetism_repor_0x1b: SET_MAGNETISM_REPOR 0x1B = %{a0}
+cli.extras.set_oledweather_0x2a_belongs_to_yc500: SET_OLEDWEATHER 0x2A yc500'étir; gen2 komuta sahip değildir
+cli.extras.sku_set_n_company_titanhub: sku --set N --company TITANHUB
+cli.extras.sync_color_colours_path_is_required: 'sync-color: --colours PATH zorunludur (RGB üçlüleri, en fazla 384 bayt)'
+cli.extras.the_vendor_only_sends_set_sku: '%{a0} (satıcı SET_SKU''yu yalnızca company == "%{a1}" olduğunda gönderir; --company %{a2} geçirin)'
+cli.extras.warning_0x1c_0x1e_start_the_calibration: 'uyarı: 0x1C/0x1E kalibrasyon taramasını başlatır (satıcıda 2 s); tuş tarama boyunca kullanılabilir basışsız kalır'
+cli.extras.weather_give_at_least_one_forecast: 'weather: en az bir --forecast TEMP,STATUS bildirin'
+cli.fields.band_profiles: bant %{a0}, profiller %{a1}
+cli.fields.brightness_speed: parlaklık %{a0}, hız %{a1}
+cli.fields.does_not_land_on_step: '%{a0}=%{a1}, %{a2} adımına düşmez (%{a3})'
+cli.fields.duplicate_range_in_the_record_two: kayıtta yinelenen aralık (aynı alan için iki blok)
+cli.fields.epomaker_lighting_set_mode_0_brightness: epomaker lighting %{a0} %{a1} --set mode=0,brightness=%{a2}
+cli.fields.epomaker_magnetic_plan_key: epomaker magnetic plan %{a0} %{a1} --key %{a2} %{a3} %{a4}
+cli.fields.epomaker_magnetic_plan_key_dead_zone: epomaker magnetic plan %{a0} %{a1} --key %{a2} --dead-zone %{a3}
+cli.fields.epomaker_magnetic_plan_key_lift: epomaker magnetic plan %{a0} %{a1} --key %{a2} --lift %{a3}
+cli.fields.epomaker_magnetic_plan_key_travel: epomaker magnetic plan %{a0} %{a1} --key %{a2} --travel %{a3}
+cli.fields.epomaker_mouse_set_dpi: epomaker mouse %{a0} %{a1} --set dpi=%{a2}
+cli.fields.epomaker_settings_set_debounce: epomaker settings %{a0} %{a1} --set debounce=%{a2}
+cli.fields.epomaker_settings_set_sleeptime: epomaker settings %{a0} %{a1} --set sleeptime=%{a2}
+cli.fields.field_with_no_cli_write_see: 'CLI ile yazılamayan alan: `%{a0}`; tablodaki `yazma` sütununa bakın'
+cli.fields.fnlayer_does_not_fit_in_layers: fnLayer %{a0}, %{a1} katmana sığmaz
+cli.fields.inherited_step: miras alınan adım
+cli.fields.invalid_vid_pid: 'geçersiz VID/PID: %{a0} %{a1}'
+cli.fields.ios: ios %{a0}
+cli.fields.key_expects_a_key_index: --key tuş dizini bekler
+cli.fields.key_n_is_required_for_a: tuş başına alan için --key N zorunludur
+cli.fields.key_n_is_required_for_deadzone: deadzone için --key N zorunludur
+cli.fields.key_n_is_required_for_lift: lift için --key N zorunludur
+cli.fields.key_n_is_required_for_travel: travel için --key N zorunludur
+cli.fields.mac: mac %{a0}
+cli.fields.min_max: min %{a0} > max %{a1} (%{a2})
+cli.fields.min_max_step_default: min %{a0}, max %{a1}, adım %{a2}, varsayılan %{a3}
+cli.fields.mode_layers: mod %{a0}, katmanlar [%{a1}]
+cli.fields.model_max_dpi: model %{a0}, maks DPI %{a1}
+cli.fields.models_match_pick_a_more_specific: "%{a1} ile %{a0} model eşleşir; daha özel ad seçin:\n  %{a2}"
+cli.fields.no: hayır
+cli.fields.no_model_matched: '%{a0} ile eşleşen model yok'
+cli.fields.no_range_of_its_own: kendi aralığı yok
+cli.fields.null_absent_from_the_vendor: null (satıcıda yok)
+cli.fields.null_the_vendor_record_for_productnum: '
+
+  null = %{a0} için satıcı kaydı (productNum %{a1}) alanı null olarak yayınlar.
+
+  Sıfır değildir: satıcının yayınlamadığı veridir.
+
+  '
+cli.fields.out: DIŞI %{a0} %{a1}
+cli.fields.outside: '%{a0}=%{a1}, %{a2} dışında (%{a3})'
+cli.fields.plan_dry_run_nothing_written_epomaker: "plan (dry-run, hiçbir şey yazılmaz): epomaker mouse %{a0} %{a1} --set reportRate=%{a2}\n             aralık: %{a3} Hz — model değeri (capabilities.json)"
+cli.fields.plan_dry_run_nothing_written_range: 'plan (dry-run, hiçbir şey yazılmaz): %{a0}
+
+  aralık: %{a1} — %{a2} içinde, adım tamam (%{a3})'
+cli.fields.press_range_mm_ends_at_mm: press_range_mm, satıcı arayüz zarfı %{a1} üzerinde %{a0} mm'de biter
+cli.fields.productnum_fields_with_value_null_from: '%{a0} · %{a1}:%{a2} · productNum %{a3} · %{a4} alan (%{a5} değerli, %{a6} satıcıda null)
+
+
+  '
+cli.fields.range_not_declared: bildirilmiş aralık yok
+cli.fields.range_problem_s: '%{a0} aralık sorunu'
+cli.fields.ranges_ok_declared_vendor_envelope_respected: '%{a0}: aralıklar tamam (%{a1} bildirildi, satıcı zarfına uyuldu)'
+cli.fields.reportrate_is_not_among_the_model: reportRate=%{a0} model değerleri (%{a1} Hz) arasında değil
+cli.fields.screen_size_has_a_zero_side: screen.size sıfır kenara sahip
+cli.fields.screen_size_publishes_only_one_side: screen.size yalnızca kenarlardan birini yayınlar (width/height)
+cli.fields.set_expects_field_value: --set ALAN=DEĞER bekler
+cli.fields.set_expects_field_value_got: --set ALAN=DEĞER bekler, gelen `%{a0}`
+cli.fields.stages_step: '%{a0} aşama, %{a1}..%{a2}, adım %{a3}'
+cli.fields.step: '%{a0}..=%{a1} (adım %{a2})'
+cli.fields.step_is_not_positive: adım %{a0} pozitif değil (%{a1})
+cli.fields.step_mm: adım %{a0} mm
+cli.fields.supported_press_lift: destekleniyor=%{a0} press %{a1}, lift %{a2}, %{a3}
+cli.fields.this_model_s_record_declares_no: bu modelin kaydı `%{a0}` için aralık bildirmez; değeri doğrulamanın yolu yok
+cli.fields.this_model_s_record_does_not: bu modelin kaydı reportRate yayınlamaz; doğrulanacak aralık yok
+cli.fields.too_many_selectors: 'çok seçici: %{a0}'
+cli.fields.unknown_flag: 'bilinmeyen bayrak: %{a0}
+
+
+  %{a1}'
+cli.fields.unnamed: <adı yok>
+cli.fields.value_of_is_not_a_number: '%{a0} değeri sayı değil: `%{a1}`'
+cli.fields.win: win %{a0}
+cli.fnread.0x90_get_fn_page_the_board: '0x90 GET_FN sayfa %{a0}: kart kendi isteğini döndürdü (yankı) — bu sayfada okunacak Fn katmanı yok'
+cli.fnread.0x90_get_fn_the_pages_came: '0x90 GET_FN: %{a0} sayfa kendi isteği olarak döndü; hiçbir şey yazılmadı ve yazdırılacak Fn katmanı yok'
+cli.fnread.all_pages_came_back_as_echo: '%{a0} sayfanın hepsi yankı olarak döndü — bu kartın 0x90 arkasında Fn katmanı yok (ya da çerçeve mühürlü değil)'
+cli.fnread.bound_slot_s_in_pages_of: 64 baytlık %{a1} sayfada bağlı %{a0} yuva (%{a2} yuva)
+cli.fnread.combo: combo %{a0} + %{a1}
+cli.fnread.consumer_0x: consumer 0x%{a0}
+cli.fnread.dry_run_plan_does_not_open: 'dry-run: --plan cihazı açmaz'
+cli.fnread.fn_layer_family_profile_os: Fn katmanı — aile %{a0}, profil %{a1}, os %{a2} (%{a3}), %{a4}
+cli.fnread.hid: HID %{a0}
+cli.fnread.macro_mode: macro %{a0} (mod %{a1})
+cli.fnread.mds_group_key: mds grup %{a0} tuş %{a1}
+cli.fnread.mouse_button: mouse düğmesi %{a0}
+cli.fnread.no_function: işlev yok
+cli.fnread.page: sayfa %{a0}
+cli.fnread.page_echo_of_the_request_itself: 'sayfa %{a0}: kendi isteğinin yankısı — kart bu sayfada 0x90''a yanıt vermedi, o yüzden çözümlenecek yuva yok'
+cli.fnread.pages: '%{a0} sayfa'
+cli.fnread.plan_read_the_fn_layer_0x90: 'plan: Fn katmanını oku (0x90) — %{a0} sayfa, her birine okuma çerçevesi, hiçbir şey yazılmaz'
+cli.fnread.raw: ham %{a0}
+cli.fnread.slot: '  yuva %{a0}  [%{a1}]  %{a2}'
+cli.fnread.snapkey_group_key: snapkey grup %{a0} tuş %{a1}
+cli.fnread.special: özel %{a0}
+cli.fnread.the_frame_is_what_the_codec: '  %{a0}: çerçeve codec''in kurduğudur (base_1ce4de03.pretty.js:1336-1345); mühürlü 7. bayt, HE65 V2''nin yankılamak yerine yanıt vermesini sağlayan şeydir'
+cli.fnread.there_are_echoed_page_s_in: '  (bu okumada yankı sayfalar var)'
+cli.fnread.transparent_falls_to_base: şeffaf (temele düşer)
+cli.fnread.warning_of_page_s_came_back: 'uyarı: %{a1} sayfadan %{a0} kadarı yankı olarak döndü'
+cli.identify.device_id_0x: 'device id       : %{a0} (0x%{a1})'
+cli.identify.device_id_unknown: 'device id       : bilinmiyor'
+cli.identify.identify_opcode_does_not_echo_the: 'identify opcode : %{a0} (isteği yankılamaz — alternatif düzen kabul edildi)'
+cli.identify.identify_opcode_echoes_the_request: 'identify opcode : %{a0} (isteği yankılar)'
+cli.identify.internal_id_0x_u16_le_in: 'internal id     : %{a0} (0x%{a1}) — bayt 0-1''de u16 LE'
+cli.identify.remaining_fields_no_non_zero_byte: 'kalan alanlar: çözümlenmiş dışında sıfır olmayan bayt yok'
+cli.identify.remaining_fields_unknown: 'kalan alanlar: bilinmiyor (%{a0})'
+cli.keycode.advanced_variant_s: '
+
+  %{a0} gelişmiş varyant'
+cli.keycode.aliases: 'takma adlar:  %{a0}'
+cli.keycode.binding_mouse_button_epomaker_mouse_remap: 'bağ:  mouse düğmesi — `epomaker mouse remap VID PID --set N=%{a0}`'
+cli.keycode.button_function_s_they_are_not: '
+
+  %{a0} düğme işlevi: keycode değildir ve %{a1} tablosuna girmez'
+cli.keycode.category: 'kategori: %{a0} (%{a1})'
+cli.keycode.detail: 'ayrıntı:   %{a0}'
+cli.keycode.dry_run_frame: 'dry-run:  çerçeve %{a0}'
+cli.keycode.dry_run_no_keymap_frame_built: 'dry-run:  keymap çerçevesi kurulmadı; tüm yuva remap''e gider (SET_BUTTON 0x00), 0x0A/0x13''e değil'
+cli.keycode.expects_one_byte_0_255_got: '%{a0} bir bayt (0-255) bekler, gelen `%{a1}`'
+cli.keycode.family: 'aile:   %{a0}'
+cli.keycode.invalid_sample: '`%{a0}` örneği geçersiz: %{a1}'
+cli.keycode.keycode_s: '
+
+  %{a0} keycode'
+cli.keycode.kind: 'tür:     %{a0}'
+cli.keycode.kind_not_a_keycode: 'tür:     %{a0} — keycode DEĞİLDİR'
+cli.keycode.name: 'ad:     %{a0}'
+cli.keycode.show_requires_a_name_or_a: show NAME ya da SPEC gerektirir
+cli.keycode.slot_method: 'yuva:     [%{a0}]  yöntem %{a1}'
+cli.keycode.slot_value: 'yuva:     [%{a0}]  değer %{a1}'
+cli.keycode.slot_vendor_page: 'yuva:     [%{a0}]  satıcı sayfası %{a1}'
+cli.keycode.source: 'kaynak:   %{a0}'
+cli.keycode.unknown_category_use_hid_system_consumer: 'bilinmeyen kategori: `%{a0}`; hid, system, consumer, mouse ya da firmware kullanın'
+cli.keycode.wire: 'kablo:     %{a0}'
+cli.kmread.page_came_back_as_echo_the: 'sayfa %{a0} yankı olarak döndü: kart yanıt vermedi (yeniden takmak gerekebilir)'
+cli.kmread.profile_son_pages_bytes: 'profil %{a0} son %{a1}: %{a2} sayfa, %{a3} bayt'
+cli.kmread.slot: '  yuva %{a0} = %{a1}  %{a2}'
+cli.kmread.slot_led: '  yuva %{a0} = %{a1}  %{a2}  led %{a3}'
+cli.lighting.get_ledparam_outside_the_layout: 'GET_LEDPARAM düzen dışında: %{a0}'
+cli.lighting.get_reads_and_set_writes_pick: '--get okur ve --set yazar: çağrı başına birini seçin'
+cli.lighting.lighting: 'aydınlatma: %{a0}'
+cli.lighting.lighting_before: 'aydınlatma önce: %{a0}'
+cli.lighting.mode_speed_4_brightness_colour_flags: mod %{a0} (%{a1}), hız %{a2}/4, parlaklık %{a3}, renk %{a4}%{a5}, flags %{a6}
+cli.lighting.plan_lighting_change_1_write_frame: 'plan: aydınlatma değişimi (%{a0}), 1 yazma çerçevesi'
+cli.lighting.read_1_get_ledparam_0x_the: '  okuma 1 : GET_LEDPARAM 0x%{a0} — öncesi durumu (1 çerçeve)'
+cli.lighting.read_2_get_ledparam_0x_the: '  okuma 2 : GET_LEDPARAM 0x%{a0} — doğrulama (1 çerçeve)'
+cli.lighting.set_does_not_know_use_mode: --set %{a0} bilmiyor; mode, speed, brightness, r, g, b kullanın (ve isteğe bağlı flags, option)
+cli.lighting.set_expects_comma_separated_key_value: --set virgülle ayrılmış ANAHTAR=DEĞER bekler, gelen %{a0}
+cli.lighting.set_needs_all_three_colour_components: '--set renk bileşenlerinin üçünü de gerektirir: r=H, g=H, b=H'
+cli.lighting.set_needs_mode_speed_and_brightness: --set mode, speed ve brightness gerektirir (r, g ve b'ye ek olarak)
+cli.lighting.speed: 'hız: %{a0}'
+cli.lighting.the_frame_comes_from_the_codec: '  %{a0}: çerçeve codec''ten gelir (led.rs, SET_LEDPARAM), bu karttaki yakalamadan değil'
+cli.lighting.verdict_the_lighting_changed_in_the: 'hüküm: aydınlatma ürün yazılımında değişti'
+cli.lighting.white_travels_as_fa_fa_fa: ' (beyaz, fa fa fa olarak gider)'
+cli.lighting.write_set_ledparam_0x: '  yazma   : SET_LEDPARAM 0x%{a0} — %{a1}'
+cli.macro.0x8b_get_macro_the_board_returned: '0x8b GET_MACRO: kart kendi isteğini döndürdü (yankı) — yanıt vermedi; hiçbir şey okunmadı ne yazıldı. Yeniden denemeden önce kabloyu yeniden takın'
+cli.macro.all_bytes_zero: tüm baytlar sıfır
+cli.macro.bytes: '  baytlar: %{a0}'
+cli.macro.cadence_ms_before_the_first_1: '  kadans: ilkinden önce %{a0} ms, sayfa başına 1 çerçeve, her birinden sonra %{a1} ms, yanıt beklenmeden'
+cli.macro.delete_slot_the_vendor_only_deletes: 'delete slot %{a0}: satıcı yalnızca yerel siler — silme çerçevesi YOKTUR'
+cli.macro.dry_run_plan_only_confirms_there: 'dry-run: --plan yalnızca gönderilecek şey olmadığını onaylar'
+cli.macro.erased_flash_bytes_0x00_0xff: silinmiş flash, baytlar 0x00/0xff
+cli.macro.example_frame: '  örnek çerçeve: %{a0}'
+cli.macro.frame: 'çerçeve %{a0}: %{a1}'
+cli.macro.freed: boşaltıldı
+cli.macro.is_not_a_slot_number: '%{a0}: %{a1} yuva sayısı değil'
+cli.macro.keys: '  tuşlar: %{a0}'
+cli.macro.last: ', son'
+cli.macro.list_show_set_and_delete_are: --list, --show, --set ve --delete birbirini dışlar; birini seçin
+cli.macro.macro: Makro %{a0}
+cli.macro.macro_pick_list_show_n_set: 'makro: --list, --show N, --set N --text ''…'' ya da --delete N seçin'
+cli.macro.no_occupied_slot_among_the_block: bloğun %{a0} yuvasının hiçbirinde dolu yuva yok
+cli.macro.occupied_slot_s_of: '%{a1} içinden dolu %{a0} yuva'
+cli.macro.page_opcode_0x_slot_bytes: '  sayfa %{a0}: opcode 0x%{a1}, yuva %{a2}, %{a3} bayt%{a4}'
+cli.macro.plan_list_reads_page_0_of: 'plan: --list %{a0} yuvanın 0 sayfasını okur (her birine bir çerçeve) ve diğer sayfaları yalnızca içerikli yuvaların; hiçbir şey yazılmaz'
+cli.macro.plan_macro_in_slot_page_s: 'plan: %{a0} yuvasındaki makro (%{a1}), her biri 1 çerçevelik %{a2} sayfa'
+cli.macro.plan_show_reads_the_pages_of: 'plan: --show %{a0}, %{a0} yuvasının %{a1} sayfasını okur (0x8B çerçeveleri), hiçbir şey yazılmaz'
+cli.macro.profile_is_not_a_number: --profile %{a0} sayı değil
+cli.macro.profile_outside_0_7: profil %{a0} 0..=7 dışında
+cli.macro.repeat_event_s_wire_byte_s: '  tekrar %{a0} — %{a1} olay, kablo %{a2} bayt (yazma: en fazla %{a4} baytlık %{a3} sayfa)'
+cli.macro.set_requires_text_macro_n_with: --set tüm makroyla 'macro(N) …' --text gerektirir
+cli.macro.size_slot_bytes_event_s_repeat: '  boyut: yuvanın %{a0}/%{a1} baytı — %{a2} olay, repeat %{a3}'
+cli.macro.slot: 'yuva %{a0}: %{a1}'
+cli.macro.slot_before: 'yuva %{a0} önce: %{a1}'
+cli.macro.slot_before_empty: 'yuva %{a0} önce: boş'
+cli.macro.slot_before_unreadable_the_write_does: 'yuva %{a0} önce: okunamıyor — kayıt olmaz'
+cli.macro.slot_empty: 'yuva %{a0}: boş (%{a1})'
+cli.macro.slot_event_s_byte_s_repeat: 'yuva %{a0}: %{a1} olay, %{a2} bayt, repeat %{a3} — %{a4}'
+cli.macro.slot_outside_0_the_block_has: '%{a0}: yuva %{a1}, 0..=%{a2} dışında: blok %{a4} baytlık %{a3} yuvaya sahip'
+cli.macro.slot_stays_on_the_board_until: '  %{a0} yuvası sonraki yazma sayfaların üzerine yazana dek kartta kalır'
+cli.macro.slot_with_byte_s: '%{a1} baytlı yuva %{a0} — %{a2}'
+cli.macro.slot_with_wire_byte_s: yuva %{a0}, %{a1} kablo baytıyla
+cli.macro.text: '--text: %{a0}'
+cli.macro.text_2: '  metin: %{a0}'
+cli.macro.text_names_slot_but_set_asks: --text %{a0} yuvasını adlandırır ama --set %{a1} ister; ikisi uyuşmalı
+cli.macro.text_only_works_together_with_set: --text yalnızca --set N ile geçerlidir
+cli.macro.the_frames_come_from_the_codec: '  %{a0}: çerçeveler codec''ten gelir (base_1ce4de03.pretty.js:718-731), bu karttaki yakalamadan değil'
+cli.macro.the_local_model_the_slot_to: '  yerel model %{a0} yuvayı; gerçekten silmek için yerine yeni makro yazın'
+cli.macro.verdict_slot_confirmed_by_read_back: 'hüküm: %{a0} yuvası tekrar okumayla denetlendi (%{a1} bayt, %{a2} sayfa)'
+cli.macro.was_none: yoktu
+cli.macro.write_frames_nothing_was_sent_to: '  yazma çerçeveleri: %{a0} — karta hiçbir şey gönderilmedi'
+cli.magnetic.0x65_frames_page_s_to_send: '0x65 çerçeveleri: alanın kullandığı %{a1} içinden gönderilecek %{a0} sayfa%{a2}'
+cli.magnetic.0xe5_came_back_echo_the_board: 0xE5 YANKI olarak döndü (kart kendi isteğini döndürdü); manyetik bloğu yok ya da sağır, hiçbir şey yazılmadı
+cli.magnetic.backup: 'yedek: %{a0}'
+cli.magnetic.backup_bytes_magnetic_region: 'yedek: %{a0} (%{a1} bayt, magnetic bölgesi)'
+cli.magnetic.backup_has_no_captured_magnetic_region: '%{a0} yedeğinde yakalanmış magnetic bölgesi yok (şema %{a1}); geri yüklemeden önce `epomaker magnetic set` ya da `epomaker backup` ile yakalayın'
+cli.magnetic.base: 'temel  : %{a0}'
+cli.magnetic.board: 'kart: %{a0} %{a1}'
+cli.magnetic.board_read: kart okuması
+cli.magnetic.cannot_open_the_hid_of_run: '%{a0} HID''i açılamıyor: %{a1}; yolu simüle arka uçta çalıştırmak için EPOMAKER_SIM=1 ile çalıştırın'
+cli.magnetic.dry_run_nothing_was_sent_use: 'dry-run: hiçbir şey gönderilmedi; yazmak için `epomaker magnetic set ... --yes` kullanın'
+cli.magnetic.dry_run_nothing_written_use_yes: 'dry-run: hiçbir şey yazılmadı; %{a0} içinde magnetic bölgesini geri yüklemek için --yes kullanın'
+cli.magnetic.dry_run_read_done_nothing_written: 'dry-run: okuma yapıldı, hiçbir şey yazılmadı; yazmak için --yes ile tekrarlayın (yedek %{a0} yoluna gider)'
+cli.magnetic.error_the_write_was_not_completed: 'hata: %{a0}; yazma %{a1} konumunda tamamlanmadı'
+cli.magnetic.field_came_back_empty_in_the: '%{a0} alanı okumada boş geldi (tüm %{a1} tuşlarda 0x0000/0xFFFF); üzerine yazılacak temel yok'
+cli.magnetic.file: dosya %{a0}
+cli.magnetic.get_0xe5_sub_page: 'GET 0xE5 alt %{a0} sayfa %{a1}: %{a2}'
+cli.magnetic.is_not_a_finite_millimetre_number: '`%{a0}` sonlu milimetre sayısı değil'
+cli.magnetic.is_not_a_millimetre_value_use: '`%{a0}` milimetre değeri değil (1.20 ya da 1.20mm kullanın)'
+cli.magnetic.key: tuş %{a0} (%{a1})
+cli.magnetic.key_expects_a_key_index_got: --key tuş dizini bekler, gelen `%{a0}`
+cli.magnetic.key_is_not_in_this_block: '%{a0} tuşu bu blokta yok (0..%{a1})'
+cli.magnetic.key_is_outside_the_model_s: '%{a0} tuşu modelin %{a1} tuşunun dışında'
+cli.magnetic.key_n_is_required_the_block: '--key N zorunludur: blok tuş başınadır'
+cli.magnetic.key_s: +%{a0} tuş
+cli.magnetic.key_was_not_read_on_this: '%{a0} tuşu bu kartta okunmadı (bekçi 0xFFFF/0x0000) ve planda yeniden gönderilecek ham değer yok; 0 yazmak yerine reddedildi — değeri açıkça geçirin'
+cli.magnetic.magnetic_block_keys_2_bytes_per: 'manyetik blok: %{a0} tuş, tuş başına 2 bayt, hassasiyet %{a1} (1 count = %{a2} mm, ×%{a3})'
+cli.magnetic.magnetic_plan_key_model_keys_precision: 'manyetik plan — tuş %{a0} (model: %{a1} tuş, hassasiyet %{a2} ×%{a3})'
+cli.magnetic.magnetic_region_write_s_verified: 'magnetic bölgesi: yazılan %{a0}, denetlenen %{a1}'
+cli.magnetic.no_change_pass_travel_lift_rt: 'değişiklik yok: --travel, --lift, --rt-press, --rt-lift ya da --dynamic geçirin'
+cli.magnetic.nothing_the_key_came_back_with: hiçbir şey (tuş değer olmadan döndü)
+cli.magnetic.nothing_to_change_key_already_has: 'değiştirilecek şey yok: %{a0} tuşu zaten o değerlerde; hiç çerçeve gönderilmedi'
+cli.magnetic.opcode_is_not_set_multi_magnetism: opcode %{a0} SET_MULTI_MAGNETISM değil
+cli.magnetic.pass_at_least_one_field_travel: 'en az bir alan geçirin: --travel, --lift, --rt-press, --rt-lift ya da --dynamic'
+cli.magnetic.precision_unknown_use_0_01_0: 'bilinmeyen --precision: `%{a0}`; 0.01, 0.005 ya da 0.001 kullanın'
+cli.magnetic.read_across_pages_of_64_bytes: '64 baytlık %{a0} sayfada okundu: %{a1}'
+cli.magnetic.refused_no_plan_was_built_and: 'reddedildi: %{a0}; hiçbir plan kurulmadı ve hiçbir çerçeve gönderilmezdi'
+cli.magnetic.refused_the_baseline_0xe5_read_failed: 'reddedildi: temel 0xE5 okuması başarısız oldu (%{a0}); hiçbir plan kurulmadı ve hiçbir çerçeve gönderilmezdi'
+cli.magnetic.refused_the_baseline_file_does_not: 'reddedildi: %{a0} temel dosyası yok; temel olmadan hiçbir plan kurulmaz'
+cli.magnetic.restored_fillernormalized_unverifiable_skipped: 'Restored: %{a0}  FillerNormalized: %{a1}  Unverifiable: %{a2}  Skipped: %{a3}'
+cli.magnetic.sent_frame_s_0x65_across_page: '%{a1} sayfada gönderilen %{a0} 0x65 çerçevesi'
+cli.magnetic.set_0x65_sub_page: 'SET 0x65 alt %{a0} sayfa %{a1}: %{a2}'
+cli.magnetic.state_before_epomaker_magnetic_set: '`epomaker magnetic set` öncesi durum'
+cli.magnetic.sub: ' (alt %{a0}: %{a1})'
+cli.magnetic.sub_does_not_exist_in_this: alt %{a0} bu modelde yok
+cli.magnetic.summary_of_keys_with_value_without: 'özet: değeri olan %{a1} tuştan %{a0}; değersiz %{a2}; doldurulmamış tuş bekçili %{a3} (—)'
+cli.magnetic.the_0xe5_read_decoded_all_128: 0xE5 okuması değersiz 128 tuşun hepsini çözümlendi (boş blok); bunun üzerine yazmak tuşların tetikleme noktasını silirdi
+cli.magnetic.the_0xe5_read_returned_no_page: 0xE5 okuması bu kartın sayfasını döndürmedi
+cli.magnetic.the_field_frame_would_differ_from: '%{a0} alanının çerçevesi %{a1} tuşu dışında okunandan farklı olurdu; okunan blok üzerine yazmak yerine reddedildi'
+cli.magnetic.the_measured_magnetic_block_is_gen2: ölçülen manyetik blok gen2'nindir (0xE5/0x65); %{a0} (%{a1}) bu komutu konuşmaz — hiç çerçeve gönderilmedi
+cli.magnetic.the_read_baseline_does_not_have: okunan temel %{a0} alanına sahip değil (blob bu alt'ı kapsamaz)
+cli.magnetic.the_read_baseline_does_not_have_2: okunan temel karşılaştırma anında %{a0} alanına sahip değil
+cli.magnetic.this_board_declares_no_magnetic_axis: bu kart (%{a0} %{a1}) manyetik eksen bildirmez (katalogda rapid_trigger/magnetic_axis yeteneği eksik); hiç çerçeve gönderilmedi
+cli.magnetic.this_board_s_0xe5_block_does: bu kartın 0xE5 bloğu %{a0} taşımaz (satıcı bu alt'ı yazar ama okumaz); tekrar okuma olmadan denetlemenin yolu yok, o yüzden hiçbir şey yazılmadı
+cli.magnetic.timeout_the_board_did_not_answer: 'zaman aşımı: kart 0xE5''e yanıt vermedi'
+cli.magnetic.unknown_magnetic_subcommand: 'bilinmeyen magnetic alt komutu: `%{a0}`
+
+
+  %{a1}'
+cli.magnetic.unread: — okunmadı
+cli.magnetic.verdict_applied_key_confirmed_on_re: 'hüküm: uygulandı — %{a0} tuşu tekrar okumada denetlendi (yazılan %{a1} sayfa)'
+cli.magnetic.verdict_divergent_key_expected_mm_read: 'hüküm: farklı — tuş %{a0} %{a1} beklenen %{a2} mm, okunan %{a3}; klavye başka durumda olabilir'
+cli.magnetic.verdict_failure_the_re_read_showed: 'hüküm: BAŞARISIZ — tekrar okuma plan dışı değişen %{a0} tuş gösterdi: %{a1}; plan yalnızca %{a2} tuşunu değiştirmek içindi (gönderilen %{a3} sayfa)'
+cli.magnetic.verdict_timeout_the_block_re_read: 'hüküm: zaman aşımı — blok tekrar okuması başarısız oldu (%{a0}); %{a1} sayfa gönderildi ve durum denetlenemedi'
+cli.main.accept: 'accept  : %{a0}'
+cli.main.allowed_read: 'izin verilen okuma: %{a0}'
+cli.main.apply_applied_write_s_page_s: 'apply uygulandı: yazılan %{a0}, denetlenen %{a1} sayfa, %{a2} yuva'
+cli.main.apply_requires_keymap_layer_index_value: apply --keymap KATMAN:İNDEX:DEĞER ister (örn. base:12:hid:04)
+cli.main.backup_requires_out_path: backup --out PATH ister
+cli.main.backup_written_to: yedek %{a0} yoluna yazıldı
+cli.main.battery: 'pil : %{a0}%'
+cli.main.board_backup: 'kart yedeği: %{a0} (%{a1})'
+cli.main.candidate: '  aday         : %{a0} [%{a1}]'
+cli.main.candidate_2: 'aday: %{a0}'
+cli.main.candidate_does_not_exist_the_codec: 'aday %{a0} yok: codec planında %{a1} çerçeve var; --list-candidates''a bakın'
+cli.main.candidate_frame_s_probe_one_with: '%{a0} aday çerçeve; birini --candidate N ile yoklayın'
+cli.main.candidate_is_not_a_number_numbering: 'aday: %{a0} sayı değil (numaralandırma 1''de başlar)'
+cli.main.cannot_enumerate_hid: 'HID numaralandırılamıyor: %{a0}'
+cli.main.cannot_enumerate_hid_2: 'HID numaralandırılamıyor: %{a0}'
+cli.main.cannot_open_device: 'cihaz açılamıyor: %{a0}'
+cli.main.capabilities: '  capabilities      : %{a0}%{a1}%{a2}'
+cli.main.command_name_s_with_more_than: birden çok opcode'lu %{a0} komut adı
+cli.main.commands: '  %{a0} %{a1} komut  %{a2}'
+cli.main.config_collection_iface_usage: '  config collection : iface %{a0} usage %{a1}/%{a2}'
+cli.main.config_collection_not_advertised_by_this: '  config collection : bu cihaz tarafından bildirilmedi'
+cli.main.copy_for_apply_at: '%{a0} konumunda apply için kopya'
+cli.main.could_not_write: '%{a0} yazılamadı: %{a1}'
+cli.main.deaf: 'SAĞIR: %{a0}'
+cli.main.direct_identify_failed_trying_relay_flow: doğrudan identify başarısız oldu (%{a0}), relay akışı deneniyor
+cli.main.dry_run_nothing_read_or_written: 'dry-run: hiçbir şey okunmadı ne yazıldı; --plan olmadan bu kartın yedeği %{a0} yoluna gider'
+cli.main.dry_run_nothing_written_use_yes: 'dry-run: hiçbir şey yazılmadı; %{a0} içinde uygulamak için --yes kullanın'
+cli.main.entries: '
+
+  %{a0} (%{a1} girdi, %{a2}:%{a3})'
+cli.main.epomaker_sim_family_does_not_match: EPOMAKER_SIM_FAMILY=%{a0}, kart ailesiyle (%{a1}) uyuşmuyor
+cli.main.hid_interface_s_matched_the_registry: '
+
+  %{a0} HID arabirimi kayıtla eşleşti'
+cli.main.hidapi_init_failed: 'hidapi başlatılamadı: %{a0}'
+cli.main.identify_echo_of_the_request_itself: 'identify: kendi isteğinin yankısı — kart 0x8F''e yanıt vermedi'
+cli.main.identify_the_reply_is_the_echo: 'identify: yanıt isteğin yankısıdır — kimlik değil'
+cli.main.identity: 'kimlik: %{a0} %{a1} [%{a2}]'
+cli.main.in: '%{a1} içinde %{a0} = %{a2} (%{a3})'
+cli.main.included: dahil edildi
+cli.main.interrupted: 'KESİLDİ: %{a0}'
+cli.main.is_it_speaks_neither_yc500_nor: '%{a0}, %{a1}''dir: ne yc500 ne gen2 konuşur'
+cli.main.json_written_to: json %{a0} yoluna yazıldı
+cli.main.known_device_s_attached: '
+
+  bağlı %{a0} bilinen cihaz'
+cli.main.lighting_included: ', aydınlatma dahil'
+cli.main.loose_frame_0x: 'başıboş çerçeve: 0x%{a0} %{a1}'
+cli.main.more_than_one_board_connected_pass: birden çok kart bağlı (%{a0}); VID PID'i açıkça geçirin
+cli.main.named_command_table_s_entries: '%{a0} adlandırılmış komut tablosu, %{a1} girdi'
+cli.main.need_vid_and_pid_e_g: 'VID ve PID gerekir, örn.: `epomaker identify 3151 5038`'
+cli.main.no_get_commands_in_the_embedded: gömülü komut tablolarında GET komutu yok
+cli.main.no_known_board_connected_pass_vid: bağlı bilinen kart yok; VID PID'i açıkça geçirin
+cli.main.no_opcode_really_answered: hiçbir opcode gerçekten yanıt vermedi
+cli.main.no_vendor_collection_trying_relay_flow: satıcı koleksiyonu yok, relay akışı deneniyor
+cli.main.not_supported: desteklenmiyor
+cli.main.note_undocumented_layout_only_the_fields: 'not            : belgelenmemiş düzen; yalnızca yukarıda işaretli alanlar gerekçelidir, geri kalanı bilinmiyor kalır'
+cli.main.of_records: '
+
+  %{a1} kayıttan %{a0}'
+cli.main.opcodes: 'opcode''lar: %{a0}'
+cli.main.opcodes_frame_and_candidate_are_exclusive: --opcodes, --frame ve --candidate birbirini dışlar; yalnızca birini seçin
+cli.main.open: 'open: %{a0}'
+cli.main.path_region_per_key_lighting_in: 'yol: bölge (%{a0} — dosyada per_key_lighting %{a1})'
+cli.main.path_royuan_page_legacy_no_per: 'yol: ROYUAN sayfası (eski — per_key_lighting yok)'
+cli.main.payload: 'yük : %{a0}'
+cli.main.payload_2: 'yük         : %{a0}'
+cli.main.per_region_apply_applied_write_s: 'bölge başına apply uygulandı: yazılan %{a0}, denetlenen %{a1} bölge'
+cli.main.per_region_backup_written_to_regions: 'bölge yedeği %{a0} yoluna yazıldı (%{a1}: %{a2} bölge, %{a3} destekleniyor)'
+cli.main.per_region_restore_write_s_region: 'bölge başına restore (%{a0}): yazılan %{a1}, kanıtlı %{a2} bölge%{a3}'
+cli.main.probe_sweep_waiting_up_to_ms: 'probe-sweep: %{a1} çerçeveyi yoklamadan önce 0x8F''i en fazla %{a0} ms bekliyor'
+cli.main.profile_invalid: 'geçersiz --profile: %{a0}'
+cli.main.profiles: ', %{a0} profil'
+cli.main.protocol_variants: '%{a0} protokol varyantı'
+cli.main.records_in_the_vendor_registry: satıcı kaydında %{a0} kayıt
+cli.main.refused: 'reddedildi: %{a0}'
+cli.main.refused_outside_the_read_allowlist_nothing: 'reddedilenler: %{a0} — okuma izin listesi dışında; karta hiçbir şey gönderilmedi'
+cli.main.registered_unsupported: ', kayıtlı desteklenmeyenler: %{a0}'
+cli.main.relay_identify_failed: 'relay identify başarısız oldu: %{a0}'
+cli.main.reply: 'yanıt: %{a0}'
+cli.main.request: 'istek  : %{a0}'
+cli.main.restore_applied_write_s_page_s: 'restore uygulandı: yazılan %{a0}, denetlenen %{a1} sayfa%{a2}'
+cli.main.session_end_0x02: session end (0x02) -> %{a0}
+cli.main.session_end_0x02_no_reply: 'session end (0x02) yanıtsız: %{a0}'
+cli.main.session_start_0x01: session start (0x01) -> %{a0}
+cli.main.session_start_0x01_no_reply: 'session start (0x01) yanıtsız: %{a0}'
+cli.main.status: 'durum  : %{a0}'
+cli.main.status_failed: 'durum başarısız oldu: %{a0}'
+cli.main.stop_on_deaf_and_resume_after: '--stop-on-deaf ve --resume-after-timeout çelişir: biri sağırda durur, diğeri kartın dönmesini bekler; birini seçin'
+cli.main.stopped_at_0x_save_the_json: '  0x%{a0} konumunda durdu; JSON''u kaydedin, kabloyu yeniden takın ve yeniden yoklayın (ya da --resume-after-timeout kullanın)'
+cli.main.summary_pages_slots_profiles_lighting: 'özet: %{a0} sayfa, %{a1} yuva, %{a2} profil, aydınlatma %{a3}%{a4}%{a5}'
+cli.main.summary_probe_s_answer_s_echo: 'özet: %{a0} yoklama, %{a1} yanıt, %{a2} yankı, %{a3} zaman aşımı, %{a4} ret, %{a5} sürdürme'
+cli.main.target: 'hedef  : %{a0}'
+cli.main.the_hid_transport_of_family_is: '%{a0} ailesinin HID taşıması bu crate''de henüz uygulanmadı; yolu simüle arka uçta çalıştırmak için EPOMAKER_SIM=1 ile çalıştırın'
+cli.main.unknown_subcommand_use_variants_variants_collisions: 'bilinmeyen alt komut: %{a0}
+
+
+  kullanım: variants | variants collisions | variants resolve <variant> <NAME>'
+cli.main.unsupported_in_this_family: '  bu ailede desteklenmiyor: %{a0}'
+cli.main.use_epomaker_variants_collisions_for_the: '
+
+  ad çakışmaları için `epomaker variants collisions` kullanın'
+cli.main.value_hex_is_required_e_g: '--value HEX zorunludur (örn.: 00000a00)'
+cli.main.verdict_device_reply: 'hüküm: cihaz yanıtı'
+cli.main.verdict_echo_of_the_request_itself: 'hüküm: kendi isteğinin EKO''su — cihaz yanıt vermedi'
+cli.main.warning_frame_byte_7_is_0x: 'uyarı: çerçeve 7. baytı 0x%{a0} ama 0..=6 baytlarının checksum''ı 0x%{a1}: kart kendi yankısını döndürür ve sonuç "desteklenmiyor" görünür'
+cli.main.watch: 'watch: %{a0}'
+cli.main.watch_cannot_connect_to: 'watch: %{a0} konumuna bağlanılamıyor: %{a1}'
+cli.main.watch_could_not_send_watch_subscribe: 'watch: watch.subscribe gönderilemedi: %{a0}'
+cli.main.watch_event_s_stopping_due_to: 'watch: %{a0} olay; --count nedeniyle bitiyor'
+cli.main.watch_stream_interrupted: 'watch: akış kesildi: %{a0}'
+cli.main.watch_xdg_runtime_dir_is_not: 'watch: XDG_RUNTIME_DIR tanımlı değil; --socket PATH geçirin'
+cli.mouse.0x_1_frame: '  %{a0}. %{a1} — %{a2} 0x%{a3}, 1 çerçeve'
+cli.mouse.0x_the_board_returned_the_request: '0x%{a0} %{a1}: kart kendi isteğini döndürdü (yankı) — bu ailede bu "anlaşılmayan komut" demektir ve 0 değeri isteğe özdeş baytlar üretir, hidraw ayırt etmez; hiçbir şey yeniden gönderilmedi'
+cli.mouse.always_fire_s: always-fire := %{a0} s
+cli.mouse.angle_tune: angle-tune := %{a0}°
+cli.mouse.angle_tune_before: 'angle-tune önce: %{a0}°'
+cli.mouse.angle_tune_before_undetermined: 'angle-tune önce: belirlenemedi — %{a0}'
+cli.mouse.angle_tune_is_not_a_number: 'angle-tune: %{a0} sayı değil'
+cli.mouse.angle_tune_outside_90_90_degrees: 'angle-tune: %{a0}, -90..=90 derece dışında'
+cli.mouse.before: '%{a0} önce: %{a1}'
+cli.mouse.before_after_1_frame_each_the: '     önce/sonra: %{a0} (her biri 1 çerçeve, ayarın bloğu)'
+cli.mouse.before_undetermined: '%{a0} önce: belirlenemedi — %{a1}'
+cli.mouse.button: 'düğme %{a0}: %{a1} → %{a2}'
+cli.mouse.button_appears_more_than_once_use: '%{a0} düğmesi birden çok kez görünür; düğme başına bir atama kullanın'
+cli.mouse.button_is_not_a_number: düğme %{a0} sayı değil
+cli.mouse.button_map_of_profile_16_buttons: 'profil %{a0} düğme haritası (16 düğme, SET_BUTTON 0x00):'
+cli.mouse.button_outside_0_15_the_mouse: 'düğme %{a0}, 0..=15 dışında: mouse bloğunda 16 tuş var'
+cli.mouse.button_remapping: 'düğme yeniden eşleme: %{a0}'
+cli.mouse.button_set_button_0x00_frame: '  düğme %{a0}: %{a1} — SET_BUTTON 0x00, çerçeve %{a2}'
+cli.mouse.cadence_ms_before_1_frame_ms: '  kadans : önce %{a0} ms, 1 çerçeve, sonra %{a1} ms, yeniden okur ve karşılaştırır'
+cli.mouse.cadence_ms_before_1_frame_ms_2: '  kadans : önce %{a0} ms, 1 çerçeve, sonra %{a1} ms, bloğu yeniden okur ve karşılaştırır'
+cli.mouse.codec_ch585: 'codec CH585: %{a0}'
+cli.mouse.debounce_ms: debounce := %{a0} ms
+cli.mouse.does_not_fit_in_the_wire: '%{a0}: %{a1} kablonun 16 bitine sığmaz (maksimum %{a2})'
+cli.mouse.dpi: dpi := %{a0}
+cli.mouse.dpi_above_dpi_max: dpi %{a0}, --dpi-max %{a1} üzerinde
+cli.mouse.dpi_before: 'dpi önce: %{a0}'
+cli.mouse.dpi_below_dpi_min: dpi %{a0}, --dpi-min %{a1} altında
+cli.mouse.dpi_expects_1_comma_separated_values: dpi 1..=%{a0} virgülle ayrılmış değer bekler; gelen %{a1}
+cli.mouse.dpi_is_not_a_multiple_of: dpi %{a0}, --dpi-step %{a1} katı değil
+cli.mouse.dpi_is_not_a_number: 'dpi: %{a0} sayı değil'
+cli.mouse.dpi_min_0_the_sensor_minimum: '--dpi-min 0: sensör minimumu en az 1 DPI''dir'
+cli.mouse.dpi_min_greater_than_dpi_max: '--dpi-min %{a0}, --dpi-max %{a1}''den büyük: aralık boş kalırdı'
+cli.mouse.dpi_step_0_divides_nothing: --dpi-step 0 hiçbir şeyi bölmez
+cli.mouse.dry_run_plan_sends_nothing_without: 'dry-run: --plan hiçbir şey göndermez; --set olmadan komut okur ve yazdırır'
+cli.mouse.dry_run_plan_sends_nothing_without_2: 'dry-run: --plan hiçbir şey göndermez; --set olmadan komut haritayı okur ve yazdırır'
+cli.mouse.error_family_unknown_use_ch585_gen2: 'hata: bilinmeyen --family: `%{a0}`; ch585, gen2 ya da yc500 kullanın'
+cli.mouse.expected_key_value_got_use_debounce: ANAHTAR=DEĞER beklendi, gelen %{a0}; debounce=4, dpi=800,1600, polling=1000, lift-off=1, kid kullanın
+cli.mouse.expected_n_function_got_e_g: 'N=İŞLEV beklendi, gelen %{a0}; örn.: 3=forward, 5=dpi+, 7=disabled'
+cli.mouse.get_all_buttons: '  GET_ALL_BUTTONS              %{a0}'
+cli.mouse.get_reads_and_set_writes_pick: '--get okur ve --set yazar: rapor karışmasın diye çağrı başına birini seçin'
+cli.mouse.hz: '%{a0} Hz'
+cli.mouse.index_mm: dizin %{a0} (%{a1} mm)
+cli.mouse.index_outside_the_table: dizin %{a0} (%{a1} tablosu dışında)
+cli.mouse.is_neither_on_nor_off: '%{a0}: %{a1} ne on ne off'
+cli.mouse.key_response: key-response := %{a0}
+cli.mouse.key_response_is_neither_stable_nor: 'key-response: %{a0} ne stable ne extreme'
+cli.mouse.led_before: 'led önce: %{a0}'
+cli.mouse.led_before_undetermined: 'led önce: belirlenemedi — %{a0}'
+cli.mouse.led_before_undetermined_without_the_current: 'led önce: belirlenemedi — %{a0}; geçerli alanlar olmadan kısmi ayar geri kalanı koruyamaz (MOD,HIZ,PARLAKLIK,RGB bildirin)'
+cli.mouse.lift_off_before: 'lift-off önce: %{a0}'
+cli.mouse.lift_off_before_undetermined: 'lift-off önce: belirlenemedi — %{a0}'
+cli.mouse.lift_off_index: lift-off := dizin %{a0}
+cli.mouse.lift_off_index_outside_0_2: 'lift-off: dizin %{a0} 0..=2 dışında (satıcı [0,1,2] kabul eder)'
+cli.mouse.lift_off_is_not_a_number: 'lift-off: %{a0} sayı değil'
+cli.mouse.lift_off_is_not_an_index: 'lift-off: %{a0} dizin değil'
+cli.mouse.lift_off_mm_exists_in_no: 'lift-off: %{a0} mm hiçbir tabloda yok (1, 2, 3 ve 0.7 mm)'
+cli.mouse.map_after: 'harita sonra:'
+cli.mouse.map_before: 'harita önce:'
+cli.mouse.mode_speed_brightness_colour_option: '%{a0} mod %{a1} hız %{a2} parlaklık %{a3} renk #%{a4} option %{a5}'
+cli.mouse.ms: '%{a0} ms'
+cli.mouse.outside_255: '%{a0}: %{a1}, %{a2}..=255 dışında'
+cli.mouse.plan_1_get_all_buttons_0x81: 'plan: 1 GET_ALL_BUTTONS 0x81 (16 düğmelik blok, 1 çerçeve, %{a0} ms bekleme)'
+cli.mouse.plan_mouse_button_s_1_frame: 'plan: %{a0} mouse düğmesi, her biri 1 SET_BUTTON 0x00 çerçevesi'
+cli.mouse.plan_mouse_configuration_write_s_one: 'plan: %{a0} mouse yapılandırma yazması, her biri bir çerçeve'
+cli.mouse.plan_read_only_gets_one_frame: 'plan: yalnızca okuma (%{a0} GET, her biri bir çerçeve, aralarında %{a1} ms)'
+cli.mouse.polling_hz: polling := %{a0} Hz
+cli.mouse.polling_hz_is_not_in_the: 'polling: %{a0} Hz satıcı tablosunda yok (125, 250, 500, 1000, 2000, 4000, 8000)'
+cli.mouse.polling_is_not_a_hz_number: 'polling: %{a0} Hz sayısı değil'
+cli.mouse.profile: profile := %{a0}
+cli.mouse.profile_2: profile %{a0}
+cli.mouse.profile_is_not_a_number: profil %{a0} sayı değil
+cli.mouse.profile_outside_0_frame_byte_1: 'profil %{a0} 0..=%{a1} dışında: çerçeve 1. baytı daha fazla adreslemez'
+cli.mouse.profile_requires_a_number_0_7: --profile sayı gerektirir (0..=7)
+cli.mouse.read_back: 'geri okuma: %{a0} %{a1}'
+cli.mouse.read_back_angle_tune: 'geri okuma: angle-tune %{a0}°'
+cli.mouse.read_back_angle_tune_undetermined_the: 'geri okuma: angle-tune belirlenemedi — %{a0}; hedef 0''dır, isteğin baytlarıyla aynıdır, o yüzden denetim zayıftır'
+cli.mouse.read_back_lift_off: 'geri okuma: lift-off %{a0}'
+cli.mouse.read_back_motion_sync: 'geri okuma: motion-sync %{a0}'
+cli.mouse.read_back_polling_hz: 'geri okuma: polling %{a0} Hz'
+cli.mouse.read_back_profile: 'geri okuma: profile %{a0}'
+cli.mouse.read_back_undetermined_the_target_is: 'geri okuma: belirlenemedi — %{a0}; hedef 0''dır, isteğin baytlarıyla aynıdır, o yüzden denetim zayıftır'
+cli.mouse.read_back_undetermined_the_target_is_2: 'geri okuma: %{a0} belirlenemedi — %{a1}; hedef 0''dır, isteğin baytlarıyla aynıdır, o yüzden denetim zayıftır'
+cli.mouse.receiver_led_brightness: receiver-led parlaklık
+cli.mouse.receiver_led_colour_is_not_hexadecimal: 'receiver-led: renk %{a0} onaltılık değil'
+cli.mouse.receiver_led_colour_is_not_rrggbb: 'receiver-led: renk %{a0} RRGGBB değil'
+cli.mouse.receiver_led_expects_mode_speed_brightness: 'receiver-led MOD,HIZ,PARLAKLIK,RGB bekler (örn.: 3,2,4,ff8000), on ya da off'
+cli.mouse.receiver_led_mode: receiver-led mod
+cli.mouse.receiver_led_speed: receiver-led hız
+cli.mouse.refused: '%{a0}: reddedildi — %{a1}'
+cli.mouse.requires_a_number: '%{a0} sayı gerektirir'
+cli.mouse.requires_a_number_0_65535: '%{a0} sayı gerektirir (0..=65535)'
+cli.mouse.s: '%{a0} s'
+cli.mouse.sensor_read_with_no_byte_decoder: bayt çözücüsüz sensör okuması
+cli.mouse.sensor_requires_a_name: --sensor ad gerektirir
+cli.mouse.set_requires_key_value_e_g: '--set ANAHTAR=DEĞER gerektirir (örn.: --set debounce=4)'
+cli.mouse.set_requires_n_function_e_g: '--set N=İŞLEV gerektirir (örn.: --set 4=forward)'
+cli.mouse.stage_s_current: '%{a0} aşama, geçerli %{a1} — %{a2}'
+cli.mouse.text: '%{a0} := %{a1}'
+cli.mouse.the_bytes_come_from_the_vendor: '  %{a0}: baytlar satıcı keymapper''ından gelir (re/vendor/bundle.pretty.js:80451), bu karttaki yakalamadan değil'
+cli.mouse.the_frames_come_from_the_codec: '  %{a0}: çerçeveler codec''ten gelir (re/vendor/bundle.pretty.js), bu karttaki yakalamadan değil'
+cli.mouse.unknown_sensor_use_paw3395_paw3399_paw3950: 'bilinmeyen sensör: %{a0}; paw3395, paw3399, paw3950, paw3311 ya da s205 kullanın'
+cli.mouse.unknown_setting_see_the_mouse_help: 'bilinmeyen ayar: %{a0}; mouse --help''ine bakın'
+cli.mouse.verdict_button_s_confirmed_by_read: 'hüküm: %{a0} düğme okumayla onaylandı'
+cli.mouse.verdict_confirmed_by_read_back: 'hüküm: %{a0} geri okumayla onaylandı'
+cli.mouse.wheel_release_ms: wheel-release := %{a0} ms
+cli.pan1080.catalogue_lines_in_this_pair_use: '  bu çiftte %{a0} katalog satırı; tek için --device-id kullanın'
+cli.pan1080.codec_pan1080_codec_commands_with_a: 'codec: pan1080-codec, gönderim kurucusu olan %{a0} komut, reddedilen %{a1} (%{a2})'
+cli.pan1080.model: '  model: %{a0} %{a1} %{a2}'
+cli.pan1080.pan1080_has_more_than_one_family: 'pan1080: %{a0}:%{a1} katalogda birden çok aileye sahip (%{a2}); Pan1080 satırının productNum''uyla --device-id geçirin'
+cli.pan1080.pan1080_is_in_the_catalogue_but: 'pan1080: %{a0}:%{a1} katalogda ama Pan1080 değil (aileler: %{a2})'
+cli.pan1080.pan1080_is_not_in_the_catalogue: 'pan1080: %{a0}:%{a1} katalogda yok; hiçbir şey açılmadı'
+cli.pan1080.pan1080_needs_a_catalogue_productnum: 'pan1080: %{a0} katalog productNum gerektirir
+
+  %{a1}'
+cli.pan1080.pan1080_pan1080_family: pan1080 %{a0}:%{a1}  Pan1080 ailesi (%{a2})
+cli.pan1080.pan1080_with_productnum_is_not_in: 'pan1080: productNum %{a2} ile %{a0}:%{a1} katalogda yok; hiçbir şey açılmadı'
+cli.pan1080.plan_only_no_device_was_opened: 'yalnızca plan: hiçbir cihaz açılmadı ve hiçbir çerçeve çıkmadı; Pan1080''in bu çalışma alanında geri alınabilir yazma yolu yok'
+cli.pan1080.productnum: productNum %{a0}
+cli.pan1080.productnum_2: productNum -
+cli.pan1080.read_plan_gets_no_frame_was: 'okuma planı: %{a0} GET, hiç çerçeve gönderilmedi'
+cli.perkey.bench_probe_slot: 'tezgâh yoklaması: yuva %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.check_re_reading_the_pages_bytes: '  denetim: %{a0} sayfa yeniden okunuyor (%{a1} bayt)'
+cli.perkey.colour_out_of_range_expected_rrggbb: 'renk %{a0} aralık dışı: altı hex basamaklı RRGGBB beklendi (örn.: ff0000), gelen %{a1}'
+cli.perkey.did_not_open: '%{a0}:%{a1} açılamadı: %{a2}'
+cli.perkey.diff_another_changed_keys: '  fark      : … değişen %{a0} tuş daha'
+cli.perkey.diff_no_byte_changes: '  fark      : hiçbir bayt değişmez'
+cli.perkey.diff_slot_bytes: '  fark yuva %{a0} (%{a1}) baytlar %{a2}..%{a3}: %{a4} -> %{a5}'
+cli.perkey.echo_label: yankı
+cli.perkey.empty_slot_use_a_number_or: 'boş yuva: sayı ya da tuş adı kullanın'
+cli.perkey.expected_slot_key_rrggbb_e_g: 'SLOT|KEY=RRGGBB beklendi (örn.: 6=ff0000 ya da Q=ff0000), gelen %{a0}'
+cli.perkey.file: 'dosya %{a0}: %{a1}'
+cli.perkey.file_bytes: 'dosya: %{a0} (%{a1} bayt, %{a2}:%{a3}, %{a4}, %{a5})'
+cli.perkey.file_bytes_2: 'dosya: %{a0} (%{a1} bayt, %{a2}, %{a3}, %{a4})'
+cli.perkey.file_layer_bytes_expected_the_file: 'dosya %{a0}: %{a1} katman baytı, beklenen %{a2} — dosya bu katmanın --out''u değil ya da kesik'
+cli.perkey.first_line_is_not: ilk satır %{a0} değil
+cli.perkey.get_set_restore_and_one_key: '--get, --set, --restore ve --one-key-probe birbirini dışlar: çağrı başına birini seçin'
+cli.perkey.header_declares_bytes_expected: başlık bytes=%{a0} bildirir, beklenen %{a1}
+cli.perkey.header_is_not_utf_8_text: başlık UTF-8 metni değil
+cli.perkey.invalid: ', GEÇERSİZ'
+cli.perkey.json_only_works_with_get: --json yalnızca --get ile geçerlidir
+cli.perkey.key_is_not_in_the_he65: '%{a0} tuşu HE65 V2 ölçülmüş tablosunda yok; kabul edilen adlar led_map etiketleridir (A, Q, ShiftLeft, Space, ArrowUp …)'
+cli.perkey.key_slot: 'tuş: yuva %{a0} (%{a1}) %{a2} -> %{a3}'
+cli.perkey.no_header_separator_absent: başlık yok %{a0} (--- ayırıcı eksik)
+cli.perkey.no_verify_the_layer_was_not: '--verify olmadan: katman yeniden okunmadı (bu çalıştırmada yazma kanıtsız)'
+cli.perkey.one_key_probe_writes_to_the: '--one-key-probe katmana yazar (okur, bir üçlüyü değiştirir, yazar, yeniden okur ve geri yükler): --yes gerektirir'
+cli.perkey.opcode_divergence: opcode farklılığı
+cli.perkey.opcode_save_custom_layer_0x_layer: '  opcode    : SAVE_CUSTOM_LAYER 0x%{a0} (katman 0), %{a2} baytlik %{a1} sayfa (sonuncusu %{a3} ile)'
+cli.perkey.out_only_works_with_get_it: '--out yalnızca --get ile geçerlidir: okunan katmanı saklayan dosyadır'
+cli.perkey.page_payload_bytes_checksum_0x: '  sayfa %{a0}  : %{a1}  (yük %{a2} bayt, checksum 0x%{a3}%{a4})'
+cli.perkey.per_key_layer_keys_bytes: tuş başına katman — %{a0}:%{a1}, %{a2}, %{a4} bayt × %{a3} tuş (%{a5})
+cli.perkey.per_key_layer_read_failed_the: 'tuş başına katman okuması başarısız oldu (%{a0}): kart %{a1} bayt döndürdü, beklenen %{a2}; hiçbir şey uydurulmadı. %{a3}'
+cli.perkey.per_key_layer_read_failed_the_2: 'tuş başına katman okuması başarısız oldu (%{a0}): %{a1}. Katman uydurulmadı; %{a2}'
+cli.perkey.per_key_layer_write_failed: 'tuş başına katman yazması başarısız oldu: %{a0}'
+cli.perkey.plan_one_write_and_the_restore: 'plan: aynı çalıştırmada bir yazma ve geri yükleme'
+cli.perkey.plan_rewrite_the_layer_from_the: 'plan: katmanı dosyayla yeniden yaz'
+cli.perkey.plan_save_custom_layer_one_triple: 'plan: SAVE_CUSTOM_LAYER, değişen bir üçlü'
+cli.perkey.probe_failed: 'yoklama: BAŞARISIZ OLDU — %{a0}'
+cli.perkey.read_back_diverged_at_byte_wanted: 'geri okuma %{a0} baytında farklılaştı: istenen %{a1}, okunan %{a2}'
+cli.perkey.read_back_diverges_at_byte_wanted: '  geri okuma %{a0} baytında farklılaşır: istenen %{a1}, okunan %{a2}'
+cli.perkey.read_back_failed: '  geri okuma başarısız oldu: %{a0}'
+cli.perkey.read_back_failed_2: 'geri okuma başarısız oldu: %{a0}'
+cli.perkey.read_back_has_a_different_size: '  geri okumanın hedeften farklı boyutu var'
+cli.perkey.read_back_identical_to_the_target: '  geri okuma: hedefle özdeş, bayt bayt'
+cli.perkey.read_back_the_new_triple_is: '  geri okuma: yeni üçlü katmanda, bayt bayt'
+cli.perkey.read_back_with_a_different_size: hedeften farklı boyutlu geri okuma
+cli.perkey.restore_failed_the_re_read_is: '  geri yükleme: BAŞARISIZ OLDU — tekrar okuma anlık görüntü değil'
+cli.perkey.restore_failed_to_write: '  geri yükleme: yazarken BAŞARISIZ OLDU — %{a0}'
+cli.perkey.restore_ok_the_snapshot_came_back: '  geri yükleme: tamam — anlık görüntü döndü ve bayt bayt yeniden okundu'
+cli.perkey.restore_undetermined_the_re_read_failed: '  geri yükleme: belirlenemedi — tekrar okuma başarısız oldu: %{a0}'
+cli.perkey.restoring_rewriting_the_byte_snapshot: '  geri yükleniyor: %{a0} baytlık anlık görüntü yeniden yazılıyor'
+cli.perkey.slot_does_not_exist_in_the: yuva %{a0} HE65 V2 ölçülmüş tablosunda yok; tuşsuz yuvalar (matris delikleri) adla adreslenemez
+cli.perkey.slot_key_r_g_b_hex: 'yuva  tuş         r  g  b   hex
+
+  '
+cli.perkey.slot_the_layer_has_triples_0: 'yuva %{a0}: katmanda %{a1} üçlü var (0..%{a2})'
+cli.perkey.the_board_answered_another_opcode_nothing: kart başka opcode yanıt verdi; hiçbir şey gönderilmedi ve plan yok. Yeni oturumda aileyi ve protokol varyantını (v1/v2) denetleyin — otomatik replug olmadan
+cli.perkey.the_file_is_from_family_and: dosya %{a0} ailesinden ama kart %{a1} konuşur; hiçbir şey yazılmadı
+cli.perkey.the_per_key_colour_channel_did: tuş başına renk kanalı bu oturumda yanıt vermedi; hiçbir şey gönderilmedi ve bu komut replug ne yeniden gönderim yapmaz — onaylamak isterseniz okumayı yeni oturumda tekrarlayın
+cli.perkey.the_read_did_not_arrive_nothing: okuma gelmedi; hiçbir şey gönderilmedi. Başka uygulamanın HID'i tutup tutmadığını denetleyin ve yeni oturumda deneyin — otomatik replug olmadan
+cli.perkey.transport_label: taşıma
+cli.perkey.unknown_date: bilinmeyen tarih
+cli.perkey.unknown_family: bilinmeyen aile
+cli.perkey.unknown_origin: bilinmeyen kaynak
+cli.perkey.usage_epomaker_light_perkey_vid_pid: 'kullanım: epomaker light perkey VID PID <--get|--set|--restore|--one-key-probe> [--out FILE] [--json] [--verify] [--yes] [--family F]'
+cli.perkey.valid: ', geçerli'
+cli.perkey.verdict_failed_no_read_back_and: 'hüküm: başarısız oldu — geri okuma yok ve onaylanmış geri yükleme yok'
+cli.perkey.verdict_failed_the_layer_does_not: 'hüküm: başarısız oldu — katman uyuşmuyor ve geri yükleme onaylanmadı'
+cli.perkey.verdict_failed_the_probe_did_not: 'hüküm: başarısız oldu — yoklama uyuşmadı ve geri yükleme onaylanmadı'
+cli.perkey.verdict_ok_the_key_changed_was: 'hüküm: tamam — tuş değişti, yeniden okundu ve katman özgün %{a0} bayta döndü'
+cli.perkey.verdict_ok_the_written_layer_is: 'hüküm: tamam — yazılan katman istenendir'
+cli.perkey.verdict_probe_failed_but_the_layer: 'hüküm: yoklamada başarısız oldu ama katman geri yüklendi ve denetlendi'
+cli.perkey.verdict_restored_the_original_bytes_came: 'hüküm: geri yüklendi — özgün baytlar döndü ve yeniden okundu'
+cli.perkey.verify_checks_a_write_use_it: '--verify yazmayı denetler: --set ya da --restore ile kullanın'
+cli.perkey.write: 'yazma: %{a0}'
+cli.perkey.write_frames_sent: 'yazma: gönderilen %{a0} çerçeve'
+cli.probe.0x_came_back_as_echo_deafness: '0x%{a0} yankı olarak döndü: sağırlık imzası; %{a1}'
+cli.probe.0x_did_not_answer: '0x%{a0} yanıt vermedi: %{a1}'
+cli.probe.0x_did_not_answer_and_0x8f: '0x%{a0} yanıt vermedi ve 0x8F %{a1} ms içinde dönmedi: %{a2}'
+cli.probe.deaf_message: 'sağır kart (board is deaf): yanıt yok — devam etmeden önce kabloyu çıkarıp takın (replug before continuing)'
+cli.probe.echo_of_the_request_itself: kendi isteğinin yankısı
+cli.probe.empty_frame: boş çerçeve
+cli.probe.empty_opcode_list: boş opcode listesi
+cli.probe.frame_has_bytes_the_maximum_is: çerçevenin %{a0} baytı var; maksimum %{a1}
+cli.probe.initial_liveness_check_reply_attempt_s: ilk canlılık denetimi yanıtı (%{a0} deneme)
+cli.probe.invalid_byte: 'geçersiz bayt: %{a0}'
+cli.probe.invalid_byte_two_digit_hex_e: 'geçersiz bayt: %{a0} (iki basamaklı hex, örn.: e5 07 00)'
+cli.probe.invalid_opcode_hex_from_0_to: 'geçersiz opcode: %{a0} (0''dan ff''ye hex)'
+cli.probe.liveness_check_after_the_0x_timeout: '0x%{a0} zaman aşımından sonra canlılık denetimi (%{a1} deneme): %{a2}'
+cli.probe.not_on_the_read_allowlist_nothing: okuma izin listesinde değil; hiçbir şey gönderilmedi
+cli.probe.still_silent: hâlâ sessiz
+cli.probe.the_board_came_back: kart döndü
+cli.probe.the_board_did_not_answer_0x8f: kart 0x8F'e zamanında yanıt vermedi; başka opcode gönderilmedi
+cli.profile.0x_not_supported_on_this_board: '0x%{a0} %{a1}: bu kartta desteklenmiyor (ya da değer 0) — kart kendi isteğini döndürdü (yankı) ve 0 değeri yanıtı isteğin baytlarıyla tam aynıdır, hidraw ayırt etmez; HE65 V2 bu yankıyı 0x89 (KBOPTION) ve 0x8C (tuş başına renk) için ölçer, 0x84''ü (GET_PROFILE) de öyle ölçtü. Hiçbir şey yeniden gönderilmedi'
+cli.profile.active_profile: 'etkin profil: %{a0}'
+cli.profile.cadence_ms_before_1_frame_ms: 'kadans : önce %{a0} ms, 1 çerçeve, sonra %{a1} ms, yeniden okur ve karşılaştırır'
+cli.profile.cannot_open_the_hid_of: '%{a0}:%{a1} HID''i açılamıyor: %{a2}'
+cli.profile.get_autoos_outside_the_layout: 'GET_AUTOOS düzen dışında: %{a0}'
+cli.profile.get_debounce_outside_the_layout: 'GET_DEBOUNCE düzen dışında: %{a0}'
+cli.profile.get_profile_outside_the_layout: 'GET_PROFILE düzen dışında: %{a0}'
+cli.profile.get_sleeptime_outside_the_layout: 'GET_SLEEPTIME düzen dışında: %{a0}'
+cli.profile.plan_path_tried_to_read_0x: plan yolu açık cihaz olmadan 0x%{a0} okumayı denedi
+cli.profile.plan_path_tried_to_write_0x: plan yolu açık cihaz olmadan 0x%{a0} yazmayı denedi
+cli.profile.plan_profile_change_1_write_frame: 'plan: profil değişimi (%{a0}), 1 yazma çerçevesi'
+cli.profile.plan_with_no_set_there_is: 'plan: --set olmadan yazma yok; yalnızca GET_PROFILE 0x%{a0} (1 çerçeve, %{a1} ms bekleme)'
+cli.profile.profile: profil %{a0}
+cli.profile.profile_before: 'profil önce: %{a0}'
+cli.profile.profile_before_undetermined: 'profil önce: belirlenemedi — %{a0}'
+cli.profile.read_1_get_profile_0x_the: '  okuma 1 : GET_PROFILE 0x%{a0} — öncesi değer (1 çerçeve)'
+cli.profile.read_2_get_profile_0x_the: '  okuma 2 : GET_PROFILE 0x%{a0} — doğrulama (1 çerçeve)'
+cli.profile.read_back_does_not_match_on: 'geri okuma %{a0} konumunda uyuşmuyor: beklenen %{a1}, okunan %{a2}; kart yanıt verdi ama ürün yazılımı değişmedi (hiçbir şey yeniden gönderilmedi)'
+cli.profile.read_back_profile: 'geri okuma: profil %{a0}'
+cli.profile.set_is_not_a_profile_number: --set %{a0} profil sayısı değil (0..=%{a1})
+cli.profile.the_frame_comes_from_the_codec: '  %{a0}: çerçeve codec''ten gelir (base_1ce4de03.pretty.js:167-171), bu karttaki yakalamadan değil'
+cli.profile.verdict_the_profile_changed_in_the: 'hüküm: profil ürün yazılımında değişti'
+cli.profile.write_set_profile_0x_with_profile: '  yazma   : profil %{a1} ile SET_PROFILE 0x%{a0} — 1 çerçeve'
+cli.profile_ops.byte: bayt %{a0} = %{a1}
+cli.profile_ops.cadence_10_ms_before_each_frame: '  kadans   : her çerçeveden önce 10 ms, sonuncudan sonra %{a0} ms'
+cli.profile_ops.check_0x8a_reads_of_profile_compared: '  denetim: %{a1} profilinin %{a0} 0x8A okuması bayt bayt karşılaştırıldı'
+cli.profile_ops.check_the_file_reopens_through_the: 'denetim: dosya via-registry ayrıştırıcısıyla aynı USB, aynı matris ve resmi düzenin aynı yuvalarıyla yeniden açılır'
+cli.profile_ops.embedded_json: 'gömülü JSON: %{a0}'
+cli.profile_ops.exported: 'dışa aktarıldı  : %{a0} %{a1}:%{a2} -> %{a3}'
+cli.profile_ops.family_does_not_apply_to_via: '--family %{a0} via-export için geçerli değil: via kullanın (on QMK kartı)'
+cli.profile_ops.format_layers_x_matrix_keys_per: 'biçim    : %{a0} katman, matris %{a1}x%{a2}, katman başına %{a3} tuş, %{a4} report'
+cli.profile_ops.from_and_to_are_the_same: '--from %{a0} ve --to %{a1} aynı profil: kopya yok'
+cli.profile_ops.from_n_is_not_a_profile: --from N profil sayısı değil
+cli.profile_ops.from_n_is_required: '--from N zorunludur
+
+
+  %{a0}'
+cli.profile_ops.gen2_bulk_did_not_encode_the: 'gen2 bulk katmanı kodlamadı: %{a0}'
+cli.profile_ops.geometry_layers_x_28_b_reports: 'geometri  : %{a0} katman, %{a1}x%{a2}, 28 B''lik %{a3} report'
+cli.profile_ops.hid: 'HID %{a0}:%{a1}: %{a2}'
+cli.profile_ops.invalid_official_definition: 'geçersiz resmi tanım: %{a0}'
+cli.profile_ops.is_not_among_via_registry_s: '%{a0}:%{a1} via-registry''nin on QMK/VIA kartı arasında değil: %{a2}'
+cli.profile_ops.landing_ms_between_the_last_read: '  oturma      : son okuma ile ilk yazma arası %{a0} ms; hedef profilin hiçbir şeyi önceden okunmaz'
+cli.profile_ops.no_interface_on_usage_page: '%{a0}/%{a1} usage sayfasında arabirim yok'
+cli.profile_ops.note_was_not_opened_in_the: 'not       : bu tezgâhta VIA uygulamasında açılmadı; keymap karttan gelir, tanım satıcının resmîsidir'
+cli.profile_ops.out_file_json_is_required: '--out FILE.json zorunludur
+
+
+  %{a0}'
+cli.profile_ops.plan_profile_copy_gen2_nothing_was: 'plan: profile-copy (gen2), hiçbir şey gönderilmedi'
+cli.profile_ops.profile_copy_only_covers_gen2_transmits: 'profile-copy yalnızca gen2''yi kapsar: %{a0}, katmanın 512 baytının 504''ünü iletir, o yüzden hedefin 126 ve 127 yuvaları tanımsız kalırdı — hiçbir şey okunmadı ne yazıldı'
+cli.profile_ops.profile_outside_0_gen2_addresses_profiles: 'profil %{a0}/%{a1} 0..=%{a2} dışında: gen2 %{a3} profili adresler'
+cli.profile_ops.protocol: 'protokol  : %{a0}'
+cli.profile_ops.read_1_8: '  okuma 1/8: %{a0}'
+cli.profile_ops.serialisation: 'serileştirme: %{a0}'
+cli.profile_ops.short_via_reply_bytes_minimum_32: 'kısa VIA yanıtı: %{a0} bayt (minimum 32)'
+cli.profile_ops.source_profile_0x8a_reads_b_ms: '  kaynak     : profil %{a0} — %{a1} 0x8A okuması (%{a2} B, sayfalar arası %{a3} ms)'
+cli.profile_ops.source_profile_read_b_pages_ms: 'kaynak     : okunan profil %{a0} (%{a1} B, %{a2} sayfa, aralarında %{a3} ms)'
+cli.profile_ops.target_profile_0x0a_writes_56_b: '  hedef    : profil %{a0} — %{a1} 0x0A yazması (sayfa başına 56 B, sonuncuda commit)'
+cli.profile_ops.target_profile_written_pages_in_s: 'hedef    : yazılan profil %{a0} (%{a2} s içinde %{a1} sayfa)'
+cli.profile_ops.the_board_does_not_know_0xff: kart %{a0} bilmiyor (yanıtta 0xFF)
+cli.profile_ops.the_definition_is_not_an_object: tanım nesne değil
+cli.profile_ops.the_export_did_not_preserve_the: dışa aktarma tanımın USB/matrisini korumadı
+cli.profile_ops.the_export_did_not_preserve_the_2: dışa aktarma resmi düzenin yuvalarını korumadı
+cli.profile_ops.the_export_does_not_reopen: 'dışa aktarma yeniden açılmaz: %{a0}'
+cli.profile_ops.the_frames_come_from_the_codec: '  %{a0}: çerçeveler codec''ten gelir (0x8a/0x0a, base_1ce4de03.pretty.js), bu tezgâhtaki yakalamadan değil'
+cli.profile_ops.to_m_is_not_a_profile: --to M profil sayısı değil
+cli.profile_ops.to_m_is_required: '--to M zorunludur
+
+
+  %{a0}'
+cli.profile_ops.unexpected_reply_to: '%{a0} için beklenmeyen yanıt: %{a1}'
+cli.profile_ops.verdict_profile_is_byte_for_byte: 'hüküm   : %{a0} profili %{a1} profilidir bayt bayt (%{a2} karşılaştırıldı)'
+cli.profile_ops.write: '  yazma %{a0}/%{a1} : %{a2}'
+cli.profile_ops.write_1: '  yazma 1/%{a0} : %{a1}'
+cli.profile_ops.zero_layer_keymap_nothing_to_export: 'sıfır katmanlı keymap: dışa aktarılacak şey yok'
+cli.read_plan.outside_the_read_allowlist_will_not: '  okuma izin listesi dışında (gönderilmeyecek): %{a0}'
+cli.read_plan.page: sayfa %{a0}
+cli.read_plan.read_plan_codec_read_plan_regions: 'okuma planı: %{a0} (codec read_plan + bölgeler, %{a1}, %{a2} opcode)'
+cli.read_plan.read_plan_fixed_list_opcode_s: 'okuma planı: %{a0} (sabit liste, %{a1} opcode)'
+cli.read_plan.read_plan_regions_of_opcode_s: 'okuma planı: %{a0} (%{a1} bölgesi, %{a2} opcode)'
+cli.region.a_per_region_backup_cannot_be: bölge başına yedek mühürlü yedekle karşılaştırılamaz
+cli.region.apply_with_no_check_on_the: '%{a0} konumunda denetimsiz apply: %{a1}; yazma çerçeveleri çıktı ama kart yeniden okumaya izin vermedi — yanıt verdiğinde yeniden çalıştırın'
+cli.region.backup_without_the_keymap_layers_region: keymap_layers bölgesi olmayan yedek
+cli.region.before_the_apply: apply öncesi
+cli.region.change_s_in_compared_region_s: karşılaştırılan %{a1} bölgede %{a0} değişiklik
+cli.region.does_not_use_per_region_keymap: '%{a0} bölge başına keymap kullanmaz'
+cli.region.dry_run_with_no_backup: yedeksiz dry-run
+cli.region.edit_at_runs_past_the_byte: '%{a0}..%{a1} konumundaki düzenleme %{a2} baytlık keymap''i aşar'
+cli.region.expects_bytes_per_key_got: '%{a0} tuş başına %{a1} bayt bekler, %{a2} aldı'
+cli.region.family_field: aile
+cli.region.index_outside_layer_0: dizin %{a0}, katman %{a1} dışında (0..%{a2})
+cli.region.invalid_hex_value: geçersiz hex değer `%{a0}`
+cli.region.invalid_index: geçersiz dizin `%{a0}`
+cli.region.keymap_expects_layer_index_value_e: '--keymap KATMAN:İNDEX:DEĞER bekler (örn.: base:12:hid:04), gelen `%{a0}`'
+cli.region.layer_outside_the_matrix_0: katman %{a0}, matris %{a1} dışında (0..%{a2})
+cli.region.layer_outside_the_matrix_0_1: katman %{a0}, matris %{a1} dışında (0..1)
+cli.region.no_semantic_change: anlamsal değişiklik yok
+cli.region.per_region_diff: 'bölge başına fark (%{a0}):'
+cli.region.read_failure: OKUMA BAŞARISIZLIĞI
+cli.region.ruilianwei_raw_expects_4_bytes_8: 睿联威 ham'ı 4 bayt (8 hex basamağı) bekler
+cli.region.slot_of_the_base_layer_is: temel katmanın %{a0} yuvası Fn tuşudur ([0x0A,0x01,0x00,0x00]); satıcı Fn'i yeniden eşlemeye izin vermez (Fn按键无法修改)
+cli.region.state_before_the_restore: restore öncesi durum
+cli.region.text: '%{a0}: %{a1} — %{a2}'
+cli.region.the_backend_speaks_another_family_than: arka uç karttan başka aile konuşur
+cli.region.unknown_layer_use_base_or_fn: bilinmeyen katman `%{a0}`; base ya da fn kullanın
+cli.royuan_region.0x8c_came_back_echo_frame_byte: '0x8c YANKI olarak döndü: istekle bayt bayt özdeş çerçeve; kart yanıt vermedi'
+cli.royuan_region.0x_came_back_echo_frame_identical: '0x%{a0} YANKI olarak döndü: iki yoklamada da istekle özdeş çerçeve (nonce 0x%{a1} ve 0x%{a2}); kart bu opcode''a yanıt vermez'
+cli.royuan_region.0x_came_back_echo_the_frame: '0x%{a0} YANKI olarak döndü: çerçeve istekle bayt bayt özdeş; kart yanıt vermedi'
+cli.royuan_region.0x_slot_page_came_back_as: 0x%{a0} yuva %{a1} sayfa %{a2} isteğin yankısı olarak döndü (%{a3}, %{a4} ms'den itibaren); kart yanıt vermedi
+cli.royuan_region.1_new_attempt: 1 yeni deneme
+cli.royuan_region.7_bytes_expected_received: 7 bayt beklenir, %{a0} alındı
+cli.royuan_region.addresses_profiles: '%{a0}, %{a1} profili adresler'
+cli.royuan_region.bytes_expected_received: '%{a0} bayt beklenir, %{a1} alındı'
+cli.royuan_region.get_fn_0x90_echoes_on_the: 'GET_FN (0x90) HE65 V2''de yankı döndürür: Fn katmanı gen2''de okunmaz, yakalanmaz ne yazılır'
+cli.royuan_region.magnetic_block_of_bytes_is_not: '%{a0} baytlık manyetik blok %{a1} sayfası dizisi değil (tavan %{a2} bayt); dosya bu kartın okuduğu şey değil'
+cli.royuan_region.new_attempts: '%{a0} yeni deneme'
+cli.royuan_region.profile_page: '%{a0} (profil %{a1}, sayfa %{a2})'
+cli.royuan_region.slot: yuva %{a0}
+cli.royuan_region.slot_of_the_fn_layer: Fn katmanının %{a0} yuvası
+cli.royuan_region.sub_page: '%{a0} (alt %{a1}, sayfa %{a2})'
+cli.royuan_region.the_layer_has_bytes_this_slot: '%{a0} katmanının %{a1} baytı var; bu yuva dışarı düşer'
+cli.royuan_region.the_layer_has_slots: katmanın %{a0} yuvası var
+cli.royuan_region.the_measured_magnetic_block_is_gen2: ölçülen manyetik blok gen2'nindir (0xE5/0x65)
+cli.screen.320x172_240x240_or_394x142: 320x172, 240x240 ya da 394x142
+cli.screen.ack_ac_aa_aa_55_55: 'ack     : AC AA AA 55 55 — panel temizlemeyi onayladı'
+cli.screen.ack_no_reply_the_clear_was: 'ack     : yanıt yok (%{a0}); temizleme onaylanmadı'
+cli.screen.action_image: görüntü
+cli.screen.animation: animasyon
+cli.screen.animation_requires_delay_ms_n_1: '--animation --delay-ms N gerektirir (1..=255): 0 statik görüntü işaretidir'
+cli.screen.brightness: parlaklık
+cli.screen.brightness_is_not_a_number_0: --brightness %{a0} sayı değil (0..=100)
+cli.screen.brightness_outside_0: --brightness %{a0} 0..=%{a1} dışında
+cli.screen.cadence_ms_between_pages_no_read: '  kadans        : sayfalar arası %{a0} ms, yazmadan önce okuma yok'
+cli.screen.clear: temizle
+cli.screen.clock: '  saat         : %{a0}-%{a1}-%{a2} %{a3}:%{a4}:%{a5}'
+cli.screen.clock_2: saat
+cli.screen.could_not_convert_the_system_clock: sistem saati yerel saate çevrilemedi
+cli.screen.delay_0_still_image: '  gecikme          : 0 (statik görüntü)'
+cli.screen.delay_ms_is_not_a_millisecond: --delay-ms %{a0} milisaniye sayısı değil
+cli.screen.delay_ms_outside_1_255_byte: 'gecikme %{a0} ms 1..=255 dışında: bayt 3 u8''dir ve 0 statik görüntüyü işaretler; hiçbir şey gönderilmedi'
+cli.screen.delay_ms_per_frame: '  gecikme          : kare başına %{a0} ms'
+cli.screen.directory: '  dizin       : %{a0}'
+cli.screen.effect: efekt
+cli.screen.effect_is_not_a_byte_0: --effect %{a0} bayt değil (0..=255)
+cli.screen.effect_raw_byte_the_vendor_publishes: '  efekt          : %{a0} (ham bayt: satıcı sözlük yayınlamaz)'
+cli.screen.expected_ack_ac_aa_aa_55: '  beklenen ack    : çerçeveden sonra AC AA AA 55 55'
+cli.screen.file: '  dosya         : %{a0}'
+cli.screen.format: '  biçim         : %{a0}'
+cli.screen.format_and_page_ms_only_work: --format ve --page-ms yalnızca --image/--animation için geçerlidir
+cli.screen.format_unknown_use_rgb565_or_rgb888: bilinmeyen --format %{a0}; rgb565 ya da rgb888 kullanın
+cli.screen.frame: '    kare %{a0}   : %{a1}'
+cli.screen.frame_2: '  çerçeve   : %{a0}'
+cli.screen.frame_b_pages: '  kare          : %{a0} B, %{a1} sayfa'
+cli.screen.frame_page: kare %{a0} · sayfa %{a1}
+cli.screen.frames_b_each_delay_ms: '  kareler         : %{a0} (her biri %{a1} B, gecikme %{a2} ms)'
+cli.screen.image: 'görüntü %{a0}: %{a1}'
+cli.screen.inconsistent_plan_pages_computed_encoded: 'tutarsız plan: hesaplanan %{a0} sayfa, kodlanan %{a1}'
+cli.screen.is_x_and_the_first_frame: '%{a0}, %{a1}x%{a2}''dir ve ilk kare %{a3}x%{a4}; tüm karelerin aynı geometrisi olmalı'
+cli.screen.language: dil
+cli.screen.language_code: '  dil          : %{a0} (kod %{a1})'
+cli.screen.language_unknown_use_zh_en_or: bilinmeyen --language %{a0}; zh, en ya da ja kullanın
+cli.screen.no_image_file_in_the_directory: dizinde görüntü dosyası yok
+cli.screen.page_ms_is_not_a_millisecond: --page-ms %{a0} milisaniye sayısı değil
+cli.screen.page_ms_is_too_large_maximum: --page-ms %{a0} çok büyük (maksimum 1000)
+cli.screen.panel_x: '  panel          : %{a0}x%{a1}'
+cli.screen.pick_one_action_per_call_image: 'çağrı başına bir eylem seçin: --image, --animation, --clock, --clear, --language, --brightness ya da --effect'
+cli.screen.plan_frames_pages_of_b: 'plan: %{a0} kare, %{a2} B''lik %{a1} sayfa'
+cli.screen.plan_one_write_frame: 'plan: %{a0} — bir yazma çerçevesi'
+cli.screen.read_none_before_the_write: '  okuma : yazmadan önce hiçbiri'
+cli.screen.rgb565_0x25_2_b_pixel_big: rgb565 (0x25, piksel başına 2 B, big-endian)
+cli.screen.rgb888_0x29_3_b_pixel_channel: rgb888 (0x29, piksel başına 3 B, kanal sırası belirlenmedi)
+cli.screen.screen_animation_plan_nothing_sent: ekran — animasyon planı (hiçbir şey gönderilmedi)
+cli.screen.screen_image_plan_nothing_sent: ekran — görüntü planı (hiçbir şey gönderilmedi)
+cli.screen.sending_animation_of_frames_pages_per: 'gönderiliyor: %{a0} karelik animasyon, kare başına %{a1} sayfa, gecikme %{a2} ms'
+cli.screen.sending_image_x_pages_ms_between: 'gönderiliyor: görüntü %{a0}x%{a1}, %{a2} sayfa, sayfalar arası %{a3} ms'
+cli.screen.sent_0x27_language: 'gönderildi: 0x27 dil %{a0}'
+cli.screen.sent_0x28_with: 'gönderildi: 0x28, %{a0}:%{a1}:%{a2} ile'
+cli.screen.sent_0x2b_effect: 'gönderildi: 0x2B efekt %{a0}'
+cli.screen.sent_0x2e_brightness: 'gönderildi: 0x2E parlaklık %{a0}'
+cli.screen.sent_0xac_clear: 'gönderildi: 0xAC (temizle)'
+cli.screen.sent_pages_frames_in_s: 'gönderildi : %{a2} s içinde %{a0} sayfa (%{a1} çerçeve)'
+cli.screen.sent_pages_in_s: 'gönderildi : %{a1} s içinde %{a0} sayfa'
+cli.screen.system_clock_before_1970: 'sistem saati 1970 öncesi: %{a0}'
+cli.screen.target_hid_64_b_feature_report: '  hedef : HID %{a0}:%{a1}, 64 B feature report, report id 0'
+cli.screen.text: '  %{a0}: %{a1}'
+cli.screen.the_frame_comes_from_the_codec: '  %{a0}: çerçeve codec''ten gelir (sonix-codec/src/screen.rs), bu tezgâhtaki yakalamadan değil'
+cli.screen.the_header_and_checksum_come_from: '  %{a0}: başlık ve checksum codec''ten gelir, yakalamadan değil'
+cli.screen.the_header_says_x_but_decoding: başlık %{a0}x%{a1} der ama çözümleme %{a2}x%{a3} verdi
+cli.screen.the_image_is_x_the_codec: görüntü %{a0}x%{a1}; codec sözleşmesi yalnızca %{a2} kabul eder — hiçbir şey gönderilmedi
+cli.screen.the_panel_replied_instead_of_ac: panel AC AA AA 55 55 yerine %{a0} yanıt verdi; temizleme onaylanmadı
+cli.screen.too_many_frames_the_x_panel: 'çok kare: %{a0} (%{a1}x%{a2} paneli en fazla %{a3} kabul eder); hiçbir şey gönderilmedi'
+cli.settings.autoos: autoos := %{a0}
+cli.settings.autoos_2: 'autoos   : %{a0}'
+cli.settings.autoos_3: autoos %{a0}
+cli.settings.autoos_before: 'autoos önce: %{a0}'
+cli.settings.autoos_before_undetermined: 'autoos önce: belirlenemedi — %{a0}'
+cli.settings.before_after_1_frame_each_never: '     önce/sonra: %{a0} (her biri 1 çerçeve, asla keymap değil)'
+cli.settings.debounce: debounce := %{a0}
+cli.settings.debounce_2: 'debounce : %{a0}'
+cli.settings.debounce_3: debounce %{a0}
+cli.settings.debounce_before: 'debounce önce: %{a0}'
+cli.settings.debounce_before_undetermined: 'debounce önce: belirlenemedi — %{a0}'
+cli.settings.expected_key_value_got_use_debounce: ANAHTAR=DEĞER beklendi, gelen %{a0}; debounce=5, sleeptime=120, autoos=1, kboption=00000000 kullanın
+cli.settings.kboption: kboption := %{a0}
+cli.settings.kboption_anti_mistouch_and_wasd_are: 'kboption: anti-mistouch ve wasd 0 ya da 1''dir'
+cli.settings.kboption_before: 'kboption önce: %{a0}'
+cli.settings.kboption_expects_10_hex_digits_5: 'kboption 10 hex basamağı bekler (5 bayt: os, fn, anti, rt/25, wasd), gelen %{a0}'
+cli.settings.kboption_fn_anti_rt_ms_wasd: 'kboption : %{a0} fn %{a1} anti %{a2} rt %{a3} ms wasd %{a4}'
+cli.settings.kboption_is_not_hexadecimal: 'kboption: %{a0} onaltılık değil'
+cli.settings.kboption_rt_25_above_5_125: 'kboption: rt/25 = %{a0}, 5 üzerinde (125 ms); satıcı bu baytı bunun üzerinde 0 okur'
+cli.settings.kboption_system_byte_outside_0_3: 'kboption: sistem baytı %{a0} 0..=3 dışında (0 win, 1 mac, 2 ios, 3 android)'
+cli.settings.plan_configuration_write_s_one_frame: 'plan: %{a0} yapılandırma yazması (%{a1}), her biri bir çerçeve'
+cli.settings.read_back_autoos: 'geri okuma: autoos %{a0}'
+cli.settings.read_back_debounce: 'geri okuma: debounce %{a0}'
+cli.settings.read_back_kboption: 'geri okuma: kboption %{a0}'
+cli.settings.read_back_sleeptime_min: 'geri okuma: sleeptime %{a0}/%{a1}/%{a2}/%{a3} dk'
+cli.settings.set_requires_key_value_e_g: '--set ANAHTAR=DEĞER gerektirir (örn.: --set debounce=5)'
+cli.settings.sleeptime_before_min: 'sleeptime önce: %{a0}/%{a1}/%{a2}/%{a3} dk'
+cli.settings.sleeptime_before_undetermined: 'sleeptime önce: belirlenemedi — %{a0}'
+cli.settings.sleeptime_expected_1_or_4_numbers: 'sleeptime: 1 ya da 4 sayı beklendi (örn.: 120 ya da 120,120,1680,1680), gelen %{a0}'
+cli.settings.sleeptime_is_not_a_number: 'sleeptime: %{a0} sayı değil'
+cli.settings.sleeptime_min: sleeptime := %{a0}/%{a1}/%{a2}/%{a3} dk
+cli.settings.sleeptime_min_2: 'sleeptime: %{a0}/%{a1}/%{a2}/%{a3} dk'
+cli.settings.the_frames_come_from_the_codec: '  %{a0}: çerçeveler codec''ten gelir (base_1ce4de03.pretty.js), bu karttaki yakalamadan değil'
+cli.settings.unknown_setting_use_debounce_sleeptime_autoos: 'bilinmeyen ayar: %{a0}; debounce, sleeptime, autoos ya da kboption kullanın'
+cli.settings.verdict_auto_os_confirmed_by_read: 'hüküm: auto-OS okumayla onaylandı'
+cli.settings.verdict_debounce_confirmed_by_read_back: 'hüküm: debounce %{a0} geri okumayla onaylandı'
+cli.settings.verdict_kboption_confirmed_by_read_back: 'hüküm: kboption geri okumayla onaylandı'
+cli.settings.verdict_sleeptime_confirmed_by_read_back: 'hüküm: sleeptime geri okumayla onaylandı'
+cli.slotwrite.dry_run_nothing_was_sent_use: 'dry-run: hiçbir şey gönderilmedi; %{a0}:%{a1} konumuna yazmak için --yes kullanın'
+cli.slotwrite.identity: 'kimlik: %{a0}'
+cli.slotwrite.read_back_slot: 'geri okuma: yuva %{a0} = %{a1} (%{a2})'
+cli.slotwrite.restore_confirmed_by_read_back: restore geri okumayla onaylandı
+cli.slotwrite.restore_did_not_confirm_the_original: 'restore özgünü onaylamadı: beklenen %{a0}, okunan %{a1}'
+cli.slotwrite.restore_slot: 'restore: yuva %{a0} = %{a1}'
+cli.slotwrite.slot_profile_writes_with_frame: 'yuva %{a0} profil %{a1}: %{a3} çerçevesiyle %{a2} yazar'
+cli.slotwrite.the_write_did_not_reach_the: yazma ürün yazılımına ulaşmadı; yuva aynı kalır
+cli.slotwrite.verdict_the_board_answered_but_the: 'hüküm: kart yanıt verdi ama yuva değişmedi'
+cli.slotwrite.verdict_the_value_reached_the_firmware: 'hüküm: değer ürün yazılımına ulaştı'
+cli.slotwrite.write_frame_sent: yazma çerçevesi gönderildi
+cli.stream.audio_device_is_not_in_the: ses cihazı `%{a0}` ses sunucusu listesinde değil (%{a1}); --list-devices kullanın
+cli.stream.audio_enumeration_absent_pactl_is_not: 'ses numaralandırması yok: `pactl` PATH''te yok; Pulse/PipeWire yığını soketi sunar ama CLI''ın listeleme aracı yoktur ve `epomaker-music` introspection''ı yeniden dışa aktarmaz'
+cli.stream.audio_sources: 'ses kaynakları (%{a0}):'
+cli.stream.average_colour: 'ortalama renk : %{a0}'
+cli.stream.backend: 'arka uç   : %{a0}'
+cli.stream.cannot_open_hid_vendor_collection_0xffff: '%{a0}:%{a1} HID''i (satıcı koleksiyonu 0xffff/2) açılamıyor: %{a2}'
+cli.stream.cannot_run_pactl: '`pactl` çalıştırılamıyor: %{a0}'
+cli.stream.cannot_start_audio_capture: 'ses yakalama başlatılamıyor: %{a0}'
+cli.stream.cannot_validate: '`%{a0}` doğrulanamıyor: %{a1}'
+cli.stream.capture: 'yakalama: %{a0}'
+cli.stream.cpu_at_c: 'CPU       : %{a0} % , %{a1} °C''de'
+cli.stream.default_sink_monitor: varsayılan sink monitörü [%{a0}]
+cli.stream.detected: '%{a0} (algılandı)'
+cli.stream.device_with_no_value_use_a: değersiz --device; kaynak adı ya da @DEFAULT_MONITOR@ kullanın
+cli.stream.disk_gib_free_of_gib: 'disk     : %{a1} GiB içinden %{a0} GiB boş'
+cli.stream.duration: 'süre   : %{a0}'
+cli.stream.duration_invalid_use_seconds_greater_than: 'geçersiz --duration: `%{a0}` (sıfırdan büyük saniye kullanın)'
+cli.stream.family: 'aile   : %{a0}'
+cli.stream.first_frame: 'ilk çerçeve: %{a0}'
+cli.stream.fps: '%{a0} fps'
+cli.stream.fps_invalid_use_a_number_greater: 'geçersiz --fps: `%{a0}` (sıfırdan büyük sayı kullanın)'
+cli.stream.fps_nominal_capture_fps: '%{a0} fps (nominal yakalama %{a1} fps)'
+cli.stream.frame: 'çerçeve     : %{a0}'
+cli.stream.frame_s_in_s_effective_rate: '%{a1} s içinde %{a0} çerçeve — etkin oran %{a2} fps'
+cli.stream.frame_s_in_s_rate_not: '%{a1} s içinde %{a0} çerçeve — oran ölçülmedi (tek çerçeve)'
+cli.stream.gain_tilt_contrast_release_min_db: kazanç %{a0}, tilt %{a1}, kontrast %{a2}, release %{a3}, min %{a4} dB, max %{a5} dB, attack %{a6} kare
+cli.stream.hid: 'HID %{a0}: %{a1}'
+cli.stream.hid_64_byte_feature_report_report: HID %{a0}, 64 baytlık feature report, report id 0
+cli.stream.hz_hop: '%{a0} (%{a1} Hz, hop %{a2})'
+cli.stream.interval_invalid_use_seconds_greater_than: 'geçersiz --interval: `%{a0}` (sıfırdan büyük saniye kullanın)'
+cli.stream.invalid_0x22_frame: 'geçersiz 0x22 çerçevesi: %{a0}'
+cli.stream.invalid_expected_a_number: '%{a0} geçersiz: `%{a1}` (sayı beklenir)'
+cli.stream.invalid_expected_an_integer: '%{a0} geçersiz: `%{a1}` (tam sayı beklenir)'
+cli.stream.invalid_use_an_integer_0: '%{a0} geçersiz: `%{a1}` (≥ 0 tam sayı kullanın)'
+cli.stream.json: 'json: %{a0}'
+cli.stream.kernel_proc_hwmon_statvfs: 'çekirdek: /proc, hwmon, statvfs(%{a0})'
+cli.stream.label_the_frames_do_not_change: '%{a0} (etiket; çerçeveler değişmez)'
+cli.stream.last_colour: 'son renk: %{a0}'
+cli.stream.levels: 'düzeyler    : %{a0}'
+cli.stream.monitor: 'monitör   : %{a0}'
+cli.stream.monitor_2: '  (monitör)'
+cli.stream.mount: 'bağlama  : %{a0}'
+cli.stream.music: 'music: %{a0}'
+cli.stream.music_2: music %{a0}:%{a1} — %{a2}
+cli.stream.network_gib_sent_gib_received_since: 'ağ      : gönderilen %{a0} GiB, alınan %{a1} GiB (boot''tan beri)'
+cli.stream.no_audio_on: '%{a0} konumunda ses yok: %{a1}'
+cli.stream.no_ceiling: tavan yok
+cli.stream.no_ceiling_nominal_capture_fps: tavan yok (nominal yakalama %{a0} fps)
+cli.stream.no_listed_source: listelenmiş kaynak yok
+cli.stream.no_screen: 'ekran yok: %{a0}'
+cli.stream.no_sensor_no_panel_metric_could: 'sensör yok: panel metriği okunamadı (%{a0}); sıfırlı 0x22 çerçevesi göndermek reddediliyor'
+cli.stream.note_parameters_validated_in_the_vendor: 'not      : parametreler satıcı Configure''ında doğrulandı; çerçeve eğrisi epomaker-music''te ölçülen olarak kalır'
+cli.stream.nothing_was_sent: '%{a0}: %{a1}; hiçbir şey gönderilmedi'
+cli.stream.oled_panel: oled-panel %{a0}:%{a1} — %{a2}
+cli.stream.once_and_interval_contradict_each_other: '--once ve --interval çelişir: biri bir kez ölçer, diğeri tekrarlar; birini seçin'
+cli.stream.outside_the_vendor_range_nothing_was: '%{a0} = %{a1} satıcı aralığı %{a2}..=%{a3} dışında; hiçbir şey yakalanmadı'
+cli.stream.pactl_list_short_sources_failed: '`pactl list short sources` başarısız oldu (%{a0}): %{a1}'
+cli.stream.plan_one_0x22_frame_per_measurement: 'plan     : ölçüm başına bir 0x22 çerçevesi; hiçbir şey gönderilmedi (yazmak için --yes kullanın)'
+cli.stream.plan_one_frame_per_capture_nothing: 'plan     : yakalama başına bir çerçeve; hiçbir şey gönderilmedi (yazmak için --yes kullanın)'
+cli.stream.plan_one_frame_per_iteration_nothing: 'plan     : yineleme başına bir çerçeve; hiçbir şey gönderilmedi (yazmak için --yes kullanın)'
+cli.stream.ram_gib_used_of_gib: 'RAM       : %{a1} GiB içinden %{a0} GiB kullanılıyor'
+cli.stream.rhythm: 'ritim     : %{a0}'
+cli.stream.screen_frame_with_bytes_expected: '%{a1} beklenirken %{a0} baytlık ekran çerçevesi'
+cli.stream.screen_sync: screen-sync %{a0}:%{a1} — %{a2}
+cli.stream.sent_sink_confirmed: 'gönderildi   : %{a0} (sink %{a1} onayladı)'
+cli.stream.sink: 'sink      : %{a0}'
+cli.stream.target: 'hedef   : %{a0}'
+cli.stream.target_fps: 'hedef fps  : %{a0}'
+cli.stream.target_hid_64_b_feature_report: 'hedef   : HID %{a0}:%{a1}, 64 B feature report, report id 0'
+cli.stream.text: '%{a0} [%{a1}]'
+cli.stream.the_capture_ended_before_the_first: yakalama ilk çerçeveden önce bitti
+cli.stream.the_sources_did_not_answer: kaynaklar yanıt vermedi
+cli.stream.undeclared_frames_do_not_change_with: bildirilmedi (çerçeveler aileyle değişmez)
+cli.stream.until_ctrl_c: Ctrl-C'ye dek
+cli.stream.warning_write_14_01_is_the: 'uyarı     : yazma %{a0} — 14 01 iot_manager çerçevesidir, bu kartta onaylanmadı'
+cli.stream.warning_write_52_59_0d_is: 'uyarı     : yazma %{a0} — 52 59 0D iot_manager çerçevesidir, bu kartta onaylanmadı'
+cli.stream.warning_write_the_0x22_frame_was: 'uyarı     : yazma %{a0} — 0x22 çerçevesi bu kartta hiç onaylanmadı'
+cli.usage.fn_read: 'kullanım: epomaker fn-read VID PID [--profile N] [--page N] [--os win|mac|ios|android] [--family F] [--plan] [--gap-ms N]'
+cli.usage.lighting: 'kullanım: epomaker lighting VID PID [--get] [--set mode=N,speed=N,brightness=N,r=H,g=H,b=H] [--plan|--yes] [--family F]'
+cli.usage.macro: 'kullanım: epomaker macro VID PID [--list] [--show N] [--set N --text ''SATIR''] [--delete N] [--plan|--yes] [--profile N] [--os win|mac|ios|android] [--gap-ms N] [--family F]'
+cli.usage.mouse: 'kullanım: epomaker mouse VID PID [--get] [--set ANAHTAR=DEĞER ...] [--plan|--yes] [--profile N] [--family F] [--dpi-min N] [--dpi-max N] [--dpi-step N] [--sensor AD] [--gap-ms N]'
+cli.usage.mouse_remap: 'kullanım: epomaker mouse remap VID PID [--get] [--set N=İŞLEV ...] [--profile N] [--plan|--yes]'
+cli.usage.pan1080: 'kullanım: epomaker pan1080 VID PID [--device-id N]'
+cli.usage.profile: 'kullanım: epomaker profile VID PID [--set N] [--plan|--yes] [--family F]'
+cli.usage.profile_copy: 'kullanım: epomaker profile-copy VID PID --from N --to M [--plan|--yes] [--family F]'
+cli.usage.screen: 'kullanım: epomaker screen VID PID --image PATH | --animation DIR --delay-ms N | --clock | --clear | --language zh|en|ja | --brightness N | --effect N [--format rgb565|rgb888] [--page-ms N] [--plan|--yes]'
+cli.usage.settings: 'kullanım: epomaker settings VID PID [--get] [--set debounce=N] [--sleeptime=N] [--autoos=N] [--kboption=HEX] [--plan|--yes] [--family F]'
+cli.usage.usage_epomaker_backup_vid_pid_out: 'kullanım: epomaker backup VID PID --out PATH [--note TEXT] [--plan] [--allow-partial]'
+cli.usage.usage_epomaker_diff_path_a_path: 'kullanım: epomaker diff PATH_A PATH_B'
+cli.usage.usage_epomaker_extras_vid_pid_info: 'kullanım: epomaker extras VID PID <info|magnetism|kboption|report-rate|gif|weather|sku|sync-color|screen-read|macro-legacy> [--yes]'
+cli.usage.usage_epomaker_keymap_read_vid_pid: 'kullanım: epomaker keymap-read VID PID [--profile N] [--son N] [--gap-ms N]'
+cli.usage.usage_epomaker_light_perkey_vid_pid: 'kullanım: epomaker light perkey VID PID [--get|--set|--restore|--one-key-probe] [...]
+
+
+  %{a0}'
+cli.usage.usage_epomaker_magnetic_restore_backup_path: 'kullanım: epomaker magnetic restore --backup PATH [VID PID] [--yes]'
+cli.usage.usage_epomaker_music_vid_pid_family: 'kullanım: epomaker music VID PID [--family F] [--duration S] [--device SINK] [--fps N] [--gain N] [--tilt N] [--contrast N] [--release N] [--min-db N] [--max-db N] [--attack-frames N] [--plan|--yes] [--json]
+
+  ya da: epomaker music --list-devices [--json]'
+cli.usage.usage_epomaker_oled_panel_vid_pid: 'kullanım: epomaker oled-panel VID PID [--family F] [--mount /] [--once|--interval S] [--plan|--yes] [--json]'
+cli.usage.usage_epomaker_probe_sweep_vid_pid: 'kullanım: epomaker probe-sweep VID PID [--opcodes 8f,80,87] [--settle-ms N] [--gap-ms N] [--wait-ms N] [--stop-on-deaf] [--out PATH] [--family F] [--catalogue] [--plan-only] [--candidate N] [--frame HEX] [--list-candidates] [--resume-after-timeout] [--resume-wait-ms N]'
+cli.usage.usage_epomaker_raw_vid_pid_opcode: 'kullanım: epomaker raw VID PID OPCODE [HEX] [--session] [--report-id N] [--settle MS]'
+cli.usage.usage_epomaker_restore_path_plan_yes: 'kullanım: epomaker restore PATH [--plan|--yes] [VID PID]'
+cli.usage.usage_epomaker_screen_sync_vid_pid: 'kullanım: epomaker screen-sync VID PID [--monitor N] [--fps N] [--duration S] [--plan|--yes]'
+cli.usage.usage_epomaker_sled_vid_pid_get: 'kullanım: epomaker sled VID PID [--get] [--set ...] [--plan|--yes]'
+cli.usage.usage_epomaker_slot_write_vid_pid: 'kullanım: epomaker slot-write VID PID --slot N [--profile N] [--value HEX4] [--restore HEX4] [--yes]'
+cli.usage.usage_epomaker_variants_resolve_variant_command: 'kullanım: epomaker variants resolve <variant> <COMMAND_NAME>'
+cli.usage.usage_epomaker_vid_pid: 'kullanım: epomaker %{a0} VID PID [...]'
+cli.usage.usage_epomaker_wireless_status_vid_pid: 'kullanım: epomaker wireless status VID PID [--json]'
+cli.usage.via_export: 'kullanım: epomaker via-export VID PID --out FILE.json [--family via]'
+cli.usage.wireless_plan: 'kullanım: epomaker wireless plan --channel 1..5 | --pair 24g|bt | --target 24g|wired|cycle|bt1..bt5 [--slot N] [--profile N] [--layer base|fn] [--os win|mac|android|ios] [--family gen2|yc500] [--json]'
+cli.watch.subscribed_event_s_board_s: 'abone olundu: %{a0} olay [%{a1}], %{a2} kart%{a3}'
+cli.watch.subscription_refused: 'abonelik reddedildi: %{a0}'
+cli.wireless.bluetooth_channels_bluetooth1_5_target_0x00: 'Bluetooth kanalları: %{a0} (BLUETOOTH1..5 = hedef 0x00..0x04)'
+cli.wireless.command_set_connection_channel_does_not: 'komut : %{a0} içinde SET_CONNECTION_CHANNEL yok (kanal %{a1} doğrulandı ama çerçeve olmadan)'
+cli.wireless.command_set_connection_channel_does_not_2: 'komut : %{a0} içinde SET_CONNECTION_CHANNEL yok (eşleme/2.4G de 0x0E işlevidir)'
+cli.wireless.connection_as_a_key_function_tag: tuş işlevi olarak bağlantı (etiket 0x0E) — hiçbir şey gönderilmedi
+cli.wireless.connection_raw_byte_the_vendor_reads: 'bağlantı       : %{a0} (ham bayt; satıcı okur ve yorumlamaz)'
+cli.wireless.device_id_0x: 'device id     : %{a0} (0x%{a1})'
+cli.wireless.dry_run_nothing_was_sent: 'dry-run : hiçbir şey gönderilmedi'
+cli.wireless.family_expects_gen2_yc500_got: --family gen2|yc500 bekler, gelen %{a0}
+cli.wireless.firmware_major_minor: 'ürün yazılımı      : %{a0} (major %{a1} / minor %{a2})'
+cli.wireless.frame_slot_write_profile_slot_commit: 'çerçeve   : %{a0} (%{a1} slot write, profil %{a2}, yuva %{a3}, %{a4}, commit)'
+cli.wireless.function: 'işlev  : %{a0}'
+cli.wireless.layer_expects_base_fn_got: --layer base|fn bekler, gelen %{a0}
+cli.wireless.note_2_4g_dongle_status_is: 'not          : 2.4G dongle durumu 0xF7''dir — `epomaker status VID PID`'
+cli.wireless.os_expects_win_mac_android_ios: --os win|mac|android|ios bekler, gelen %{a0}
+cli.wireless.pair_expects_24g_bt_got: --pair 24g|bt bekler, gelen %{a0}
+cli.wireless.plan_write_the_connection_function_into: 'plan   : bağlantı işlevini keymap''e yaz — satıcı bağlantıyı böyle değiştirir'
+cli.wireless.raw_reply: 'ham yanıt : %{a0}'
+cli.wireless.reply_0x8f: 'yanıt 0x8F : %{a0}'
+cli.wireless.slot: 'yuva    : %{a0}'
+cli.wireless.slot_mode_target: '  %{a0} yuva %{a1} mode=%{a2} hedef=%{a3}'
+cli.wireless.target_expects_24g_wired_cycle_bt1: --target 24g|wired|cycle|bt1..bt5 bekler, gelen %{a0}
+cli.wireless.unknown_wireless_subcommand: 'bilinmeyen wireless alt komutu: %{a0}
+
+
+  %{a1}'
+cli.wireless.wireless_plan: 'wireless plan: %{a0}'
+cli.wireless.wireless_plan_requires_channel_n_pair: 'wireless plan --channel N, --pair 24g|bt ya da --target ... gerektirir
+
+  %{a0}'
+cli.wireless.wireless_status_0x8f_no_reply: 'wireless status: 0x8F yanıtsız: %{a0}'
+cli.wireless.wireless_status_0x8f_reply_outside_the: 'wireless status: 0x8F düzen dışı yanıt: %{a0}'
+cli.wireless.wireless_status_did_not_open: 'wireless status: %{a0}:%{a1} açılamadı: %{a2}'
+cli.wireless.wireless_status_the_board_returned_the: 'wireless status: kart kendi 0x8F isteğini döndürdü (yankı) — durum yok. Dongle üzerinden 2.4G''de 0xF7 çerçevesi için `epomaker status` kullanın.'
+cli.write_path.applied: uygulandı
+cli.write_path.change_s_slot_s_macro_s: '%{a0} değişiklik: %{a1} yuva, %{a2} makro, %{a3} aydınlatma, kimlik %{a4}'
+cli.write_path.different: farklı
+cli.write_path.index_outside_the_layer_0_127: dizin %{a0} katman dışında (0..127)
+cli.write_path.invalid_lighting_speed: 'geçersiz aydınlatma hızı: %{a0}'
+cli.write_path.invalid_value: geçersiz değer `%{a0}`
+cli.write_path.lighting_writes_opcode_mode_brightness_colour: '  aydınlatma: opcode %{a0} yazar (mod %{a1}, parlaklık %{a2}, renk %{a3}%{a4}%{a5})'
+cli.write_path.macro_expects_macro_mode_index: makro macro:MOD,İNDEX bekler
+cli.write_path.no_byte_was_sent_without_yes: hiç bayt gönderilmedi (--yes olmadan)
+cli.write_path.nothing_to_write: yazılacak şey yok
+cli.write_path.profile_layer_slot_writes_opcode_bytes: '  profil %{a0} katman %{a1} yuva %{a2} → %{a3}: opcode %{a4} yazar (baytlar %{a5})'
+cli.write_path.profile_outside_the_protocol_0_7: profil %{a0} protokol dışında (0..7)
+cli.write_path.raw_expects_exactly_4_bytes: ham tam 4 bayt bekler
+cli.write_path.re_reads_with_opcode_to_check: '    denetlemek için %{a1} opcode ile %{a0} yeniden okur'
+cli.write_path.same: aynı
+cli.write_path.slot_of_profile_is_the_fn: '%{a1} profilinin %{a0} yuvası Fn tuşudur ([0x0A,0x01,0x00,0x00]); satıcı Fn''i yeniden eşlemeye izin vermez (Fn按键无法修改)'
+cli.write_path.the_re_read_file_is_not: yeniden okunan dosya yazılan yedek değildir
+cli.write_path.write_opcodes_verify: 'yazma opcode''ları: %{a0} | doğrulama: %{a1}'
+cli.write_path.write_plan_write_s: 'Yazma planı (%{a0}): %{a1} yazma'
+cli.data.unknown: bilinmiyor
+cli.table.field: alan
+cli.table.value: değer
+cli.table.origin: kaynak
+cli.table.write: yazma
+cli.table.key: tuş
+cli.table.before: önce
+cli.table.after: sonra

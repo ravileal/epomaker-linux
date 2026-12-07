@@ -7114,6 +7114,7 @@ mod keyboard_i18n_parity {
 
     #[test]
     fn every_keyboard_batch_key_resolves_in_all_three_locales() {
+        crate::i18n::prime_backend();
         use rust_i18n::Backend as _;
         let mut missing: Vec<String> = Vec::new();
         for locale in crate::i18n::Locale::ALL {
