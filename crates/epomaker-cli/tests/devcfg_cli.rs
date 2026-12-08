@@ -91,8 +91,9 @@ fn o_plano_imprime_o_frame_e_nao_escreve() {
 
 #[test]
 fn um_par_ambiguo_e_recusado_antes_de_qualquer_frame() {
-    // 3151:5030 é gen2 e yc500 no catálogo: sem --family, nada é montado.
-    let (code, out, err) = run(&["profile", "3151", "5030", "--set", "1", "--plan"]);
+    // 39ab:9016 tem duas famílias no catálogo (yc500, gen2) e nenhum
+    // dispositivo HID correspondente: a recusa não depende de hardware conectado.
+    let (code, out, err) = run(&["profile", "39ab", "9016", "--set", "1", "--plan"]);
     assert_eq!(code, 1, "{out}\n{err}");
     assert!(err.contains("mais de uma família"), "{err}");
     assert!(out.is_empty(), "nada foi impresso como plano: {out}");

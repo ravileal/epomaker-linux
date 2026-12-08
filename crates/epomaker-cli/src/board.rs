@@ -61,13 +61,38 @@ impl Board {
 
     /// Placa resolvida no catálogo, com `--family` opcional.
     ///
-    /// Quando os registros do par USB apontam para mais de uma família, a
-    /// resolução recusa em vez de escolher a primeira: escolher errado
-    /// significa gravar com o opcode de outra família.
+    /// Quando os registros do par USB apontam para mais de uma família, o
+    /// product USB desambigua; `--family` explícito continua com prioridade.
     pub fn from_registry_with_family(
         vendor_id: u16,
         product_id: u16,
         requested: Option<BoardFamily>,
+    ) -> Result<Self, CliError> {
+        // Com `--family` o product não participa da decisão; evitar a
+        // enumeração mantém o caminho explícito intacto.
+        let product = if requested.is_some() {
+            None
+        } else {
+            usb_product(vendor_id, product_id)
+        };
+        Self::from_registry_with_family_and_product(
+            vendor_id,
+            product_id,
+            requested,
+            product.as_deref(),
+        )
+    }
+
+    /// Placa resolvida no catálogo, com `--family` e product USB opcionais.
+    ///
+    /// O product é a única evidência por placa quando vários modelos compartilham
+    /// o mesmo par VID/PID; a família vem do registro casado, nunca de uma
+    /// heurística de ordem.
+    pub fn from_registry_with_family_and_product(
+        vendor_id: u16,
+        product_id: u16,
+        requested: Option<BoardFamily>,
+        product: Option<&str>,
     ) -> Result<Self, CliError> {
         let registry = Registry::embedded();
         let records = registry.by_usb_ids(vendor_id, product_id);
@@ -90,18 +115,43 @@ impl Board {
                 }
             }
         }
-        let family = resolve_family(&candidates, requested)?;
 
-        let record = records
-            .iter()
-            .find(|record| family_of_registry(record.family()) == Some(family))
-            .or_else(|| records.first())
-            .expect("records não está vazio");
+        // Só desambigua quando há mais de uma família e nenhum `--family`.
+        let by_product = if requested.is_none() && candidates.len() > 1 {
+            product
+                .and_then(|product| {
+                    records
+                        .iter()
+                        .position(|record| product_matches(product, record.label()))
+                })
+                .and_then(|index| {
+                    let family = family_of_registry(records[index].family())?;
+                    if candidates.contains(&family) {
+                        Some((index, family))
+                    } else {
+                        None
+                    }
+                })
+        } else {
+            None
+        };
+
+        let (family, selected) = match by_product {
+            Some((index, family)) => (family, index),
+            None => {
+                let family = resolve_family(&candidates, requested)?;
+                let index = records
+                    .iter()
+                    .position(|record| family_of_registry(record.family()) == Some(family))
+                    .unwrap_or(0);
+                (family, index)
+            }
+        };
         let variant = variant_of_family(family);
         Ok(Self::new(
             vendor_id,
             product_id,
-            record.label().to_string(),
+            records[selected].label().to_string(),
             variant,
         ))
     }
@@ -274,4 +324,134 @@ pub fn backup_dir() -> PathBuf {
         .join("share")
         .join("epomaker")
         .join("backups")
+}
+
+/// Product USB da primeira interface HID do par VID/PID.
+///
+/// `None` quando o HID não está disponível: a resolução volta à ambiguidade
+/// original em vez de inventar uma família.
+fn usb_product(vendor_id: u16, product_id: u16) -> Option<String> {
+    epomaker_hid::discovery::enumerate()
+        .ok()?
+        .into_iter()
+        .find(|interface| {
+            interface.vendor_id == vendor_id
+                && interface.product_id == product_id
+                && matches!(interface.product.as_deref(), Some(product) if !product.trim().is_empty())
+        })
+        .and_then(|interface| interface.product)
+}
+
+/// Tokens normalizados de product USB ou label do catálogo, sem prefixo de
+/// fabricante. Adaptado de `epomaker-gui/src/device.rs` (`product_tokens`).
+fn product_tokens(value: &str) -> Vec<String> {
+    value
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty() && *token != "epomaker")
+        .map(str::to_string)
+        .collect()
+}
+
+/// Casamento por tokens normalizados, com a forma concatenada para products
+/// sem espaços. Adaptado de `epomaker-gui/src/device.rs` (`product_matches`).
+fn product_matches(product: &str, label: &str) -> bool {
+    let wanted = product_tokens(product);
+    if wanted.is_empty() {
+        return false;
+    }
+    let offered = product_tokens(label);
+    wanted.iter().all(|token| offered.contains(token))
+        || offered.concat().contains(&wanted.concat())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VID: u16 = 0x3151;
+    const PID: u16 = 0x5030;
+
+    #[test]
+    fn product_he65_v2_resolves_gen2_without_family_flag() {
+        let board = Board::from_registry_with_family_and_product(
+            VID,
+            PID,
+            None,
+            Some("HE65 V2"),
+        )
+        .unwrap_or_else(|err| panic!("HE65 V2 deve resolver sem --family: {err:?}"));
+        assert_eq!(board.family, Some(BoardFamily::RoyuanGen2));
+        assert_eq!(board.variant, ProtocolVariant::RoyuanGen2);
+        assert!(board.model.contains("HE65 V2"), "model={}", board.model);
+    }
+
+    #[test]
+    fn product_g84_he_resolves_its_own_catalogue_family() {
+        // O catálogo embutido classifica "EPOMAKER G84 HE" como gen2 hoje; o
+        // contrato é seguir a família do registro casado, não uma suposição.
+        let expected = Registry::embedded()
+            .by_usb_ids(VID, PID)
+            .into_iter()
+            .find(|record| record.label() == "EPOMAKER G84 HE")
+            .and_then(|record| family_of_registry(record.family()))
+            .expect("G84 HE deve estar no catálogo");
+        let board = Board::from_registry_with_family_and_product(VID, PID, None, Some("G84 HE"))
+            .unwrap_or_else(|err| panic!("G84 HE deve resolver sem --family: {err:?}"));
+        assert_eq!(board.family, Some(expected));
+        assert_eq!(board.variant, variant_of_family(expected));
+        assert!(board.model.contains("G84 HE"), "model={}", board.model);
+    }
+
+    #[test]
+    fn absent_or_unknown_product_stays_ambiguous() {
+        for product in [None, Some(""), Some("desconhecido")] {
+            let result = Board::from_registry_with_family_and_product(VID, PID, None, product);
+            assert!(
+                matches!(result, Err(CliError::FamilyAmbiguous { .. })),
+                "product {product:?} não deve desambiguar: {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn explicit_family_wins_over_conflicting_product() {
+        let board = Board::from_registry_with_family_and_product(
+            VID,
+            PID,
+            Some(BoardFamily::RoyuanGen2),
+            Some("G84 HE"),
+        )
+        .unwrap_or_else(|err| panic!("--family explícito deve vencer: {err:?}"));
+        assert_eq!(board.family, Some(BoardFamily::RoyuanGen2));
+    }
+
+    #[test]
+    fn family_validation_still_rejects_a_family_not_in_the_catalogue() {
+        let result = Board::from_registry_with_family_and_product(
+            VID,
+            PID,
+            Some(BoardFamily::Via),
+            Some("HE65 V2"),
+        );
+        assert!(
+            matches!(result, Err(CliError::FamilyMismatch { .. })),
+            "family fora dos candidatos deve ser recusada: {result:?}"
+        );
+    }
+
+    #[test]
+    fn product_tokens_are_case_insensitive_and_ignore_vendor_and_spaces() {
+        for product in ["he65 v2", "HE65V2", "EPOMAKER HE65 V2"] {
+            let board = Board::from_registry_with_family_and_product(
+                VID,
+                PID,
+                None,
+                Some(product),
+            )
+            .unwrap_or_else(|err| panic!("product {product:?} deve resolver: {err:?}"));
+            assert_eq!(board.family, Some(BoardFamily::RoyuanGen2), "{product}");
+            assert!(board.model.contains("HE65 V2"), "{}", board.model);
+        }
+    }
 }
