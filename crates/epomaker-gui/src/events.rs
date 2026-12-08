@@ -724,6 +724,9 @@ impl GuiApp {
                     error,
                 ));
             }
+            // The global-effect handler lives with the rest of the app state
+            // (app.rs); this arm only routes the worker's single result.
+            Msg::LightSent(result) => self.handle_light_sent(result),
             Msg::SledRead(Ok(reading)) => {
                 let present = reading.param.is_some();
                 self.pages.light.sled_error = if present {

@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use epomaker_hid::{op, Transport, REPORT_LEN};
+use epomaker_hid::{op, packet, Transport, REPORT_LEN};
 use ch585_codec::buttons::{self, ButtonFunction};
 use ch585_codec::recoil;
 use epomaker_ops::{
@@ -19,7 +19,7 @@ use epomaker_ops::{
 };
 use royuan_codec::fn_layer::{fn_read_frames, FN_BYTES, FN_PAGES};
 use royuan_codec::kboption;
-use royuan_codec::led::SledParam;
+use royuan_codec::led::{LedParam, SledParam, LED_FRAME_USED};
 use royuan_codec::macro_blob::{encode_macro_read, join_macro_pages, MACRO_READ_PAGES};
 use royuan_codec::macro_edit::{Macro, MACRO_SLOTS, SLOT_BYTES};
 use royuan_codec::magnetic::{MagneticField, MagneticModel};
@@ -48,8 +48,8 @@ use crate::settings::{
     ConfirmedSetting, SettingIo, SettingOutcome, SettingsSnapshot,
 };
 use crate::light_page::{
-    LayerOutcome, LayerReading, LightVerdict, PowerSaveOutcome, PowerSavePlan, PowerSaveReading,
-    SledOutcome, SledPlan, SledReading,
+    LayerOutcome, LayerReading, LightOutcome, LightPlan, LightVerdict, PowerSaveOutcome,
+    PowerSavePlan, PowerSaveReading, SledOutcome, SledPlan, SledReading,
 };
 use crate::perkey_layer::LayerPlan;
 
@@ -775,6 +775,72 @@ pub fn write_setting(accepted: &ConfirmedSetting) -> Result<SettingOutcome, Stri
     let _ = io.transport.get(op::IDENTIFY, &[]);
     std::thread::sleep(Duration::from_millis(10));
     Ok(crate::settings::execute(&mut io, accepted))
+}
+
+// ---------------------------------------------------------------------------
+// Global effect: SET_LEDPARAM 0x07 / GET_LEDPARAM 0x87
+// ---------------------------------------------------------------------------
+
+/// One `0x87` read. `None` means the board echoed the request — no state, not a
+/// remembered value.
+///
+/// The request carries the Bit7 checksum at byte 7, like every GET in the
+/// vendor app and in the CLI. `LedParam::request` is a bare frame and the board
+/// answers it with an echo, so it cannot be used to read state back.
+fn read_led_on(transport: &Transport, family: Family) -> Result<Option<LedParam>, String> {
+    let request = packet(family.ledparam_get(), &[]);
+    let reply = transport
+        .exchange_raw(request, 30)
+        .map_err(|error| format!("0x87: {error}"))?;
+    if reply == request {
+        return Ok(None);
+    }
+    LedParam::decode(family, &reply)
+        .map(Some)
+        .map_err(|error| format!("0x87: {error}"))
+}
+
+/// The frame in the same hex form the confirmation dialog shows, so a
+/// mismatch names the bytes compared instead of a guessed description.
+fn led_frame_hex(param: &LedParam, family: Family) -> String {
+    param
+        .encode_set_checked(family)
+        .map(|frame| frame::hex(&frame[..LED_FRAME_USED]))
+        .unwrap_or_else(|_| format!("{param:?}"))
+}
+
+/// Send one `SET_LEDPARAM` frame and read `0x87` back in the same session.
+/// Dry-run returns before any transport is opened.
+pub fn send_lighting(plan: &LightPlan) -> Result<LightOutcome, String> {
+    if plan.dry_run {
+        return Ok(LightOutcome::simulated(plan));
+    }
+    let transport =
+        Transport::open(plan.vendor_id, plan.product_id).map_err(|error| error.to_string())?;
+    let _ = transport.get(op::IDENTIFY, &[]);
+    std::thread::sleep(Duration::from_millis(10));
+    let before = read_led_on(&transport, plan.family)?;
+    let frame = plan.frames.first().ok_or("0x07: no frame in plan")?;
+    transport
+        .send(frame)
+        .map_err(|error| format!("0x07: {error}"))?;
+    // The vendor's settle time before the read-back.
+    std::thread::sleep(Duration::from_millis(100));
+    let after = read_led_on(&transport, plan.family)?;
+    let verdict = match after {
+        None => LightVerdict::Unverified,
+        Some(seen) if seen == plan.param => LightVerdict::Verified,
+        Some(seen) => LightVerdict::Mismatch {
+            expected: led_frame_hex(&plan.param, plan.family),
+            got: led_frame_hex(&seen, plan.family),
+        },
+    };
+    Ok(LightOutcome {
+        sent: true,
+        before,
+        after,
+        verdict,
+    })
 }
 
 // ---------------------------------------------------------------------------

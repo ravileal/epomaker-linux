@@ -13,8 +13,9 @@
 //! * the main plan carries the exact `SET_LEDPARAM` report, built by the codec;
 //!   its mode byte is validated against the family's `Effect` table
 //!   (`Effect::from_id`), so an id the board does not accept is a typed refusal,
-//!   never a remapped mode. [`LightPlan::send`] still refuses with a typed
-//!   error, because this GUI has no write route for `0x07`;
+//!   never a remapped mode. [`LightPlan::send`] goes through the session's one
+//!   worker slot: `SET_LEDPARAM 0x07` followed by a `GET_LEDPARAM 0x87` read-back
+//!   in the same transport; dry-run opens no HID and reports a simulated verdict;
 //! * the side-light card builds a [`SledParam`] frame from the family's
 //!   [`SledEffect`] table and sends it through `SET_SLEDPARAM 0x08` on the one
 //!   worker slot, with dry-run and confirmation; `GET_SLEDPARAM 0x88` reads it
@@ -1676,14 +1677,10 @@ impl LightPlan {
         })
     }
 
-    /// Send the plan. There is no `SET_LEDPARAM` route in this GUI's session,
-    /// so this is a typed refusal and never a write: the CLI owns the only
-    /// proven path.
-    pub fn send(&self) -> Result<(), LightError> {
-        Err(LightError::NoEnginePath {
-            operation: "SET_LEDPARAM",
-            opcode: self.family.ledparam_set(),
-        })
+    /// Send the plan on the session's worker slot: `SET_LEDPARAM` then a
+    /// `GET_LEDPARAM` read-back in the same transport. A dry-run opens no HID.
+    pub fn send(&self) -> Result<LightOutcome, String> {
+        crate::session::send_lighting(self)
     }
 
     /// The 9 bytes the command actually uses, as hex.
@@ -1725,6 +1722,66 @@ impl LightPlan {
         )
         .into_owned()
     }
+}
+
+/// What the global-effect send produced. `before` and `after` are the two
+/// `0x87` readings around the one `0x07` frame, absent when the board echoed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LightOutcome {
+    pub sent: bool,
+    pub before: Option<LedParam>,
+    pub after: Option<LedParam>,
+    pub verdict: LightVerdict,
+}
+
+impl LightOutcome {
+    /// A dry-run outcome: no transport was opened.
+    pub fn simulated(plan: &LightPlan) -> Self {
+        Self {
+            sent: false,
+            before: plan.before,
+            after: None,
+            verdict: LightVerdict::Simulated,
+        }
+    }
+
+    /// The verdict with the two readings the operator can compare.
+    pub fn describe(&self) -> String {
+        let before = self.before.map(param_line).unwrap_or_else(|| {
+            t!("light.confirm.before_unread").into_owned()
+        });
+        let after = self.after.map(param_line).unwrap_or_else(|| {
+            t!("light.verdict.unverified").into_owned()
+        });
+        let verdict = match &self.verdict {
+            LightVerdict::Simulated => t!("light.verdict.simulated").into_owned(),
+            LightVerdict::Verified => t!("light.verdict.verified").into_owned(),
+            LightVerdict::Unverified => t!("light.verdict.unverified").into_owned(),
+            LightVerdict::Mismatch { expected, got } => t!(
+                "light.verdict.mismatch",
+                expected = expected,
+                got = got
+            )
+            .into_owned(),
+        };
+        t!(
+            "light.outcome.line",
+            verdict = verdict,
+            before = before,
+            after = after
+        )
+        .into_owned()
+    }
+}
+
+/// One reading in the outcome line, using the dialog's own mode/brightness row.
+fn param_line(param: LedParam) -> String {
+    t!(
+        "light.confirm.before_mode_line",
+        mode = param.mode,
+        brightness = param.brightness
+    )
+    .into_owned()
 }
 
 impl LayerPlan {
@@ -2409,6 +2466,8 @@ pub(crate) struct LightPage {
     pub(crate) read_error: Option<LightError>,
     /// The last plan the dialog accepted (dry-run or refused).
     pub(crate) last_plan: Option<LightPlan>,
+    /// The last global-effect outcome: verdict plus the two `0x87` readings.
+    pub(crate) last_outcome: Option<LightOutcome>,
     /// A local note for the shell's status line.
     pub(crate) notice: Option<(bool, String)>,
     /// HS state of the global colour field, kept next to the RGB it produces.
@@ -2456,6 +2515,7 @@ impl Default for LightPage {
             reading: None,
             read_error: None,
             last_plan: None,
+            last_outcome: None,
             notice: None,
             layer_reading: None,
             layer_error: None,
@@ -3418,7 +3478,9 @@ impl LightPage {
             None => t!("light.footer.opens_dialog").into_owned(),
         };
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            let note = if dry {
+            let note = if let Some(outcome) = &self.last_outcome {
+                t!("light.last_send", outcome = outcome.describe()).into_owned()
+            } else if dry {
                 t!("light.footer.preview_dry").into_owned()
             } else {
                 t!("light.footer.preview_live").into_owned()
@@ -4906,8 +4968,8 @@ impl GuiApp {
     }
 
     /// The only place a lighting confirmation becomes work. A dry-run plan is
-    /// stored and reported; a real send hits the typed refusal, because the
-    /// session has no 0x07 route.
+    /// stored and reported; a real send goes through the one worker slot,
+    /// `SET_LEDPARAM 0x07` then a `GET_LEDPARAM 0x87` read-back in one session.
     pub(crate) fn execute_light_plan(&mut self, plan: LightPlan) {
         if let Err(refusal) = gate_write(self.advanced, plan.dry_run) {
             self.publish_refusal(crate::notice::Domain::Light, &refusal);
@@ -4926,28 +4988,27 @@ impl GuiApp {
             return;
         }
         if plan.dry_run {
+            let outcome = LightOutcome::simulated(&plan);
             self.pages.light.last_plan = Some(plan.clone());
+            self.pages.light.last_outcome = Some(outcome.clone());
             self.publish(crate::notice::Notice::simulated(
                 crate::notice::Domain::Light,
                 0,
-                t!("light.exec.plan_light_mounted", plan = plan.describe()).into_owned(),
+                outcome.describe(),
             ));
             return;
         }
-        match plan.send() {
-            Ok(()) => self.publish(crate::notice::Notice::refused(
+        let (tx, rx) = channel();
+        let worker = plan.clone();
+        std::thread::spawn(move || {
+            let result = worker.send().map(|outcome| (outcome, worker));
+            let _ = tx.send(Msg::LightSent(result));
+        });
+        if let Err(error) = self.start(t!("light.exec.sending_light").into_owned(), rx) {
+            self.publish(crate::notice::Notice::io_failed(
                 crate::notice::Domain::Light,
-                crate::notice::NoticeCode::Unsupported,
-                t!("light.exec.no_route_unexpected").into_owned(),
-            )),
-            Err(error) => {
-                self.pages.light.last_plan = Some(plan);
-                self.publish(crate::notice::Notice::refused(
-                    crate::notice::Domain::Light,
-                    crate::notice::NoticeCode::Unsupported,
-                    error.to_string(),
-                ));
-            }
+                error,
+            ));
         }
     }
 
@@ -5244,20 +5305,138 @@ mod tests {
 
     // ----------------------------------------------------- typed refusals
     #[test]
-    fn enviar_sem_motor_e_recusa_tipada_e_nao_envia() {
+    fn enviar_plano_tem_rota_de_escrita() {
         let _locale_guard = crate::i18n::locale_test_lock();
         crate::i18n::set(crate::i18n::Locale::PtBr);
-        let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, false).expect("plano");
-        match plan.send() {
-            Err(LightError::NoEnginePath { operation, opcode }) => {
-                assert_eq!(operation, "SET_LEDPARAM");
-                assert_eq!(opcode, 0x07);
-            }
-            other => panic!("esperava NoEnginePath, veio {other:?}"),
+        let dry = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
+        let live = LightPlan::prepare(Some(&demo_board()), &draft(), None, false).expect("plano");
+        let dry_result = dry.send();
+        assert!(
+            dry_result.is_ok(),
+            "dry-run da rota 0x07 não pode ser recusa: {dry_result:?}"
+        );
+        assert!(
+            matches!(
+                &dry_result,
+                Ok(LightOutcome {
+                    sent: false,
+                    verdict: LightVerdict::Simulated,
+                    ..
+                })
+            ),
+            "dry-run deve devolver veredito simulado: {dry_result:?}"
+        );
+        let live_result = format!("{:?}", live.send());
+        assert!(
+            !live_result.contains("NoEnginePath"),
+            "a rota 0x07 não pode devolver NoEnginePath: {live_result}"
+        );
+    }
+
+    #[test]
+    fn modal_do_efeito_global_diz_codec_e_releitura() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        let live = LightPlan::prepare(Some(&demo_board()), &draft(), None, false).expect("plano");
+        let view = confirm_view_light(&live);
+        let warning = view.warning.unwrap_or_default();
+        assert!(warning.contains("codec"), "{warning}");
+        assert!(warning.contains("releitura"), "{warning}");
+        assert!(!warning.contains("sem rota"), "{warning}");
+        assert!(!warning.contains("plano é simulado"), "{warning}");
+        assert!(view.primary.contains("Enviar"), "{}", view.primary);
+        assert!(!view.primary.contains("Simular"), "{}", view.primary);
+
+        let dry = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
+        let dry_view = confirm_view_light(&dry);
+        assert!(dry_view.primary.contains("Simular"), "{}", dry_view.primary);
+        assert!(
+            dry_view.primary.contains("nada é enviado"),
+            "{}",
+            dry_view.primary
+        );
+        let note = dry_view.note.unwrap_or_default();
+        assert!(note.contains("nada é enviado"), "{note}");
+    }
+
+    #[test]
+    fn envio_global_cobre_antes_durante_e_depois() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        let mut app = GuiApp::for_test();
+        app.advanced = true;
+        app.dry_run = false;
+        app.boards = vec![demo_board()];
+        app.selection = Some(Selection::Device(0));
+        let board = app.board();
+        let plan = LightPlan::prepare(board.as_ref(), &draft(), None, false).expect("plano");
+
+        // ANTES: nada enviado, nenhum veredito, aviso sem rota fora do modal.
+        assert!(app.job.is_none());
+        assert!(app.pages.light.last_outcome.is_none());
+        let warning = confirm_view_light(&plan).warning.unwrap_or_default();
+        assert!(!warning.contains("sem rota"), "{warning}");
+
+        // DURANTE: rótulo de envio no slot único, veredito ainda ausente.
+        app.execute_light_plan(plan.clone());
+        let label = app.job.as_ref().map(|job| job.label.clone()).unwrap_or_default();
+        assert!(label.contains("efeito global"), "{label}");
+        assert!(app.pages.light.last_outcome.is_none());
+
+        // DEPOIS: before/after e veredito publicados; nenhum aviso de sem rota.
+        let outcome = LightOutcome {
+            sent: true,
+            before: Some(plan.param),
+            after: Some(plan.param),
+            verdict: LightVerdict::Verified,
+        };
+        let line = outcome.describe();
+        assert!(line.contains("leitura de volta confere"), "{line}");
+        assert!(line.contains("antes") && line.contains("depois"), "{line}");
+        assert!(line.contains("modo"), "{line}");
+        app.handle(Msg::LightSent(Ok((outcome.clone(), plan.clone()))));
+        assert_eq!(app.pages.light.last_outcome, Some(outcome));
+        let (ok, status) = app.status.last().cloned().expect("linha de status");
+        assert!(ok && status.contains("leitura de volta confere"), "{status}");
+        assert!(!status.contains("sem rota"), "{status}");
+    }
+
+    #[test]
+    fn todos_os_vereditos_do_envio_global_e_a_falha_de_hid_publicam_linha() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        crate::i18n::set(crate::i18n::Locale::PtBr);
+        let plan = LightPlan::prepare(Some(&demo_board()), &draft(), None, true).expect("plano");
+        for verdict in [
+            LightVerdict::Simulated,
+            LightVerdict::Verified,
+            LightVerdict::Unverified,
+            LightVerdict::Mismatch {
+                expected: "07".into(),
+                got: "08".into(),
+            },
+        ] {
+            let mut app = GuiApp::for_test();
+            let outcome = LightOutcome {
+                sent: !matches!(verdict, LightVerdict::Simulated),
+                before: None,
+                after: None,
+                verdict: verdict.clone(),
+            };
+            app.handle(Msg::LightSent(Ok((outcome.clone(), plan.clone()))));
+            let (ok, text) = app.status.last().cloned().expect("status");
+            assert_eq!(
+                ok,
+                matches!(verdict, LightVerdict::Simulated | LightVerdict::Verified),
+                "{text}"
+            );
+            assert_eq!(app.pages.light.last_outcome, Some(outcome));
+            assert!(!text.contains("sem rota"), "{text}");
         }
-        let text = plan.send().unwrap_err().to_string();
-        assert!(text.contains("nenhum frame foi enviado"), "{text}");
-        assert!(text.contains("epomaker lighting"), "{text}");
+        let mut app = GuiApp::for_test();
+        app.handle(Msg::LightSent(Err("0x87: eco".into())));
+        let (ok, text) = app.status.last().cloned().expect("status");
+        assert!(!ok && text.contains("0x87: eco"), "{text}");
+        assert!(app.pages.light.last_outcome.is_none());
     }
 
     #[test]
@@ -7153,6 +7332,7 @@ mod tests {
             "light.key_editor.led_out_of_table",
             "light.key_editor.click_hint",
             "light.last_send",
+            "light.outcome.line",
             "light.footer.need_royuan_board",
             "light.footer.opens_dialog",
             "light.footer.preview_dry",
@@ -7230,6 +7410,7 @@ mod tests {
             "light.exec.sending_layer",
             "light.exec.plan_sled_mounted",
             "light.exec.sending_sled",
+            "light.exec.sending_light",
             "light.exec.plan_power_save_mounted",
             "light.exec.sending_power_save",
             "light.confirm.light_title",

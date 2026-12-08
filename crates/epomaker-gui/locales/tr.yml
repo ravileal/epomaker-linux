@@ -681,6 +681,7 @@ light.key_editor.applied: renk yalnızca %{label} üzerine uygulandı, taslakta
 light.key_editor.led_out_of_table: 'tablonun ölçtüğü dışında LED %{slot}: hiçbir şey boyanmadı'
 light.key_editor.click_hint: yalnızca onu boyamak için klavyede tuşa tıklayın
 light.last_send: 'son gönderim: %{outcome}'
+light.outcome.line: "%{verdict} · önce %{before} · sonra %{after}"
 light.footer.need_royuan_board: 'ROYUAN ailesinden kart seçin: onsuz 0x07 çerçevesi kurulmaz'
 light.footer.opens_dialog: tam çerçeveyle iletişim kutusunu açar; onaydan önce hiçbir şey gönderilmez
 light.footer.preview_dry: 'önizleme: hiçbir şey gönderilmez; klavyedeki renk efektin yıkamasıdır'
@@ -758,6 +759,7 @@ light.exec.plan_layer_mounted: tuş başına katman planı kuruldu (%{plan})
 light.exec.sending_layer: tuş başına katman gönderiliyor (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: yan ışık planı kuruldu (%{plan})
 light.exec.sending_sled: yan ışık gönderiliyor (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "küresel efekt gönderiliyor (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: power save planı kuruldu (%{plan})
 light.exec.sending_power_save: power save gönderiliyor (SET_KBOPTION 0x06)
 light.confirm.light_title: aydınlatma · %{model}
@@ -766,7 +768,7 @@ light.confirm.before_mode_line: mod %{mode} · parlaklık %{brightness}
 light.confirm.before_unread: bu GUI'de okunmadı (0x87 yolu yok)
 light.confirm.light_frame_caption: 'SET_LEDPARAM çerçevesi — [07, mod, hız, parlaklık, (option<<4)|flags, R, G, B, ck8]:'
 light.confirm.light_hint: bir çerçeve; yol varsa önce ve sonra okuma · keymap okunmaz
-light.confirm.light_warning: 'Donanımda doğrulanmadı: çerçeve codec''ten gelir (led.rs, SET_LEDPARAM), bu karttaki yakalamadan değil. Bu GUI''de 0x07 yazma yolu yok: plan simüle edilir.'
+light.confirm.light_warning: "Donanımda doğrulanmadı: çerçeve codec'ten gelir (led.rs, SET_LEDPARAM), bu karttaki yakalamadan değil. Yazma artık gönderimden sonra karşılaştırma için 0x07'yi geri okur."
 light.confirm.light_note_dry: 'önizleme: Onayla''dan önce hiçbir şey gönderilmez. Simüle et yalnızca çerçeveyi çizer.'
 light.confirm.light_note_live: 'önizleme: Onayla''dan önce hiçbir şey gönderilmez — bu iletişim kutusu tam çerçeveyi gösterir.'
 light.confirm.sled_title: yan ışık · %{model}

@@ -1157,7 +1157,7 @@ light.confirm.light_hint: one frame; 再読み取り 前に と 後に when the 
 light.confirm.light_note_dry: 'preview: 何も送信されません 前に 確認. Simulate only draws the frame.'
 light.confirm.light_note_live: 'preview: 何も送信されません 前に 確認 — this dialog shows the exact frame.'
 light.confirm.light_title: lighting · %{model}
-light.confirm.light_warning: '実機未検証: the frame comes から the codec (led.rs, SET_LEDPARAM), not から a capture on this 基板. This GUI has no 0x07 write route: the plan is simulated.'
+light.confirm.light_warning: "実機未検証: フレームはコーデック（led.rs、SET_LEDPARAM）から来ており、この基板でのキャプチャではありません。書き込みは送信後に比較のため 0x07 を読み直します。"
 light.confirm.no_wire_id: 'なし: id nesta ファミリー'
 light.confirm.pages_of: '%{pages} de %{total} bytes, a 最後 あり: %{last}'
 light.confirm.power_save_frame_caption: 'frame SET_KBOPTION — [06, channel, bitfield, fn, power 保存, 0, 0, ck8]:'
@@ -1213,6 +1213,7 @@ light.exec.reading_sled: 読み取り中 side light (GET_SLEDPARAM 0x88)
 light.exec.sending_layer: 送信中 per-キー レイヤー (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.sending_power_save: 送信中 power 保存 (SET_KBOPTION 0x06)
 light.exec.sending_sled: 送信中 side light (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "グローバル効果を送信中 (SET_LEDPARAM 0x07)"
 light.field.brightness: 明るさ
 light.field.channel: チャンネル
 light.field.effect: エフェクト
@@ -1237,6 +1238,7 @@ light.key_editor.read_board: 基板から読み取る
 light.key_editor.read_needs_board: 0x8C 読み取り needs a selected 基板
 light.key_editor.selected_line: '%{label} · LED %{slot}'
 light.last_send: 'último envio: %{outcome}'
+light.outcome.line: "%{verdict} · 変更前 %{before} · 変更後 %{after}"
 light.layer.echo_reason: 基板 does not answer the per-キー レイヤー read; the frame comes back as an echo
 light.layer.hw_warning: 'per-キー レイヤー 書き込み中 is the codec frame, but it has not been 再読み取り on this 基板 yet: treat it as not 確認ed in hardware'
 light.layer.line_read: 'レイヤー read: the per-キー 編集or と plan are active'

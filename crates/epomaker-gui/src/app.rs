@@ -339,6 +339,16 @@ pub(crate) enum Msg {
             String,
         >,
     ),
+    /// `SET_LEDPARAM 0x07` then `GET_LEDPARAM 0x87` of the global effect.
+    LightSent(
+        Result<
+            (
+                crate::light_page::LightOutcome,
+                crate::light_page::LightPlan,
+            ),
+            String,
+        >,
+    ),
     /// `GET_SLEDPARAM 0x88` of the side light.
     SledRead(Result<crate::light_page::SledReading, String>),
     SledSent(Result<(crate::light_page::SledOutcome, crate::light_page::SledPlan), String>),
@@ -1015,6 +1025,50 @@ impl GuiApp {
     /// Publica a recusa de um gate, com o motivo medido e o código do catálogo.
     pub(crate) fn publish_refusal(&mut self, domain: crate::notice::Domain, refusal: &Refusal) {
         self.publish(crate::notice::Notice::refused_gate(domain, refusal));
+    }
+
+    /// The global-effect worker result: one status line per verdict, then the
+    /// before/after outcome the Light tab renders. Mirrors the side-light path.
+    pub(crate) fn handle_light_sent(
+        &mut self,
+        result: Result<
+            (crate::light_page::LightOutcome, crate::light_page::LightPlan),
+            String,
+        >,
+    ) {
+        use crate::light_page::LightVerdict;
+        use crate::notice::{Domain, Notice};
+
+        match result {
+            Ok((outcome, plan)) => {
+                let frames = usize::from(outcome.sent);
+                match &outcome.verdict {
+                    LightVerdict::Verified => self.publish(Notice::landed_with(
+                        Domain::Light,
+                        frames,
+                        plan.describe(),
+                    )),
+                    LightVerdict::Simulated => self.publish(Notice::simulated(
+                        Domain::Light,
+                        frames,
+                        t!("light.verdict.simulated").into_owned(),
+                    )),
+                    LightVerdict::Unverified => self.publish(Notice::unconfirmed(
+                        Domain::Light,
+                        frames,
+                        t!("light.verdict.unverified").into_owned(),
+                    )),
+                    LightVerdict::Mismatch { expected, got } => self.publish(Notice::diverged(
+                        Domain::Light,
+                        frames,
+                        expected.clone(),
+                        got.clone(),
+                    )),
+                }
+                self.pages.light.last_outcome = Some(outcome);
+            }
+            Err(error) => self.publish(Notice::io_failed(Domain::Light, error)),
+        }
     }
     pub(crate) fn board(&self) -> Option<BoardInfo> {
         match self.selection {

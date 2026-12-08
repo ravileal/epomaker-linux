@@ -682,6 +682,7 @@ light.key_editor.applied: 초안에서 %{label}에만 색상을 적용했습니�
 light.key_editor.led_out_of_table: 'LED %{slot}이(가) 측정된 테이블 밖에 있습니다: 아무것도 칠해지지 않았습니다'
 light.key_editor.click_hint: 키보드에서 키를 클릭해 해당 키만 칠하세요
 light.last_send: '마지막 전송: %{outcome}'
+light.outcome.line: "%{verdict} · 이전 %{before} · 이후 %{after}"
 light.footer.need_royuan_board: 'ROYUAN 패밀리 보드를 선택하세요: 없으면 0x07 프레임이 구성되지 않습니다'
 light.footer.opens_dialog: 정확한 프레임이 있는 대화 상자를 엽니다; 확인 전에는 아무것도 전송되지 않습니다
 light.footer.preview_dry: '미리보기: 아무것도 전송되지 않습니다; 키보드의 색상은 효과 워시입니다'
@@ -759,6 +760,7 @@ light.exec.plan_layer_mounted: 키별 레이어 계획이 구성되었습니다(
 light.exec.sending_layer: 키별 레이어 전송 중(SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: 측면 조명 계획이 구성되었습니다(%{plan})
 light.exec.sending_sled: 측면 조명 전송 중(SET_SLEDPARAM 0x08)
+light.exec.sending_light: "전역 효과 전송 중 (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: 절전 계획이 구성되었습니다(%{plan})
 light.exec.sending_power_save: 절전 전송 중(SET_KBOPTION 0x06)
 light.confirm.light_title: 조명 · %{model}
@@ -767,7 +769,7 @@ light.confirm.before_mode_line: 모드 %{mode} · 밝기 %{brightness}
 light.confirm.before_unread: 이 GUI에서 읽지 않음(0x87 경로 없음)
 light.confirm.light_frame_caption: '프레임 SET_LEDPARAM — [07, mode, speed, brightness, (option<<4)|flags, R, G, B, ck8]:'
 light.confirm.light_hint: 프레임 1개; 경로가 있을 때 전후 읽기 · 키 맵은 읽지 않음
-light.confirm.light_warning: '하드웨어에서 검증되지 않음: 프레임은 코덱(led.rs, SET_LEDPARAM)에서 나온 것이며 이 보드에서 캡처한 것이 아닙니다. 이 GUI에는 0x07 쓰기 경로가 없습니다: 계획은 시뮬레이션됩니다.'
+light.confirm.light_warning: "하드웨어에서 검증되지 않음: 프레임은 코덱(led.rs, SET_LEDPARAM)에서 나온 것이며 이 보드에서 캡처한 것이 아닙니다. 이제 쓰기 후 비교를 위해 0x07을 다시 읽습니다."
 light.confirm.light_note_dry: '미리보기: 확인 전에는 아무것도 전송되지 않습니다. 시뮬레이션은 프레임만 그립니다.'
 light.confirm.light_note_live: '미리보기: 확인 전에는 아무것도 전송되지 않습니다 — 이 대화 상자는 정확한 프레임을 보여줍니다.'
 light.confirm.sled_title: 측면 조명 · %{model}

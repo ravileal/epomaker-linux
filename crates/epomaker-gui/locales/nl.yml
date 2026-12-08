@@ -681,6 +681,7 @@ light.key_editor.applied: kleur alleen toegepast op %{label}, in het concept
 light.key_editor.led_out_of_table: 'LED %{slot} buiten de gemeten tabel: er is niets geschilderd'
 light.key_editor.click_hint: klik op een toets op het toetsenbord om alleen die te schilderen
 light.last_send: 'laatste zending: %{outcome}'
+light.outcome.line: "%{verdict} · voor %{before} · na %{after}"
 light.footer.need_royuan_board: 'selecteer een bord van de familie ROYUAN: het frame 0x07 wordt zonder dat niet opgebouwd'
 light.footer.opens_dialog: opent het dialoogvenster met het exacte frame; er wordt niets verzonden vóór de bevestiging
 light.footer.preview_dry: 'preview: er wordt niets verzonden; de kleur op het toetsenbord is de was van het effect'
@@ -758,6 +759,7 @@ light.exec.plan_layer_mounted: plan van de laag per toets opgebouwd (%{plan})
 light.exec.sending_layer: laag per toets verzenden (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: plan van de zijverlichting opgebouwd (%{plan})
 light.exec.sending_sled: zijverlichting verzenden (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "verzenden van het globale effect (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: power-save-plan opgebouwd (%{plan})
 light.exec.sending_power_save: power save verzenden (SET_KBOPTION 0x06)
 light.confirm.light_title: verlichting · %{model}
@@ -766,7 +768,7 @@ light.confirm.before_mode_line: modus %{mode} · helderheid %{brightness}
 light.confirm.before_unread: niet gelezen in deze GUI (geen route van 0x87)
 light.confirm.light_frame_caption: 'frame SET_LEDPARAM — [07, modus, snelheid, helderheid, (optie<<4)|flags, R, G, B, ck8]:'
 light.confirm.light_hint: een frame; lezing ervoor en erna wanneer de route bestaat · geen keymap wordt gelezen
-light.confirm.light_warning: 'Niet geverifieerd op hardware: het frame komt uit de codec (led.rs, SET_LEDPARAM), niet uit een capture op dit bord. Deze GUI heeft geen schrijfpad voor 0x07: het plan wordt gesimuleerd.'
+light.confirm.light_warning: "Niet geverifieerd op hardware: het frame komt uit de codec (led.rs, SET_LEDPARAM), niet uit een capture op dit bord. De schrijfactie leest nu 0x07 terug voor vergelijking na het verzenden."
 light.confirm.light_note_dry: 'preview: er wordt niets verzonden vóór Bevestigen. Simuleren tekent alleen het frame.'
 light.confirm.light_note_live: 'preview: er wordt niets verzonden vóór Bevestigen — dit dialoogvenster toont het exacte frame.'
 light.confirm.sled_title: zijverlichting · %{model}

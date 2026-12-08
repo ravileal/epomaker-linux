@@ -681,6 +681,7 @@ light.key_editor.applied: couleur appliquée uniquement sur %{label}, en brouill
 light.key_editor.led_out_of_table: 'LED %{slot} hors de la table mesurée : rien n''a été peint'
 light.key_editor.click_hint: cliquez sur une touche du clavier pour peindre seulement celle-ci
 light.last_send: 'dernier envoi : %{outcome}'
+light.outcome.line: "%{verdict} · avant %{before} · après %{after}"
 light.footer.need_royuan_board: 'sélectionnez une carte ROYUAN : le frame 0x07 n''est pas monté sans elle'
 light.footer.opens_dialog: ouvre la boîte de dialogue avec le frame exact ; rien n'est envoyé avant confirmation
 light.footer.preview_dry: 'prévisualisation : rien n''est envoyé ; la couleur sur le clavier est l''effet lavé'
@@ -758,6 +759,7 @@ light.exec.plan_layer_mounted: schéma de couche par touche monté (%{plan})
 light.exec.sending_layer: envoi de la couche par touche (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: plan d'éclairage latéral monté (%{plan})
 light.exec.sending_sled: envoi de la lumière latérale (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "envoi de l'effet global (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: plan d'économie d'énergie monté (%{plan})
 light.exec.sending_power_save: envoi de power save (SET_KBOPTION 0x06)
 light.confirm.light_title: éclairage · %{model}
@@ -766,7 +768,7 @@ light.confirm.before_mode_line: mode %{mode} · luminosité %{brightness}
 light.confirm.before_unread: non lu dans cette interface utilisateur (sans route vers 0x87)
 light.confirm.light_frame_caption: 'trame SET_LEDPARAM — [07, mode, vitesse, luminosité, (option<<4)|drapeaux, R, G, B, ck8]:'
 light.confirm.light_hint: un frame ; lecture avant et après quand le chemin existe · aucune keymap n'est lue
-light.confirm.light_warning: 'Aucun vérification sur le matériel : le frame provient du codec (led.rs, SET_LEDPARAM), pas d''une capture sur cette carte. Cette interface n''a pas la route d''écriture 0x07 : l''exécution est simulée.'
+light.confirm.light_warning: "Non vérifié sur le matériel : la trame vient du codec (led.rs, SET_LEDPARAM), pas d'une capture sur cette carte. L'écriture relit maintenant 0x07 pour comparer après l'envoi."
 light.confirm.light_note_dry: 'préalable : rien n''est envoyé avant de confirmer. La simulation ne fait que dessiner le frame.'
 light.confirm.light_note_live: 'préalable : rien n''est envoyé avant de confirmer — ce dialogue affiche le frame exact.'
 light.confirm.sled_title: éclairage latéral · %{model}

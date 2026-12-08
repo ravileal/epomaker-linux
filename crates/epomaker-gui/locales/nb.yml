@@ -681,6 +681,7 @@ light.key_editor.applied: farge brukt bare på %{label}, i utkastet
 light.key_editor.led_out_of_table: 'LED %{slot} utenfor målt tabell: ingenting ble malt'
 light.key_editor.click_hint: klikk en tast på tastaturet for å kun male den
 light.last_send: 'siste sending: %{outcome}'
+light.outcome.line: "%{verdict} · før %{before} · etter %{after}"
 light.footer.need_royuan_board: 'velg et kort fra ROYUAN-familien: 0x07-rammen bygges ikke uten det'
 light.footer.opens_dialog: åpner dialogen med den eksakte rammen; ingenting sendes før bekreftelse
 light.footer.preview_dry: 'forhåndsvisning: ingenting sendes; fargen på tastaturet er effektens vask'
@@ -758,6 +759,7 @@ light.exec.plan_layer_mounted: plan for laget per tast bygget (%{plan})
 light.exec.sending_layer: sender laget per tast (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: plan for sidelys bygget (%{plan})
 light.exec.sending_sled: sender sidelys (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "sender den globale effekten (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: plan for strømsparemodus bygget (%{plan})
 light.exec.sending_power_save: sender strømsparemodus (SET_KBOPTION 0x06)
 light.confirm.light_title: belysning · %{model}
@@ -766,7 +768,7 @@ light.confirm.before_mode_line: modus %{mode} · lysstyrke %{brightness}
 light.confirm.before_unread: ikke lest i denne GUI-en (ingen vei for 0x87)
 light.confirm.light_frame_caption: 'SET_LEDPARAM-ramme — [07, modus, hastighet, lysstyrke, (valg<<4)|flagg, R, G, B, ck8]:'
 light.confirm.light_hint: én ramme; lesing før og etter når veien finnes · intet tastaturkart leses
-light.confirm.light_warning: 'Ikke verifisert i maskinvare: rammen kommer fra kodeken (led.rs, SET_LEDPARAM), ikke fra et opptak på dette kortet. Denne GUI-en har ingen skrivevei 0x07: planen simuleres.'
+light.confirm.light_warning: "Ikke verifisert i maskinvare: rammen kommer fra kodeken (led.rs, SET_LEDPARAM), ikke fra et opptak på dette kortet. Skrivingen leser nå 0x07 tilbake for sammenligning etter sending."
 light.confirm.light_note_dry: 'forhåndsvisning: ingenting sendes før Bekreft. Simulering tegner bare rammen.'
 light.confirm.light_note_live: 'forhåndsvisning: ingenting sendes før Bekreft — denne dialogen viser den eksakte rammen.'
 light.confirm.sled_title: sidelys · %{model}

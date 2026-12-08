@@ -743,6 +743,7 @@ light.key_editor.applied: colour 已应用 仅 to %{label}, in draft
 light.key_editor.led_out_of_table: 'LED %{slot} is 不 in measured table: 没有任何内容 was painted'
 light.key_editor.click_hint: 点击 a 按键 on 键盘 to paint justone
 light.last_send: 'last 发送: %{outcome}'
+light.outcome.line: "%{verdict} · 之前 %{before} · 之后 %{after}"
 light.footer.need_royuan_board: 'select a ROYUAN family 设备: 0x07 帧 is 不 built 无 one'
 light.footer.opens_dialog: 打开s dialogexact 帧; 不会发送任何内容 之前 确认ation
 light.footer.preview_dry: '预览: 不会发送任何内容; colour on 键盘 is 效果 wash'
@@ -820,6 +821,7 @@ light.exec.plan_layer_mounted: per-按键 层 plan built (%{plan})
 light.exec.sending_layer: 正在发送 per-按键 层 (SAVE_CUSTOM_LAYER 0x0C)
 light.exec.plan_sled_mounted: side-灯光 plan built (%{plan})
 light.exec.sending_sled: 正在发送 side 灯光 (SET_SLEDPARAM 0x08)
+light.exec.sending_light: "正在发送全局效果 (SET_LEDPARAM 0x07)"
 light.exec.plan_power_save_mounted: 已生成省电模式计划（%{plan}）
 light.exec.sending_power_save: 正在发送省电模式（SET_KBOPTION 0x06）
 light.confirm.light_title: 灯光 · %{model}
@@ -828,7 +830,7 @@ light.confirm.before_mode_line: 模式 %{mode} · 亮度 %{brightness}
 light.confirm.before_unread: 不 读取 in 此GUI (不 0x87 route)
 light.confirm.light_frame_caption: '帧 SET_LEDPARAM — [07, 模式, 速度, 亮度, (option<<4)|flags, R, G, B, ck8]:'
 light.confirm.light_hint: one 帧; 读取 返回 之前和之后 当 route exists · 不 按键map is 读取
-light.confirm.light_warning: 未在硬件上验证：该帧来自编解码器（led.rs，SET_LEDPARAM），而非此设备上的捕获。此 GUI 没有 0x07 写入路径：方案仅为模拟。
+light.confirm.light_warning: "未在硬件上验证：该帧来自编解码器（led.rs，SET_LEDPARAM），而非此设备上的捕获。写入现在会在发送后重新读取 0x07 进行比较。"
 light.confirm.light_note_dry: '预览: 不会发送任何内容 之前 确认. Simulate 仅 draws 帧.'
 light.confirm.light_note_live: '预览: 不会发送任何内容 之前 确认 — 此dialog shows exact 帧.'
 light.confirm.sled_title: side 灯光 · %{model}

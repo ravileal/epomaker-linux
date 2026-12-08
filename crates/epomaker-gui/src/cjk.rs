@@ -452,10 +452,24 @@ mod tests {
         let loaded = install_from(&mut fonts, &paths);
         if loaded {
             let proportional = &fonts.families[&FontFamily::Proportional];
-            assert_eq!(
-                proportional.last().map(String::as_str),
-                Some(FALLBACK_FONT),
-                "fallback goes behind the app face, never in front of it"
+            // Up to three faces are loaded, named `cjk-fallback`,
+            // `cjk-fallback-1`, ... — the suffix is a count, not a different
+            // family. They must form a tail behind the app's own face.
+            let last = proportional.last().map(String::as_str);
+            assert!(
+                matches!(last, Some(name) if name.starts_with(FALLBACK_FONT)),
+                "fallback goes behind the app face, never in front of it: {proportional:?}"
+            );
+            let first_fallback = proportional
+                .iter()
+                .position(|name| name.starts_with(FALLBACK_FONT))
+                .expect("a loaded fallback is in the family list");
+            assert!(first_fallback > 0, "the app face comes first: {proportional:?}");
+            assert!(
+                proportional[first_fallback..]
+                    .iter()
+                    .all(|name| name.starts_with(FALLBACK_FONT)),
+                "fallbacks stay together behind the app face: {proportional:?}"
             );
             assert!(fonts.font_data.contains_key(FALLBACK_FONT));
         } else {
@@ -587,6 +601,11 @@ mod tests {
         ("screen_canvas.rs", Some(2)),
         ("calibration_page.rs", Some(3)),
         ("light_page.rs", Some(21)),
+        // The three endonyms of the language selector (日本語/简体中文/한국어)
+        // are data returned by Locale::endonym() and fed to the picker, never
+        // text drawn directly by i18n.rs. Pin the count so a fourth literal
+        // has to justify itself here.
+        ("i18n.rs", Some(3)),
         // The vendor route names (指针设置/性能设置) live in the resolver the
         // route tests drive; the page itself navigates by `MouseCard`, so the
         // file draws no CJK of its own.
