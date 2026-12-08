@@ -3104,8 +3104,10 @@ impl LightPage {
                         self.colour_hs = hs;
                         self.draft.rgb = hs.to_rgb();
                     }
+                    // A paleta fica no popup: na linha visível os 7 swatches
+                    // estouravam a coluna e cobriam Brilho/Velocidade/Modo.
+                    colour_swatches(ui, theme, &mut self.draft.rgb);
                 });
-                colour_swatches(ui, theme, &mut self.draft.rgb);
             });
         }
 
@@ -5787,6 +5789,55 @@ mod tests {
             "Modo de reprodução termina em {:.1}, na divisória do rodapé {footer_top:.1}",
             mode.bottom()
         );
+    }
+
+    /// Custom Color keeps the visible row to the 18 px square plus `Cor...`.
+    /// With the popup closed the preset swatches must not be painted at all:
+    /// before the fix they overflowed the column onto Brilho/Velocidade/Modo.
+    #[test]
+    fn paleta_custom_color_fica_no_popup_e_nao_pinta_a_coluna() {
+        let _locale_guard = crate::i18n::locale_test_lock();
+        let mut app = GuiApp::for_test();
+        app.selection = Some(Selection::Demo);
+        app.tab = Tab::Light;
+        app.pages.light.tab = LightTab::Light;
+        app.pages.light.draft.random_color = false;
+        let paints = paint_light(&mut app);
+
+        // O padding do tema dá 48×32 px ao botão de 18 px: a paleta pintada
+        // na linha visível aparece como retângulo curto com cor da paleta.
+        let fills: Vec<Color32> = palette()
+            .iter()
+            .map(|(_, rgb)| Color32::from_rgb(rgb.r, rgb.g, rgb.b))
+            .collect();
+        let swatches: Vec<Rect> = paints
+            .iter()
+            .filter_map(|paint| match paint {
+                Paint::Rect { rect, fill }
+                    if fills.contains(fill) && rect.width() <= 80.0 && rect.height() <= 40.0 =>
+                {
+                    Some(*rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(swatches.is_empty(), "swatches fora do popup: {swatches:?}");
+
+        let menu = t!("light.colour.menu").into_owned();
+        assert!(
+            paints
+                .iter()
+                .any(|paint| matches!(paint, Paint::Text { text, .. } if *text == menu)),
+            "o botão {menu} saiu da linha visível"
+        );
+        for label in ["Brilho", "Velocidade", "Modo de reprodução"] {
+            assert!(
+                paints
+                    .iter()
+                    .any(|paint| matches!(paint, Paint::Text { text, .. } if text == label)),
+                "o rótulo {label} desapareceu"
+            );
+        }
     }
 
     // -------------------------------------------------------- page defaults
