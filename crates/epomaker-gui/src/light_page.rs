@@ -54,7 +54,8 @@
 //! brightness, speed, play mode) on the right, with the one `Confirmar` and the
 //! disabled `AI` badge in the card footer. `Restaurar padrão` sits in its own
 //! right-aligned row inside the card, and the per-key section lives in the
-//! `Light Edit` tab. No scroll at 1440×960.
+//! `Light Edit` tab. Every sub-tab scrolls in the same `ScrollArea`, so the
+//! taller content stays reachable at 1440×960.
 
 #[allow(unused_imports)]
 use crate::prelude::*;
@@ -1600,6 +1601,17 @@ impl LightDraft {
     }
 }
 
+/// Um clique da grade vira um campo validado do rascunho. `None` (hover, sem
+/// clique) não muda nada; um id ausente da tabela da família é uma recusa
+/// tipada do [`LightDraft::set_field`] e também não escreve no rascunho.
+fn apply_picked_effect(
+    draft: &mut LightDraft,
+    family: Family,
+    picked: Option<u8>,
+) -> Option<Result<u8, LightError>> {
+    picked.map(|id| draft.set_field(family, LightField::Effect, u16::from(id)))
+}
+
 /// How many keys a per-key plan may carry: 0 is refused, `max` is the board,
 /// `max + 1` is refused.
 pub fn check_key_count(count: usize, max: usize) -> Result<(), LightError> {
@@ -3099,7 +3111,19 @@ impl LightPage {
                 .color(p.text),
         );
         ui.add_space(theme.spacing.sm);
-        let _ = self.effect_grid(ui, theme, family, width);
+        let resolved = family.unwrap_or(Family::Gen2);
+        let picked = self.effect_grid(ui, theme, family, width);
+        if let Some(result) = apply_picked_effect(&mut self.draft, resolved, picked) {
+            match result {
+                Ok(id) => {
+                    self.notice = Some((
+                        true,
+                        format!("{}: {}", LightField::Effect.label(), effect_label(resolved, id)),
+                    ));
+                }
+                Err(error) => self.notice = Some((false, error.to_string())),
+            }
+        }
         if crate::debug::enabled() {
             ui.label(
                 RichText::new(
@@ -4759,7 +4783,6 @@ impl GuiApp {
         self.pages.light.geometry = self.pages.keyboard.layout;
         let request = {
             let page = &mut self.pages.light;
-            let own_scroll = page.tab != LightTab::Light;
             let dry = app_dry;
             // Cada sub-aba ocupa a MESMA área da página. No app só uma é
             // desenhada por quadro, então isto não muda a tela; na varredura de
@@ -4778,17 +4801,13 @@ impl GuiApp {
             // and its labels were clipped away).
             let area = egui::Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
             let mut body_ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
-            if own_scroll {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(&mut body_ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        page.body(ui, &theme, board.as_ref(), dry)
-                    })
-                    .inner
-            } else {
-                page.body(&mut body_ui, &theme, board.as_ref(), dry)
-            }
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(&mut body_ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    page.body(ui, &theme, board.as_ref(), dry)
+                })
+                .inner
         };
         if let Some((ok, text)) = self.pages.light.take_notice() {
             self.note(ok, text);
@@ -6564,6 +6583,121 @@ mod tests {
         assert_eq!(
             vendor_grid_boxes(origin, width, &cells, Some(22))[19].rect.max.y,
             none[19].rect.max.y
+        );
+    }
+
+    #[test]
+    fn clique_na_grade_valida_pela_tabela_da_familia_e_nao_escreve_id_recusado() {
+        // ANTES: Wave (id 4) é o efeito selecionado.
+        let mut form = draft();
+        form.effect = 4;
+        let before = form.clone();
+        assert_eq!(
+            CodecEffect::from_id(Family::Gen2, 4).expect("Wave no gen2"),
+            CodecEffect::Wave
+        );
+
+        // DURANTE: passar o mouse (sem clique) não tem id e não mexe no draft.
+        assert_eq!(apply_picked_effect(&mut form, Family::Gen2, None), None);
+        assert_eq!(form, before, "hover não pode trocar o efeito");
+        assert_eq!(form.effect, 4, "Wave continua selecionado durante o hover");
+
+        // DEPOIS: clique em Ripple (id 5) aplica o id e o publica como Ok.
+        assert_eq!(
+            apply_picked_effect(&mut form, Family::Gen2, Some(5)),
+            Some(Ok(5))
+        );
+        assert_eq!(form.effect, 5);
+        assert_ne!(form.effect, before.effect, "Wave saiu da seleção");
+        assert_eq!(
+            CodecEffect::from_id(Family::Gen2, 5).expect("Ripple no gen2"),
+            CodecEffect::Ripple
+        );
+        assert!(form.param(Family::Gen2).is_ok());
+
+        // Um id fora da tabela é recusa tipada: nada é escrito no draft.
+        let mut form = draft();
+        form.effect = 4;
+        let before = form.clone();
+        assert!(CodecEffect::from_id(Family::Yc500, 25).is_err());
+        assert_eq!(
+            apply_picked_effect(&mut form, Family::Yc500, Some(25)),
+            Some(Err(LightError::EffectRefused {
+                id: 25,
+                family: "yc500",
+                allowed: effects::mode_range(Family::Yc500),
+            }))
+        );
+        assert_eq!(form, before, "id recusado não pode mudar o draft");
+        assert_eq!(form.effect, 4, "Wave permanece após a recusa");
+
+        // O id 66 só existe no yc500: a mesma grade recusa na outra família.
+        let mut yc500 = draft();
+        assert_eq!(
+            apply_picked_effect(&mut yc500, Family::Yc500, Some(66)),
+            Some(Ok(66))
+        );
+        assert_eq!(yc500.effect, 66);
+        assert!(CodecEffect::from_id(Family::Gen2, 66).is_err());
+        let unchanged = yc500.clone();
+        assert!(matches!(
+            apply_picked_effect(&mut yc500, Family::Gen2, Some(66)),
+            Some(Err(LightError::EffectRefused { id: 66, .. }))
+        ));
+        assert_eq!(yc500, unchanged, "66 não entra no draft gen2");
+    }
+
+    #[test]
+    fn a_coluna_da_grade_aplica_o_id_clicado_e_a_aba_light_tem_scroll() {
+        let source = include_str!("light_page.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        // A coluna esquerda não pode descartar o que `effect_grid` devolveu.
+        let column = source
+            .split("fn light_effect_column(")
+            .nth(1)
+            .unwrap_or("")
+            .split("/// Coluna direita")
+            .next()
+            .unwrap_or("");
+        assert!(
+            column.contains("apply_picked_effect"),
+            "a coluna ainda descarta o id clicado"
+        );
+        assert!(
+            !column.contains("let _ = self.effect_grid"),
+            "o picked da grade voltou a ser descartado"
+        );
+        let helper = source
+            .split("fn apply_picked_effect(")
+            .nth(1)
+            .unwrap_or("");
+        assert!(
+            helper.contains("LightField::Effect"),
+            "o helper precisa validar pelo campo Effect"
+        );
+        assert!(
+            helper.contains("set_field(family"),
+            "o helper precisa passar pela validação do draft"
+        );
+
+        // A aba principal também rola: uma única ScrollArea para toda sub-aba.
+        let show_light = source
+            .split("pub(crate) fn show_light(")
+            .nth(1)
+            .unwrap_or("")
+            .split("if let Some((ok, text)) = self.pages.light.take_notice()")
+            .next()
+            .unwrap_or("");
+        assert!(
+            show_light.contains("ScrollArea::vertical()")
+                && show_light.contains(".auto_shrink([false, false])"),
+            "a aba Light precisa da ScrollArea com auto_shrink([false, false])"
+        );
+        assert!(
+            !show_light.contains("page.tab != LightTab::Light"),
+            "a ScrollArea não pode ser desligada na aba principal"
         );
     }
 
