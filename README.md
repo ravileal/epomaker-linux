@@ -92,10 +92,7 @@ More details: [`docs/PACKAGE-REPO.md`](docs/PACKAGE-REPO.md).
 You need a Rust toolchain (edition 2021) and a few Linux system libraries for HID/audio/screen/GUI support. See [`docs/INSTALL.md`](docs/INSTALL.md) for distro-specific dependency packages, udev permissions, and troubleshooting.
 
 ```bash
-# build the CLI
 CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker
-
-# or install CLI + GUI + service + tools with the helper script
 ./packaging/install.sh --prefix "$HOME/.local"
 ```
 
@@ -106,15 +103,14 @@ The install script builds release binaries, installs udev rules, man page, and s
 If you prefer to install just the binaries without the helper script, build in release mode and copy them into place.
 
 ```bash
-# build the CLI (add the GUI binary if you want it)
-CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker
-# CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker-gui
-
-# install into $HOME/.local/bin (no sudo needed)
+CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker --bin epomaker-gui
 install -Dm755 target/release/epomaker "$HOME/.local/bin/epomaker"
-# install -Dm755 target/release/epomaker-gui "$HOME/.local/bin/epomaker-gui"
+install -Dm755 target/release/epomaker-gui "$HOME/.local/bin/epomaker-gui"
+```
 
-# system-wide alternative (requires sudo)
+System-wide alternative:
+
+```bash
 sudo install -Dm755 target/release/epomaker /usr/local/bin/epomaker
 sudo install -Dm755 target/release/epomaker-gui /usr/local/bin/epomaker-gui
 ```
@@ -133,16 +129,9 @@ Make sure `$HOME/.local/bin` is in your `PATH` (add it to your shell profile if 
 Reads are the default. Writes are reversible and **never happen without `--yes`**.
 
 ```bash
-# discover connected devices
 ./target/release/epomaker discover
-
-# inspect a device (VID PID)
 ./target/release/epomaker identify 3151 5030
-
-# read keymap pages (profile 0, magnetic sub-profile 0)
 ./target/release/epomaker keymap-read 3151 5030 --profile 0 --son 0
-
-# write one key slot, then read it back (--yes is required for writes)
 ./target/release/epomaker slot-write 3151 5030 --slot 12 --value 00000500 --yes --restore 00000000
 ```
 
