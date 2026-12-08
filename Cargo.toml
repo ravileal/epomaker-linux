@@ -34,6 +34,13 @@ edition = "2021"
 version = "0.1.0"
 license = "MIT"
 
+# Rustc's release codegen at `opt-level = 3` balloons on the large CLI crate:
+# measured ~11 GB RSS and >34 min on `epomaker-cli`, enough to thrash a 32 GB
+# machine. `opt-level = 1` builds the same crate in under 5 min with a ~4.5 GB
+# peak, and this HID tool does not need peak runtime performance.
+[profile.release]
+opt-level = 1
+
 [workspace.dependencies]
 rust-i18n = "3"
 serde = { version = "1", features = ["derive"] }
