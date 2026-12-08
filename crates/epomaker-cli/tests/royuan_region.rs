@@ -25,6 +25,12 @@ const VID: u16 = 0x3151;
 const PID_YC500: u16 = 0x5038;
 const PID_GEN2: u16 = 0x5041;
 
+/// Captura de hardware da HE65 V2 (schema 2), não incluída no repo público.
+const REAL_SCHEMA2_CAPTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../proofs/he65v2-schema2.epbk"
+);
+
 /// Firmware falso: estado + os opcodes que passaram pelo fio.
 struct FakeBoard {
     family: Family,
@@ -754,11 +760,7 @@ fn decode_macro_frames(frames: &[[u8; REPORT_LEN]]) -> Vec<u8> {
 
 /// A região `macros` da captura real da HE65 V2 (schema 2).
 fn real_macro_region() -> Vec<u8> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../proofs/he65v2-schema2.epbk"
-    );
-    let text = std::fs::read_to_string(path).expect("captura real da HE65 V2");
+    let text = std::fs::read_to_string(REAL_SCHEMA2_CAPTURE).expect("captura real da HE65 V2");
     let doc: serde_json::Value = serde_json::from_str(&text).expect("captura em JSON");
     let region = doc["regions"]
         .as_array()
@@ -798,6 +800,12 @@ fn assert_round_trip(block: &[u8]) -> Vec<[u8; REPORT_LEN]> {
 
 #[test]
 fn the_real_schema2_backup_round_trips_through_macro_frames() {
+    if !std::path::Path::new(REAL_SCHEMA2_CAPTURE).is_file() {
+        eprintln!(
+            "AVISO: captura de hardware {REAL_SCHEMA2_CAPTURE} não está incluída no repo público; teste pulado"
+        );
+        return;
+    }
     epomaker_cli::i18n::set(epomaker_cli::i18n::Locale::PtBr);
     let source = real_macro_region();
     assert_eq!(source.len(), MACRO_REGION_BYTES, "12 800 bytes = 50 × 256");
