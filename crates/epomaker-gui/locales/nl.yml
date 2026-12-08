@@ -569,14 +569,14 @@ light.layer.unavailable_firmware: niet beschikbaar in deze firmware
 light.layer.state_unread: nog niet gelezen in deze sessie
 light.layer.state_read: gelezen in deze sessie
 light.layer.state_unavailable_session: niet beschikbaar in deze sessie
-light.layer.line_unread: lees de laag vóór het plan
+light.layer.line_unread: "kleur per toets: op dit bord nog niet uitgelezen"
 light.layer.line_read: 'laag gelezen: de editor en het plan per toets zijn actief'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: 'lees de laag vóór het plan: de andere 375 bytes zouden verzonnen zijn'
 light.layer.refusal_echo: '%{state}: %{reason}; er is niets verzonden'
 light.layer.refusal_failed: 'lezing van de laag per toets mislukt in deze sessie: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; het toetsenbord toont de was van het effect'
-light.layer.paint_notice_other: '%{line}; er kan nu geen toets worden geschilderd'
+light.layer.paint_notice_other: '%{line}; dit geldt alleen voor kleur per toets — gebruik de bedieningselementen hieronder om het effect van het HELE toetsenbord te wijzigen en klik op Bevestigen → 1 frame verzenden'
 light.cell.no_wire_id: '%{effect} heeft geen draad-id in deze familie; uitgeschakeld, nooit opnieuw toegewezen'
 light.cell.id_not_in_table: '%{effect} (id %{id}) bestaat niet in de tabel van %{family} (ids %{range}); uitgeschakeld, nooit opnieuw toegewezen'
 light.cell.not_codec_identity: '"%{vendor}" is geen identiteit van de codec; de knop blijft uitgeschakeld in plaats van een modus te verzinnen'

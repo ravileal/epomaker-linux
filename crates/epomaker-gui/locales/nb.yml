@@ -569,14 +569,14 @@ light.layer.unavailable_firmware: utilgjengelig i denne firmwaren
 light.layer.state_unread: ikke lest i denne økten ennå
 light.layer.state_read: lest i denne økten
 light.layer.state_unavailable_session: utilgjengelig i denne økten
-light.layer.line_unread: les laget før planen
+light.layer.line_unread: "farge per tast: ikke lest på dette kortet ennå"
 light.layer.line_read: 'lag lest: editoren og planen per tast er aktive'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: 'les laget før planen: de andre 375 bytene ville blitt funnet opp'
 light.layer.refusal_echo: '%{state}: %{reason}; ingenting ble sendt'
 light.layer.refusal_failed: 'lesing av laget per tast feilet i denne økten: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; tastaturet viser effektens vask'
-light.layer.paint_notice_other: '%{line}; ingen tast kan males nå'
+light.layer.paint_notice_other: '%{line}; dette gjelder bare farge per tast — for å endre effekten på HELE tastaturet, bruk kontrollene nedenfor og klikk på Bekreft → Send 1 ramme'
 light.cell.no_wire_id: '%{effect} har ingen tråd-ID i denne familien; deaktivert, aldri ommappet'
 light.cell.id_not_in_table: '%{effect} (id %{id}) finnes ikke i tabellen for %{family} (ider %{range}); deaktivert, aldri ommappet'
 light.cell.not_codec_identity: «%{vendor}» er ikke en kodekidentitet; knappen forblir deaktivert i stedet for å finne opp en modus

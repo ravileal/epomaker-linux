@@ -569,14 +569,14 @@ light.layer.unavailable_firmware: bu üründe kullanılamıyor
 light.layer.state_unread: bu oturumda henüz okunmadı
 light.layer.state_read: bu oturumda okundu
 light.layer.state_unavailable_session: bu oturumda kullanılamıyor
-light.layer.line_unread: plandan önce katmanı okuyun
+light.layer.line_unread: "tuş başına renk: bu kartta henüz okunmadı"
 light.layer.line_read: 'katman okundu: düzenleyici ve tuş başına plan aktif'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: 'plandan önce katmanı okuyun: diğer 375 bayt uydurulurdu'
 light.layer.refusal_echo: '%{state}: %{reason}; hiçbir şey gönderilmedi'
 light.layer.refusal_failed: 'tuş başına katman okuması bu oturumda başarısız oldu: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; klavye efektin yıkamasını gösterir'
-light.layer.paint_notice_other: '%{line}; şimdi hiçbir tuş boyanamaz'
+light.layer.paint_notice_other: '%{line}; bu yalnızca tuş başına renk için geçerli — TÜM klavyenin efektini değiştirmek için aşağıdaki kontrolleri kullanın ve Onayla → 1 çerçeveyi gönder seçeneğine tıklayın'
 light.cell.no_wire_id: '%{effect} bu ailede kablo id''sine sahip değil; devre dışı, asla yeniden eşlenmez'
 light.cell.id_not_in_table: '%{family} tablosunda (%{range} id''leri) olmayan %{effect} (id %{id}); devre dışı, asla yeniden eşlenmez'
 light.cell.not_codec_identity: '"%{vendor}" codec kimliği değil; mod uydurmak yerine düğme devre dışı kalır'

@@ -569,14 +569,14 @@ light.layer.unavailable_firmware: indisponible dans ce firmware
 light.layer.state_unread: non lue lors de cette session
 light.layer.state_read: lue dans cette session
 light.layer.state_unavailable_session: indisponible lors de cette session
-light.layer.line_unread: lisez la couche avant le plan
+light.layer.line_unread: "couleur par touche : pas encore lue sur cette carte"
 light.layer.line_read: 'couche lue : l''éditeur et le plan par touche sont actifs'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: 'lisez la couche avant le plan : les autres 375 octets seraient inventés'
 light.layer.refusal_echo: '%{state} : %{reason} ; rien n''a été envoyé'
 light.layer.refusal_failed: 'lecture de la couche par touche échouée lors de cette session : %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason} ; le clavier montre l''effacement de l''effet'
-light.layer.paint_notice_other: '%{line} ; aucune touche ne peut être peinte maintenant'
+light.layer.paint_notice_other: "%{line}; cela ne concerne que la couleur par touche — pour changer l'effet de TOUT le clavier, utilisez les commandes ci-dessous et cliquez sur Confirmer → Envoyer 1 frame"
 light.cell.no_wire_id: '%{effect} n''a pas d''id de fil dans cette famille ; désactivé, jamais remappé'
 light.cell.id_not_in_table: '%{effect} (id %{id}) n''existe pas dans la table du %{family} (ids %{range}) ; désactivé, jamais remappé'
 light.cell.not_codec_identity: '"%{vendor}" n''est pas une identité du codec ; le bouton reste désactivé au lieu d''inventer un mode'

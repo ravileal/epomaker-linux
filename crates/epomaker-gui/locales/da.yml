@@ -569,14 +569,14 @@ light.layer.unavailable_firmware: ikke tilgængelig i denne firmware
 light.layer.state_unread: endnu ikke læst i denne session
 light.layer.state_read: læst i denne session
 light.layer.state_unavailable_session: ikke tilgængelig i denne session
-light.layer.line_unread: læs laget før planen
+light.layer.line_unread: "farve per tast: endnu ikke aflæst på dette kort"
 light.layer.line_read: 'lag læst: editoren og planen pr. tast er aktive'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: 'læs laget før planen: de øvrige 375 bytes ville blive opfundet'
 light.layer.refusal_echo: '%{state}: %{reason}; intet blev sendt'
 light.layer.refusal_failed: 'læsning af laget pr. tast mislykkedes i denne session: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; tastaturet viser effektens vask'
-light.layer.paint_notice_other: '%{line}; ingen tast kan males nu'
+light.layer.paint_notice_other: '%{line}; dette gælder kun farve per tast — for at ændre effekten for HELE tastaturet, brug kontrollerne nedenfor og klik på Bekræft → Send 1 frame'
 light.cell.no_wire_id: '%{effect} har intet wire-id i denne familie; deaktiveret, aldrig omprogrammeret'
 light.cell.id_not_in_table: '%{effect} (id %{id}) findes ikke i %{family}-tabellen (ids %{range}); deaktiveret, aldrig omprogrammeret'
 light.cell.not_codec_identity: '"%{vendor}" er ikke en codecidentitet; knappen forbliver deaktiveret i stedet for at opfinde en tilstand'

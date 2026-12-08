@@ -570,14 +570,14 @@ light.layer.unavailable_firmware: 이 펌웨어에서 사용할 수 없음
 light.layer.state_unread: 이 세션에서 아직 읽지 않음
 light.layer.state_read: 이 세션에서 읽음
 light.layer.state_unavailable_session: 이 세션에서 사용할 수 없음
-light.layer.line_unread: 계획 전에 레이어를 읽으세요
+light.layer.line_unread: "키별 색상: 이 보드에서 아직 읽지 않음"
 light.layer.line_read: '레이어 읽음: 키별 편집기와 계획이 활성화되었습니다'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: '계획 전에 레이어를 읽으세요: 나머지 375바이트가 임의로 만들어집니다'
 light.layer.refusal_echo: '%{state}: %{reason}; 아무것도 전송되지 않았습니다'
 light.layer.refusal_failed: '이 세션에서 키별 레이어 읽기 실패: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; 키보드는 효과 워시를 표시합니다'
-light.layer.paint_notice_other: '%{line}; 지금은 어떤 키도 칠할 수 없습니다'
+light.layer.paint_notice_other: '%{line}; 이는 키별 색상에만 적용됩니다 — 전체 키보드의 효과를 변경하려면 아래 컨트롤을 사용하고 확인 → 프레임 1개 전송을 클릭하세요'
 light.cell.no_wire_id: '%{effect}은(는) 이 패밀리에 와이어 ID가 없습니다; 비활성화되며 재매핑되지 않습니다'
 light.cell.id_not_in_table: '%{effect} (id %{id})은(는) %{family} 테이블에 없습니다(IDs %{range}); 비활성화되며 재매핑되지 않습니다'
 light.cell.not_codec_identity: '"%{vendor}"은(는) 코덱 식별자가 아닙니다; 모드를 임의로 만들지 않고 버튼을 비활성화합니다'

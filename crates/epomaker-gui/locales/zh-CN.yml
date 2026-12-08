@@ -631,14 +631,14 @@ light.layer.unavailable_firmware: 不可用 on 此固件
 light.layer.state_unread: 不 读取 yet 此session
 light.layer.state_read: 读取 此session
 light.layer.state_unavailable_session: 不可用 此session
-light.layer.line_unread: 读取 层 之前 plan
+light.layer.line_unread: "按键颜色：尚未在这块板上读取"
 light.layer.line_read: '层 读取: per-按键 编辑or和plan are 活动'
 light.layer.line_state_reason: '%{state} · %{reason}'
 light.layer.refusal_unread: '读取 层 之前 plan: other 375 bytes would be invented'
 light.layer.refusal_echo: '%{state}: %{reason}; 未发送任何内容'
 light.layer.refusal_failed: 'per-按键 层 读取 失败 此session: %{reason}'
 light.layer.paint_notice_echo: '%{state} · %{reason}; 键盘 shows 效果 wash'
-light.layer.paint_notice_other: '%{line}; 不 按键 can be painted 否w'
+light.layer.paint_notice_other: '%{line}; 这仅适用于按键颜色 — 要更改整个键盘的效果，请使用下方控件并点击 确认 → 发送 1 帧'
 light.cell.no_wire_id: '%{effect} has 不 wire id on 此family; 已禁用, never remapped'
 light.cell.id_not_in_table: '%{effect} (id %{id}) does 不 exist in %{family} table (ids %{range}); 已禁用, never remapped'
 light.cell.not_codec_identity: '"%{vendor}" is 不 a codec identity; 按钮 stays 已禁用 instead of inventing a 模式'

@@ -1243,9 +1243,9 @@ light.layer.echo_reason: 基板 does not answer the per-キー レイヤー read
 light.layer.hw_warning: 'per-キー レイヤー 書き込み中 is the codec frame, but it has not been 再読み取り on this 基板 yet: treat it as not 確認ed in hardware'
 light.layer.line_read: 'レイヤー read: the per-キー 編集or と plan are active'
 light.layer.line_state_reason: '%{state} · %{reason}'
-light.layer.line_unread: read the レイヤー 前に the plan
+light.layer.line_unread: "キーごとの色: このボードではまだ読み取っていません"
 light.layer.paint_notice_echo: '%{state} · %{reason}; キーボード shows the effect wash'
-light.layer.paint_notice_other: '%{line}; no キー can be painted now'
+light.layer.paint_notice_other: '%{line}; これはキーごとの色にのみ適用されます — キーボード全体のエフェクトを変更するには、下のコントロールを使って確認 → 送信 1 frame をクリックしてください'
 light.layer.refusal_echo: '%{state}: %{reason}; 何も送信されていません'
 light.layer.refusal_failed: 'per-キー レイヤー 読み取り 失敗 この session: %{reason}'
 light.layer.refusal_unread: 'read the レイヤー 前に the plan: the other 375 bytes would be invented'
