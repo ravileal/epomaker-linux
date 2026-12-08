@@ -101,6 +101,33 @@ CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker
 
 The install script builds release binaries, installs udev rules, man page, and shell completions. Use `--prefix /usr/local` for a system-wide install and `--uninstall` to remove.
 
+### Install a single binary manually
+
+If you prefer to install just the binaries without the helper script, build in release mode and copy them into place.
+
+```bash
+# build the CLI (add the GUI binary if you want it)
+CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker
+# CARGO_BUILD_JOBS=3 nice -n 15 cargo build --release --bin epomaker-gui
+
+# install into $HOME/.local/bin (no sudo needed)
+install -Dm755 target/release/epomaker "$HOME/.local/bin/epomaker"
+# install -Dm755 target/release/epomaker-gui "$HOME/.local/bin/epomaker-gui"
+
+# system-wide alternative (requires sudo)
+sudo install -Dm755 target/release/epomaker /usr/local/bin/epomaker
+sudo install -Dm755 target/release/epomaker-gui /usr/local/bin/epomaker-gui
+```
+
+Install the udev rule so your user can access the keyboard without root privileges:
+
+```bash
+sudo install -Dm644 packaging/70-epomaker.rules /etc/udev/rules.d/70-epomaker.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+Make sure `$HOME/.local/bin` is in your `PATH` (add it to your shell profile if needed). The GUI needs an active Wayland or X11 session; the CLI works from any terminal.
+
 ## Quick start
 
 Reads are the default. Writes are reversible and **never happen without `--yes`**.
