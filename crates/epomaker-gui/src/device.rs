@@ -224,6 +224,30 @@ pub fn family_label_localized(family: Family) -> String {
     }
 }
 
+/// Casefolded, vendor-prefix-free tokens of a product string or catalogue
+/// label. `HE65 V2`, `EPOMAKER HE65 V2` and `EPOMAKER HE65 V2 TMR` share them.
+fn product_tokens(value: &str) -> Vec<String> {
+    value
+        .to_ascii_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty() && *token != "epomaker")
+        .map(str::to_string)
+        .collect()
+}
+
+/// True when the USB product string names the catalogue label. Tokens compare
+/// as a set (`HE65 V2` against `… HE65 V2 TMR`) and a joined form catches
+/// strings that omit the spaces (`HE65V2`).
+fn product_matches(product: &str, label: &str) -> bool {
+    let wanted = product_tokens(product);
+    if wanted.is_empty() {
+        return false;
+    }
+    let offered = product_tokens(label);
+    wanted.iter().all(|token| offered.contains(token))
+        || offered.concat().contains(&wanted.concat())
+}
+
 /// Resolve a list of HID interfaces into the boards the catalogue knows.
 ///
 /// Pure: the caller passes what `discovery::enumerate()` returned, so this can
@@ -244,7 +268,23 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
         if records.is_empty() {
             continue;
         }
-        let family = records[0].family();
+        let own: Vec<&Interface> = interfaces
+            .iter()
+            .filter(|i| i.vendor_id == vendor_id && i.product_id == product_id)
+            .collect();
+        let config_collection = own.iter().any(|i| i.is(VENDOR_USAGE_PAGE, VENDOR_USAGE));
+        let product = own.iter().find_map(|i| i.product.clone());
+        // Several models share this pair; the USB product string is the only
+        // per-board evidence, so it picks both the label and the family.
+        let selected = product
+            .as_deref()
+            .and_then(|product| {
+                records
+                    .iter()
+                    .position(|record| product_matches(product, record.label()))
+            })
+            .unwrap_or(0);
+        let family = records[selected].family();
         let mut candidates: Vec<String> = Vec::new();
         for record in &records {
             let label = record.label().to_string();
@@ -252,16 +292,10 @@ pub fn resolve(interfaces: &[Interface]) -> Vec<BoardInfo> {
                 candidates.push(label);
             }
         }
-        let model = candidates
-            .first()
-            .cloned()
+        let model = records
+            .get(selected)
+            .map(|record| record.label().to_string())
             .unwrap_or_else(|| t!("device.no_name").into_owned());
-        let own: Vec<&Interface> = interfaces
-            .iter()
-            .filter(|i| i.vendor_id == vendor_id && i.product_id == product_id)
-            .collect();
-        let config_collection = own.iter().any(|i| i.is(VENDOR_USAGE_PAGE, VENDOR_USAGE));
-        let product = own.iter().find_map(|i| i.product.clone());
         let mouse = mouse_info(&registry, vendor_id, product_id, family);
         let (screen, screen_reason) = screen_info(&registry, vendor_id, product_id);
         let magnetic = registry
@@ -581,5 +615,31 @@ mod tests {
         assert!(!board.is_mouse());
         assert!(board.mouse.is_none());
         assert!(board.is_keyboard());
+    }
+
+    #[test]
+    fn usb_product_string_selects_the_matching_catalogue_record() {
+        let he65 = resolve(&[iface(0x3151, 0x5030, 0xFFFF, 0x02, Some("HE65 V2"))]);
+        assert_eq!(he65.len(), 1);
+        let board = &he65[0];
+        assert_ne!(board.model, "EPOMAKER G84 HE", "o USB reporta HE65 V2");
+        assert_eq!(board.model, "EPOMAKER HE65 V2 TMR");
+        assert!(board.family.contains("gen2"), "{}", board.family);
+        assert_eq!(board.family_key, Some("gen2"));
+        assert!(board.records >= 5, "records={}", board.records);
+        assert!(board.candidates.len() >= 5, "{:?}", board.candidates);
+        assert!(
+            board.candidates.iter().any(|label| label == "EPOMAKER HE65 V2 TMR"),
+            "{:?}",
+            board.candidates
+        );
+
+        let g84 = resolve(&[iface(0x3151, 0x5030, 0xFFFF, 0x02, Some("G84 HE"))]);
+        assert_eq!(g84[0].model, "EPOMAKER G84 HE");
+
+        for product in [None, Some("desconhecido")] {
+            let boards = resolve(&[iface(0x3151, 0x5030, 0xFFFF, 0x02, product)]);
+            assert_eq!(boards[0].model, "EPOMAKER G84 HE", "produto={product:?}");
+        }
     }
 }
