@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      CARGO_BUILD_JOBS: 2
+      RUST_MIN_STACK: 33554432
 
     steps:
       - name: Checkout code
@@ -38,6 +41,9 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Test epomaker-cli
         run: cargo test -p epomaker-cli --lib
